@@ -38,7 +38,8 @@ Phase 1 is useful right away, and it also collects the data Phase 2 needs.
 /brainstorming then /trading
 
 Build Powerhouse: my personal trading assistant now, and the data engine for my own
-fine-tuned trading model later. It analyses, plans and keeps score. It never trades.
+fine-tuned trading model later. It analyses, checks the plans I write against my
+rules, explains and keeps score. It never trades.
 
 EDITIONS
 Personal edition (build this now): only me, on my own Mac or Windows PC. It may use
@@ -69,15 +70,79 @@ Billing: chosen at the gate. Stripe direct, or Paddle with written approval (Pad
   bars "signals"). Never Lemon Squeezy (shutting down).
 iPhone: anything sold inside the iPhone app follows Apple's in-app purchase rules.
 
-ASK ME FIRST (one question at a time, before any design):
-- what I trade (US stocks, options, futures, crypto, forex) and on what timeframe
-- what a normal trading day looks like for me, and which parts I want handed off
-- which API keys I already have (FMP, Finnhub, Alpaca paper, FinViz Elite, none)
-  (I start with none. Setup guide: prompts/powerhouse-api-keys.md. Default stack: FMP free,
-  Finnhub free, FRED, Healthchecks.io, a Telegram bot, a Claude API key with a spend cap.)
-- my country and time zone, and whether anything needs watching overnight/weekends
-- my monthly budget for data + LLM, and where alerts should go (default Telegram)
+ASK ME FIRST (one question at a time, before any design). Already decided, so don't
+ask: editions, markets, platforms, stack and the AI policy below. Still open:
+- which data keys I have so far (setup guide: prompts/powerhouse-api-keys.md).
+  Until I answer: the keyless sources, then FMP free, Finnhub free, FRED,
+  Healthchecks.io, a Telegram bot and a Claude API key with a spend cap.
+- my monthly budget for data + AI (default $0 data, AI $3/day and $60/month)
+- quiet hours (default 22:00-07:00 in my time zone, read from the OS)
+Use the defaults until I answer. Alerts go to Telegram, P0 also to Pushover.
 Use trading-skills-navigator to map my answers to a skill set and a key-free fallback.
+
+MARKETS AND SESSIONS
+First: US stocks and options (NYSE/Nasdaq), crypto (24/7), forex (24/5, Sunday 17:00
+  to Friday 17:00 New York) and US futures (CME Globex). All trading styles.
+v1.x: Bursa Malaysia, HKEX and TSE (prompts/research/asia-market-data.md).
+Sessions, local exchange time:
+  NYSE/Nasdaq: pre 04:00-09:30, regular 09:30-16:00, post 16:00-20:00 ET. Half
+    days close at 13:00.
+  Bursa: pre-open 08:30-09:00, 09:00-12:30, break 12:30-14:00, pre-open
+    14:00-14:30, 14:30-16:45, pre-close 16:45-16:50, trading at last 16:50-17:00.
+  HKEX: pre-open auction 09:00-09:30, 09:30-12:00, lunch 12:00-13:00, 13:00-16:00,
+    closing auction to a random close at 16:08-16:10. Christmas, New Year and Lunar
+    New Year eves: morning only. Trading continues in Typhoon 8 and Black Rain.
+  TSE: 09:00-11:30, lunch 11:30-12:30, 12:30-15:25, closing auction 15:25-15:30.
+    Random close in 15:29:30-15:30:00 from 12 Oct 2027.
+Holidays and sessions come from pandas_market_calendars, plus an override file for
+  what it misses: the Bursa lunch break, Malaysian moon-sighting holidays, the HKEX
+  closing auction, the TSE random close and per-product CME hours.
+Briefs fire before each market I follow opens, shown in my own time zone.
+
+DATA (licence-aware adapters)
+Every adapter in feeds.yaml carries licence tags: personal_ok, app_byok_ok,
+  relay_ok, no_train. The personal edition may use any adapter tagged personal_ok.
+  The public edition and the cloud runner use only adapters whose tags allow it,
+  enforced in code.
+Personal-edition defaults: FMP, Finnhub, Coinbase, Kraken, SEC EDGAR, FRED. For
+  v1.x: J-Quants (TSE), Futu/moomoo OpenD (HKEX), IBKR (Bursa, SEHK and TSE Level 1)
+  and EODHD (KLSE, labelled "aggregated, not the exchange feed"). Limits and costs:
+  prompts/powerhouse-api-keys.md.
+Broker data gateways (IBKR TWS or IB Gateway, Futu OpenD) are broker logins, so they
+  stay off until I grant a named exception. I sign in to them myself. Powerhouse
+  stores no credentials and calls quote functions only. Order functions are absent
+  from the code, and their hosts are blocked like every order host.
+Asian market data is fetched on my device with my own key or login. It is never
+  relayed through a server, and never enters sync or the cloud runner.
+Never Yahoo or yfinance: Yahoo's terms ban automated collection.
+
+AI POLICY (every edition)
+Plans are mine. I write the entry, stop, target, size and invalidation. The AI checks
+  my plan against my rules and the gates, and explains what it sees. It never
+  proposes a buy, sell, hold, entry, exit or size of its own.
+Position sizing is a calculator on my own inputs.
+Guardian notes state facts about my rules ("stop is 0.3 ATR away; your rule is
+  0.5"). They are never recommendations.
+Ideas are screens I define. The AI explains why a name passed, not what to do.
+Disclose AI use at the start of every session and on every AI-written text.
+18+ only: onboarding asks me to confirm.
+AI modes: off, a local open-weight model (Ollama), my own Claude key, or hosted
+  Claude (Pro, public edition). Claude is off for Hong Kong users because it isn't
+  a supported region there; they get the local model or no AI.
+
+COMPLIANCE
+Content is impersonal (scheduled market briefs), or built from screens, backtests,
+  rules and plans I define, plus coaching on my own process.
+Features are gated per market (US, MY, HK, JP) until a lawyer signs off for that
+  market. The personal edition serves only me.
+"Analysis and education, not financial advice." on every surface, fixed wording.
+  No referral or affiliate income from brokers or vendors.
+
+LOCALISATION (later)
+Languages: en, zh-Hans, zh-Hant, ja, ms. UI, Telegram and push strings live in
+  string tables, so a translation needs no code change.
+Number and date formats follow the locale. Colour stays glyph-first (▲/▼ plus
+  words), which already works with Asian up/down colour conventions.
 
 PHASE 1: THE ASSISTANT (Claude + the /trading skills)
 Run a daily loop, built by chaining existing skills rather than rewriting them:
@@ -85,12 +150,13 @@ Run a daily loop, built by chaining existing skills rather than rewriting them:
    ftd-detector, macro-regime-detector, then exposure-coach for one verdict:
    "new entries allowed" or "cash priority", with a net exposure ceiling.
 2. Event risk: earnings-calendar, economic-calendar-fetcher / fxmacrodata-calendar.
-3. Ideas: the screeners that fit my style (vcp, canslim, pead, stockbee-*, etc.),
-   ranked by edge-signal-aggregator.
-4. Plans: breakout-trade-planner + position-sizer (or futures-position-sizer) give
-   entry, stop, size and worst-case loss, all as text I act on myself.
-5. Gates: pre-trade-discipline-gate and drawdown-circuit-breaker can block a plan.
-   The assistant has to say why.
+3. Ideas: the screeners I choose for my style (vcp, canslim, pead, stockbee-*,
+   etc.), sorted by edge-signal-aggregator score. A screen result, not advice.
+4. Plans: I write them, using breakout-trade-planner's fields as the template.
+   position-sizer (or futures-position-sizer) is a calculator on my own entry,
+   stop and risk: size and worst-case loss, as text I act on myself.
+5. Gates: pre-trade-discipline-gate and drawdown-circuit-breaker check my plan
+   against my rules and can block it. The assistant has to say why.
 6. Review: trader-memory-core, signal-postmortem, weekly-performance-digest,
    trade-performance-coach.
 Delivery: a morning brief and an evening review, plus questions on demand.
@@ -200,8 +266,9 @@ Watchers are plain code. No LLM in the hot loop. They check:
 Positions: I type them in or drop a broker CSV export. No broker connection.
   Guardian checks on every bar: distance to stop, open R, earnings or events inside
   the holding window, correlated exposure, daily P&L vs drawdown-circuit-breaker.
-  A breach runs exposure-coach and pre-trade-discipline-gate and writes a
-  "consider" note with sources and ages. Never an order.
+  A breach runs exposure-coach and pre-trade-discipline-gate and writes a note of
+  facts against my rules, with sources and ages. Never an order or a
+  recommendation.
 One router for every alert:
   P0 repeats until I acknowledge: stop breached, halt on a held name, watcher blind.
   P1 one push: near a planned entry, material news on a holding, regime flip.
@@ -222,8 +289,9 @@ Watchdog: every collector heartbeats against a cadence table per session (regula
 Daily self-test before the open: each enabled feed returns a known symbol. Report it.
 
 MORE HELP
-Pre-market brief 08:30 ET on trading days, crypto-only brief on weekends: overnight
-  futures and crypto, gaps over 3% with catalyst, today's releases with times,
+Pre-market brief 08:30 ET on US trading days (and before each other market I follow
+  opens), crypto-only brief on weekends: overnight futures and crypto, gaps over
+  3% with catalyst, today's releases with times,
   earnings, exposure-coach verdict and change, the 3 plans closest to trigger.
 "Since you last looked": on /since or my first message after quiet hours, rank what
   changed by impact on my book. The same body is used for P2 batches.
