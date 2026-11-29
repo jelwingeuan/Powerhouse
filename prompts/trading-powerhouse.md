@@ -3,45 +3,34 @@
 **Name:** Powerhouse, a working name. Backups: Floorman, Second Seat. Run a name check before anything public.
 
 ## Context
-You want both a trading assistant and your own trading model. We agreed to build them in order:
-1. **The assistant.** It runs on Claude and uses the 81 skills behind `/trading`.
-2. **Your own model.** It's fine-tuned later on the journal the assistant keeps of every call it makes and how each call turned out.
+Powerhouse is a 24/7 trading-analysis assistant that never places orders. It's built in two phases, in order:
+1. **The assistant.** It runs on Claude and uses the 81 skills behind `/trading`. It keeps a journal of every call and how each one turned out.
+2. **Your own model.** It's fine-tuned later on that journal.
 
-Phase 1 is useful right away, and it also collects the data Phase 2 needs. Some things are still open: what you trade, what your day looks like, and which API keys you have. The building session asks you those first.
+Phase 1 is useful right away, and it also collects the data Phase 2 needs.
 
-## What v2 adds: 24/7 live tracking, news and more help
-Four researchers came up with 60+ ideas. A critic cut them to 29 and checked prices and limits on the web on 2026-11-29. The strongest ones:
-- **Two parts.** Small always-on collectors fetch, stamp and store data. A Claude "brain" can sleep and catches up when it wakes. Alerts still work if the brain is down.
-- **$0 data stack to start.** Finnhub free websocket for US stocks (50 symbols), Coinbase and Kraken public feeds for crypto, SEC EDGAR filings, Nasdaq halt RSS, and BLS/Fed/FRED/CFTC calendars. Alpaca SIP at $99/mo is the only paid upgrade, and only if the journal shows it's needed.
-- **Watchers are plain code, not the LLM.** They cover price near your plan levels, stop breaches, unusual volume, halts, 8-K and insider buys, news on your holdings, regime flips and event countdowns.
-- **One calm alert router.** Alerts are ranked P0 to P3, with dedupe, cooldowns and quiet hours. Storm mode collapses a flood into one "possible data problem" alert. Alerts arrive through a two-way Telegram bot with /brief /since /plan /size /journal.
-- **A watchdog that knows when it's blind.** Every feed sends a heartbeat. Healthchecks.io (free tier) alerts you from outside if your Mac dies. If a feed is stale, the assistant refuses to make timing calls on that asset.
-- **More help:**
-  - pre-market brief and a "since you last looked" digest
-  - event mode for CPI, FOMC and earnings
-  - an earnings gate on new entries
-  - plans that expire and get scored
-  - behaviour guards against revenge trading and tilt
-  - end-of-day journal questions you can answer from your phone
-  - Sunday review
-- **Live safety:**
-  - A cost funnel: code first, then Haiku, then Sonnet, with Opus only for the weekly Batch review. Default caps are $3/day and $60/mo.
-  - News passes through a "quarantine lane" before the AI that makes decisions sees it.
-  - Price-truth checks on every number.
-  - A kill switch with four modes.
-  - Broker order hosts blocked at the firewall.
-  - Licence tags on stored data.
-  - A test pack of failure scenarios that must pass before every deploy.
+## What v4 changes: Mac and Windows, personal edition first (2026-11-29)
+- **Two editions.** The personal edition (just you, on Mac and Windows) is built now. A public edition (Free, BYOK and Pro) comes later, behind a launch gate: written data permissions, legal review, a publisher, billing approval and signing. Most data licences allow personal use only, which is why the personal edition comes first (`prompts/research/terms-and-regulation.md`).
+- **Mac and Windows from day one.** Tauri 2 + React/TypeScript on both, a Python 3.13 core, and a small Rust supervisor, `phd`, running as a LaunchDaemon or a Windows Service. This replaces "SwiftUI (decided)". The PLATFORMS section maps every Mac mechanism to its Windows counterpart (`prompts/research/cross-platform-stack.md`).
+- **The AI never writes trade plans.** Anthropic's Usage Policy treats personalised investment recommendations as high-risk, needing a qualified human reviewer, which this app doesn't have. So you write the plan, and the AI checks it against your rules and explains. AI use is disclosed, and the app is 18+.
+- **Markets.** US stocks, options, crypto and forex/futures come first. Bursa, HKEX and TSE follow in v1.x, with data fetched on your device only (`prompts/research/asia-market-data.md`).
+- **Licence-aware data.** Every adapter carries the tags personal_ok, app_byok_ok, relay_ok and no_train.
+- **Pro economics** for the public edition: `prompts/research/pro-economics.md`.
 
-Cut: Reddit and X sentiment (about $1,500/mo for X at firehose volume, and noisy), Binance (blocked for US users), OANDA (its key is a broker credential), voice briefs and paid feeds the journal hasn't shown a need for.
-
-## What v3 adds: the interface (full spec: prompts/powerhouse-ui-spec.md)
-Three designers each worked out a full direction, and a design director scored them: Quiet tape 60/70, Quiet verdict 58, Dark cockpit 54. You chose the mix: **Quiet tape's Apple-native layout**, with 18 ideas taken from the other two.
-- **Mac app** in standard SwiftUI parts: a sidebar, a content area and an inspector, plus a menu-bar ring that shows state by shape. Today opens with one verdict sentence and its track record ("held 66% at this level, n 212").
-- **Proximity rails** (stop ├──▒▒●──┤ target) on every surface. A **freshness ring** beside every number. Stale numbers become a hatched blank, and a blind feed fogs the rows.
-- **Speed for daily use:** ⌘K takes the same commands as Telegram, holding ⌥ shows where every number came from, and overnight changes are triaged Superhuman-style until "You're caught up".
-- **Behaviour:** no Buy or Sell verbs anywhere, and no green. Red means only "act now" or "blocked". Overriding a gate shows your own record with that gate, and needs a typed reason and a 1.5 s hold. Copying a plan leads to "Did you place it?" at 16:15.
-- **Phone:** Telegram and Pushover (P0 only) now. Later, only with your OK for the $99/yr Apple account, a thin "Glance" companion with interruption levels, an event Live Activity, a lock-screen widget and the 16:15 answers. Never charts on the phone.
+## Earlier versions (condensed)
+- **v2, 24/7 live tracking:**
+  - Collectors stamp and store data while the Claude brain may sleep.
+  - A $0 keyless data stack.
+  - Plain-code watchers, and one P0-P3 alert router with storm mode.
+  - Heartbeats, blind mode and Healthchecks.io.
+  - Briefs, event mode, an earnings gate and behaviour guards.
+  - A cost funnel, a quarantine lane for news, price-truth checks, kill-switch modes and order hosts blocked at the firewall.
+  - Cut: Reddit and X sentiment, Binance, OANDA, voice briefs, and paid feeds the journal hasn't shown a need for.
+- **v3, the interface** (full spec: `prompts/powerhouse-ui-spec.md`):
+  - The "Quiet tape" direction: one verdict sentence with its track record, proximity rails, freshness rings, hatched stale numbers and fogged blind rows.
+  - ⌘K, and Superhuman-style triage of overnight changes.
+  - No Buy or Sell verbs and no green, plus friction on gate overrides.
+  - Phone: Telegram and Pushover now, a thin "Glance" iPhone companion later.
 
 ## The prompt (paste into a new project)
 
@@ -50,6 +39,35 @@ Three designers each worked out a full direction, and a design director scored t
 
 Build Powerhouse: my personal trading assistant now, and the data engine for my own
 fine-tuned trading model later. It analyses, plans and keeps score. It never trades.
+
+EDITIONS
+Personal edition (build this now): only me, on my own Mac or Windows PC. It may use
+  any source my personal licences allow. No accounts, billing or sync.
+Public edition (later): built only once every item of the PUBLIC LAUNCH GATE is
+  done, in writing. Until then: no public download and no other users.
+PUBLIC LAUNCH GATE:
+  - FMP: an Official FMP Integration listing, or a display/redistribution licence
+  - Finnhub: written approval, or an Enterprise licence
+  - Coinbase and Kraken: written OK for commercial use, or a licensed replacement
+  - Alpaca: a Connect (OAuth) app approved, data scope only
+  - legal review for US, MY, HK and JP: adviser rules and privacy
+  - a publisher entity, billing approval, and code signing on both OSes
+  Sources: prompts/research/terms-and-regulation.md.
+
+PRODUCT AND TIERS (public edition only, after the gate)
+Free: the 24/7 engine, watchers, gates and template briefs. No AI.
+BYOK: my own data keys and broker data gateways I sign in to myself, plus my own
+  Claude key or a local open-weight model (Ollama).
+Pro: hosted Claude with a per-user monthly meter, the cloud runner, and end-to-end
+  encrypted sync. Price set after the beta. The research models $9 / $19 / $39
+  with AI caps of $2 / $5.50 / $12.50 (prompts/research/pro-economics.md).
+
+ACCOUNTS, BILLING, SYNC (public edition only)
+Sync: an end-to-end encrypted append-only log on Supabase plus R2. The server never
+  sees plaintext. Data from adapters tagged relay_ok=false never enters sync.
+Billing: chosen at the gate. Stripe direct, or Paddle with written approval (Paddle
+  bars "signals"). Never Lemon Squeezy (shutting down).
+iPhone: anything sold inside the iPhone app follows Apple's in-app purchase rules.
 
 ASK ME FIRST (one question at a time, before any design):
 - what I trade (US stocks, options, futures, crypto, forex) and on what timeframe
@@ -106,14 +124,21 @@ Push text carries no account details.
 Any paid feed, paid tier or spend-cap change needs my OK first.
 
 PHASE 2: MY OWN MODEL (only once the journal earns it)
+Personal edition: train only on my own journal (my calls, my labels and features
+  derived from them). Never on vendor fields.
+Public edition: an opt-in shared model, only with all of these: a separate explicit
+  opt-in, off by default and easy to withdraw; deletion on withdrawal; a DPIA; its
+  own upload path (sync is end-to-end encrypted); journal free text kept out, since
+  it can reveal health data (prompts/research/terms-and-regulation.md). It is
+  judged the same way as below.
 - Start only after ~6 months and a few thousand labelled calls that cover at least
   one rising and one falling market. Until then, just show the progress toward it.
 - Vendor terms: FMP's AI policy bans training or fine-tuning on FMP data, and bans
   building a stored archive of it. Keep FMP fields out of the long-term tape and out
   of every Phase 2 export (tag them licence=no_train). Telegram's bot terms bar
   building ML datasets from bot chats, so the journal of record lives on the Mac.
-  Train only on my calls, my labels, and sources that allow it (SEC, FRED). Check
-  each other vendor's terms first.
+  Train only on my calls, my labels and features derived from them. No vendor
+  fields, SEC and FRED included, until I say otherwise.
 - Approach: LoRA fine-tune of an open-weight model on the journal (inputs ->
   reasoning + verdict). Propose the base model and hardware when we get there.
 - Judge: walk-forward out-of-sample, after costs. It must beat (a) the Phase 1
