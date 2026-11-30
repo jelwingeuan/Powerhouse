@@ -20,8 +20,10 @@ def test_append_writes_documented_keys_and_sha256(tmp_path):
     stored = json.loads(line)
     assert stored == rec
     assert list(stored) == [
-        "source", "feed", "source_ts", "received_ts", "symbol", "payload", "sha256"
+        "source", "feed", "no_train", "purge_on_cancel", "source_ts", "received_ts", "symbol",
+        "payload", "sha256",
     ]
+    assert (stored["no_train"], stored["purge_on_cancel"]) == (True, False)  # no licence given
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     assert stored["sha256"] == hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 

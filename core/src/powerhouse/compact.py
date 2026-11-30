@@ -10,8 +10,9 @@ import duckdb
 log = logging.getLogger(__name__)
 
 COLUMNS = (
-    "{source: 'VARCHAR', feed: 'VARCHAR', source_ts: 'VARCHAR', received_ts: 'VARCHAR',"
-    " symbol: 'VARCHAR', payload: 'JSON', sha256: 'VARCHAR'}"
+    "{source: 'VARCHAR', feed: 'VARCHAR', no_train: 'BOOLEAN', purge_on_cancel: 'BOOLEAN',"
+    " source_ts: 'VARCHAR', received_ts: 'VARCHAR', symbol: 'VARCHAR', payload: 'JSON',"
+    " sha256: 'VARCHAR'}"
 )
 
 
