@@ -47,7 +47,7 @@ def test_full_stop_keeps_collectors_running_and_pauses_the_watchdog(tmp_path, mo
 
     monkeypatch.setitem(sys.modules, "powerhouse.collectors.fake", types.SimpleNamespace(run=run))
     cadence = {"regular": 0, "extended": 0, "closed": 0}
-    feeds = {"fake": {"hosts": [], "env": None, "cadence": cadence}}
+    feeds = {"fake": {"hosts": [], "env": None, "licence": {}, "cadence": cadence}}
     db = tmp_path / "state" / "state.db"
 
     async def until(cond):
