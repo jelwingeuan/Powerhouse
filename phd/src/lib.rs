@@ -20,7 +20,8 @@ pub static STOP: AtomicBool = AtomicBool::new(false);
 /// Set after ph secrets set or rm, so the supervisor restarts the core with the new env.
 pub static RESTART: AtomicBool = AtomicBool::new(false);
 
-pub const MODES: [&str; 4] = ["RUN", "PAUSE_ALERTS", "PAUSE_LLM", "FULL_STOP"];
+/// Pauses stack in MODE, joined by "+" in this order: "PAUSE_ALERTS+PAUSE_LLM".
+pub const PAUSES: [&str; 2] = ["PAUSE_ALERTS", "PAUSE_LLM"];
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
@@ -57,42 +58,57 @@ pub fn data_dir(args: &[String]) -> PathBuf {
         .unwrap_or_else(default_data_dir)
 }
 
-/// The canonical spelling of a mode name given in any case.
-pub fn parse_mode(name: &str) -> Option<&'static str> {
-    MODES.into_iter().find(|m| m.eq_ignore_ascii_case(name))
+/// The canonical MODE text for RUN, FULL_STOP or a "+"-joined set of pauses, in any case.
+pub fn parse_mode(text: &str) -> Option<String> {
+    let text = text.to_ascii_uppercase();
+    if text == "RUN" || text == "FULL_STOP" {
+        return Some(text);
+    }
+    let words: Vec<&str> = text.split('+').collect();
+    if !words.iter().all(|w| PAUSES.contains(w)) {
+        return None;
+    }
+    let pauses: Vec<&str> = PAUSES.into_iter().filter(|p| words.contains(p)).collect();
+    Some(pauses.join("+"))
 }
 
 /// Writes <data>/MODE in place and logs the change with its reason. In place, because on Mac
 /// admins may write MODE (group admin, 0664) but not the root-owned data dir.
 pub fn set_mode(data: &Path, mode: &str, reason: &str) -> Result<(), String> {
-    let mode = parse_mode(mode)
-        .ok_or_else(|| format!("unknown mode {mode:?}, use one of {}", MODES.join(", ")))?;
+    let mode = parse_mode(mode).ok_or_else(|| {
+        format!("unknown mode {mode:?}: use RUN, FULL_STOP or pauses joined by + (PAUSE_ALERTS, PAUSE_LLM)")
+    })?;
     if reason.trim().is_empty() {
         return Err("a reason is required".into());
     }
-    fs::write(data.join("MODE"), mode)
+    fs::write(data.join("MODE"), &mode)
         .map_err(|e| format!("cannot write {}: {e}", data.join("MODE").display()))?;
     log(data, &format!("mode {mode} set by ph, reason {reason:?}"))
         .map_err(|e| format!("MODE written but phd.log failed: {e}"))
 }
 
-/// <data>/logs/phd.log, opened to append. Never through a symlink: on Mac root opens it in
+/// <data>/logs/<file>, opened to append. Never through a symlink: on Mac root opens it in
 /// a folder the core can write to.
-pub fn open_log(data: &Path) -> io::Result<File> {
+pub fn open_log(data: &Path, file: &str) -> io::Result<File> {
     let mut opts = OpenOptions::new();
     opts.create(true).append(true);
     #[cfg(unix)]
     opts.custom_flags(libc::O_NOFOLLOW);
-    opts.open(data.join("logs").join("phd.log"))
+    opts.open(data.join("logs").join(file))
 }
 
 /// Appends one UTC-stamped line to <data>/logs/phd.log.
 pub fn log(data: &Path, msg: &str) -> io::Result<()> {
     fs::create_dir_all(data.join("logs"))?;
+    open_log(data, "phd.log")?.write_all(stamped(msg).as_bytes())
+}
+
+/// `msg` as one log line, after the UTC time now.
+pub fn stamped(msg: &str) -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    open_log(data)?.write_all(format!("{} {msg}\n", utc_stamp(secs)).as_bytes())
+    format!("{} {msg}\n", utc_stamp(secs))
 }
 
 /// Unix seconds as 2025-11-30T00:00:00Z (days-to-civil from Howard Hinnant).
@@ -158,14 +174,24 @@ mod tests {
 
         set_mode(&data, "full_stop", "going away").unwrap();
         assert_eq!(mode(), "FULL_STOP");
-        assert!(set_mode(&data, "SLEEP", "typo").is_err());
+        for junk in [
+            "SLEEP",
+            "",
+            "PAUSE_ALERTS+",
+            "RUN+PAUSE_LLM",
+            "FULL_STOP+PAUSE_LLM",
+        ] {
+            assert!(set_mode(&data, junk, "typo").is_err(), "{junk:?}");
+        }
         assert!(set_mode(&data, "RUN", " ").is_err());
         assert_eq!(mode(), "FULL_STOP");
+        set_mode(&data, "pause_llm+PAUSE_ALERTS", "pauses stack").unwrap();
+        assert_eq!(mode(), "PAUSE_ALERTS+PAUSE_LLM");
         set_mode(&data, "RUN", "back").unwrap();
         assert_eq!(mode(), "RUN");
 
         let log = fs::read_to_string(data.join("logs").join("phd.log")).unwrap();
-        assert_eq!(log.lines().count(), 2);
+        assert_eq!(log.lines().count(), 3);
         assert!(log.contains("mode FULL_STOP set by ph, reason \"going away\""));
         fs::remove_dir_all(&data).unwrap();
     }

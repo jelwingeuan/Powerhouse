@@ -8,7 +8,8 @@ use std::process::ExitCode;
 use phd::secrets::{request, valid_name};
 
 const USAGE: &str =
-    "usage: ph mode <RUN|PAUSE_ALERTS|PAUSE_LLM|FULL_STOP> --reason <text> [--data-dir DIR]
+    "usage: ph mode <RUN|FULL_STOP|PAUSE_ALERTS|PAUSE_LLM|PAUSE_ALERTS+PAUSE_LLM> --reason <text>
+         [--data-dir DIR]
        ph stop [--data-dir DIR]
        ph status [--data-dir DIR]
        ph secrets set NAME | list | rm NAME [--data-dir DIR]
