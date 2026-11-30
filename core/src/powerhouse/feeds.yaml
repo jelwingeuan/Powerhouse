@@ -1,0 +1,47 @@
+# Feeds the core can run. env holds a variable NAME, never a value.
+# hosts: the only hosts the core's one HTTP client may reach.
+# licence: from prompts/research/terms-and-regulation.md. The personal edition runs any
+#   feed with personal_ok. Where the terms are silent or unverified, no_train is true.
+# cadence: seconds of silence before the feed is blind, per US equity session.
+#   null: never blind in that session (closed or holiday: heartbeat only).
+# symbols: null means the whole feed.
+
+coinbase:
+  enabled: true
+  hosts: [advanced-trade-ws.coinbase.com]
+  env: null
+  cost_mo: 0
+  # Personal or research use only; the 2026-08-07 terms reportedly ban AI training.
+  licence: {personal_ok: true, app_byok_ok: false, relay_ok: false, no_train: true}
+  cadence: {regular: 600, extended: 600, closed: 600}
+  symbols: [BTC-USD, ETH-USD]
+
+kraken:
+  enabled: true
+  hosts: [ws.kraken.com]
+  env: null
+  cost_mo: 0
+  # Non-personal commercial use needs Kraken's permission; AI training is not addressed.
+  licence: {personal_ok: true, app_byok_ok: false, relay_ok: false, no_train: true}
+  cadence: {regular: 600, extended: 600, closed: 600}
+  symbols: [BTC/USD, ETH/USD]
+
+edgar:
+  enabled: true
+  hosts: [www.sec.gov]
+  env: SEC_USER_AGENT
+  cost_mo: 0
+  # Public information that "may be copied or further distributed".
+  licence: {personal_ok: true, app_byok_ok: true, relay_ok: true, no_train: false}
+  cadence: {regular: 180, extended: 600, closed: null}
+  symbols: null
+
+halts:
+  enabled: true
+  hosts: [www.nasdaqtrader.com]
+  env: null
+  cost_mo: 0
+  # Not covered by the terms research yet, so only personal use is assumed.
+  licence: {personal_ok: true, app_byok_ok: false, relay_ok: false, no_train: true}
+  cadence: {regular: 180, extended: 600, closed: null}
+  symbols: null

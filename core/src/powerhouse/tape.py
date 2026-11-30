@@ -1,0 +1,54 @@
+"""Append-only JSONL tape: one file per source per UTC day, never updated in place."""
+
+import hashlib
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+from filelock import FileLock
+
+
+class Tape:
+    def __init__(self, data_dir: Path):
+        self.root = Path(data_dir) / "tape"
+        self._locks: dict[str, FileLock] = {}
+
+    def append(
+        self,
+        source: str,
+        feed: str,
+        symbol: str | None,
+        source_ts: str | None,
+        payload: dict,
+        received_ts: str | None = None,
+    ) -> dict:
+        folder = self.root / source
+        if source not in self._locks:
+            folder.mkdir(parents=True, exist_ok=True)
+            lock = FileLock(folder / ".lock", timeout=0)
+            lock.acquire()  # raises filelock.Timeout if another writer holds this source
+            self._locks[source] = lock
+        received_ts = received_ts or datetime.now(UTC).isoformat()
+        body = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+        record = {
+            "source": source,
+            "feed": feed,
+            "source_ts": source_ts,
+            "received_ts": received_ts,
+            "symbol": symbol,
+            "payload": payload,
+            "sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(),
+        }
+        day = datetime.fromisoformat(received_ts).astimezone(UTC).date()
+        line = json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n"
+        # Opened per write so no handle stays open (Windows can't move an open file).
+        with open(folder / f"{day.isoformat()}.jsonl", "ab") as f:
+            f.write(line.encode("utf-8"))
+        return record
+
+    def close(self) -> None:
+        for lock in self._locks.values():
+            lock.release()
+        self._locks.clear()
