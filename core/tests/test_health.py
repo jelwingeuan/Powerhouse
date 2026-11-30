@@ -64,3 +64,19 @@ def test_shipped_cadence_follows_the_us_session(tmp_path):
     clock.t += timedelta(hours=12)  # silent till Sunday 19:00 ET: closed, never blind
     assert health.check() == []
     assert health.status()["feeds"]["edgar"]["limit_s"] is None
+
+
+def test_idle_feed_cant_go_blind_and_waking_restarts_its_clock(tmp_path):
+    clock = Clock(datetime(2026, 11, 29, 12, 0, tzinfo=UTC))
+    health = Health(tmp_path, {"finnhub": CRYPTO}, now=clock)
+    health.idle("finnhub")
+    clock.t += timedelta(days=1)
+    assert health.check() == []
+    assert health.status()["feeds"]["finnhub"]["idle"] is True
+
+    health.wake("finnhub")
+    clock.t += timedelta(seconds=600)
+    assert health.check() == []  # silence counts from waking, not from the start
+    clock.t += timedelta(seconds=1)
+    assert health.check() == ["finnhub"]
+    assert outbox(tmp_path)[0][2] == "WATCHER BLIND: finnhub, last tick never"

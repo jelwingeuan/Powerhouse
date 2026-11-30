@@ -36,13 +36,32 @@ class Health:
         self.now = now or (lambda: datetime.now(UTC))
         self.started = self.now()
         self.last: dict[str, datetime] = {}
+        self.woke: dict[str, datetime] = {}
         self.blind: set[str] = set()
+        self.idling: set[str] = set()
 
     def beat(self, feed: str, ts: datetime | None = None) -> None:
         self.last[feed] = ts or self.now()
         if feed in self.blind:
             self.blind.discard(feed)
             log.info("%s recovered, ticking again", feed)
+
+    def idle(self, feed: str) -> None:
+        """Nothing to watch (an empty watchlist), so the feed can't go blind."""
+        self.idling.add(feed)
+        self.blind.discard(feed)
+
+    def wake(self, feed: str) -> None:
+        """Watching again: silence counts from now, not from before the feed idled."""
+        if feed in self.idling:
+            self.idling.discard(feed)
+            self.woke[feed] = self.now()
+
+    def fail(self, feed: str, why: str) -> None:
+        """Blind at once, for a feed that can't recover by itself (its key was rejected)."""
+        if feed not in self.blind:
+            self._go_blind(self.now(), feed, why)
+            self._write_status(self.status())
 
     def check(self) -> list[str]:
         """Feeds that became blind in this call. Also rewrites state/feeds.json."""
@@ -51,16 +70,23 @@ class Health:
         newly = []
         for feed, cadence in self.cadence.items():
             last = self.last.get(feed)
-            age = (now - (last or self.started)).total_seconds()
+            age = self._silence(feed, now)
             limit = cadence[key]
-            if limit is not None and age > limit and feed not in self.blind:
-                self.blind.add(feed)
+            if limit is not None and age > limit and feed not in self.blind | self.idling:
                 newly.append(feed)
-                text = f"WATCHER BLIND: {feed}, last tick {_age(age) if last else 'never'}"
-                log.warning(text)
-                self._queue_p0(now, text, f"blind:{feed}:{now.astimezone(UTC).date()}")
+                self._go_blind(now, feed, f"last tick {_age(age) if last else 'never'}")
         self._write_status(self.status())
         return newly
+
+    def _silence(self, feed: str, now: datetime) -> float:
+        since = max(self.last.get(feed, self.started), self.woke.get(feed, self.started))
+        return (now - since).total_seconds()
+
+    def _go_blind(self, now: datetime, feed: str, why: str) -> None:
+        self.blind.add(feed)
+        text = f"WATCHER BLIND: {feed}, {why}"
+        log.warning(text)
+        self._queue_p0(now, text, f"blind:{feed}:{now.astimezone(UTC).date()}")
 
     def status(self) -> dict:
         now = self.now()
@@ -70,9 +96,10 @@ class Health:
             last = self.last.get(feed)
             feeds[feed] = {
                 "last_tick": last.isoformat() if last else None,
-                "age_s": round((now - (last or self.started)).total_seconds(), 1),
+                "age_s": round(self._silence(feed, now), 1),
                 "limit_s": cadence[CADENCE_KEY[session]],
                 "blind": feed in self.blind,
+                "idle": feed in self.idling,
             }
         return {"ts": now.isoformat(), "session": session, "feeds": feeds}
 
