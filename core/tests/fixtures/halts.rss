@@ -1,0 +1,56 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:ndaq="http://www.nasdaqtrader.com/">
+  <channel>
+    <title>NASDAQTrader.com</title>
+    <link>http://www.nasdaqtrader.com</link>
+    <description>NASDAQ Trade Halts</description>
+    <pubDate>Fri, 27 Nov 2026 21:50:03 GMT</pubDate>
+    <ttl>1</ttl>
+    <ndaq:numItems>3</ndaq:numItems>
+    <item>
+      <title>EXMP</title>
+      <pubDate>Fri, 27 Nov 2026 05:00:00 GMT</pubDate>
+      <ndaq:HaltDate>11/27/2026</ndaq:HaltDate>
+      <ndaq:HaltTime>10:47:35.242</ndaq:HaltTime>
+      <ndaq:IssueSymbol>EXMP</ndaq:IssueSymbol>
+      <ndaq:IssueName>Example Labs Inc. Cmn</ndaq:IssueName>
+      <ndaq:Market>NASDAQ</ndaq:Market>
+      <ndaq:ReasonCode>LUDP</ndaq:ReasonCode>
+      <ndaq:PauseThresholdPrice>4.25</ndaq:PauseThresholdPrice>
+      <ndaq:ResumptionDate>11/27/2026</ndaq:ResumptionDate>
+      <ndaq:ResumptionQuoteTime>10:52:35</ndaq:ResumptionQuoteTime>
+      <ndaq:ResumptionTradeTime>10:52:35</ndaq:ResumptionTradeTime>
+      <description><![CDATA[<table width="100%" cellpadding="5"><tr><th align="left">Halt Date</th><th align="left">Halt Time</th><th align="left">Issue Symbol</th></tr><tr><td valign="top">11/27/2026                    </td><td valign="top">10:47:35.242</td><td valign="top">EXMP</td></tr></table>]]></description>
+    </item>
+    <item>
+      <title>SMPL</title>
+      <pubDate>Fri, 27 Nov 2026 05:00:00 GMT</pubDate>
+      <ndaq:HaltDate>11/27/2026</ndaq:HaltDate>
+      <ndaq:HaltTime>16:50:00.000</ndaq:HaltTime>
+      <ndaq:IssueSymbol>SMPL</ndaq:IssueSymbol>
+      <ndaq:IssueName>Sample Holdings Corp</ndaq:IssueName>
+      <ndaq:Market>NASDAQ</ndaq:Market>
+      <ndaq:ReasonCode>T1</ndaq:ReasonCode>
+      <ndaq:PauseThresholdPrice />
+      <ndaq:ResumptionDate />
+      <ndaq:ResumptionQuoteTime />
+      <ndaq:ResumptionTradeTime />
+      <description><![CDATA[<table width="100%" cellpadding="5"><tr><th align="left">Halt Date</th><th align="left">Halt Time</th><th align="left">Issue Symbol</th></tr><tr><td valign="top">11/27/2026                    </td><td valign="top">16:50:00.000</td><td valign="top">SMPL</td></tr></table>]]></description>
+    </item>
+    <item>
+      <title>DEMO</title>
+      <pubDate>Tue, 24 Nov 2026 05:00:00 GMT</pubDate>
+      <ndaq:HaltDate>11/24/2026</ndaq:HaltDate>
+      <ndaq:HaltTime>19:50:00</ndaq:HaltTime>
+      <ndaq:IssueSymbol>DEMO</ndaq:IssueSymbol>
+      <ndaq:IssueName>Demo Acquisition Corp Unit</ndaq:IssueName>
+      <ndaq:Market>NASDAQ</ndaq:Market>
+      <ndaq:ReasonCode>H11</ndaq:ReasonCode>
+      <ndaq:PauseThresholdPrice />
+      <ndaq:ResumptionDate />
+      <ndaq:ResumptionQuoteTime />
+      <ndaq:ResumptionTradeTime />
+      <description><![CDATA[<table width="100%" cellpadding="5"><tr><th align="left">Halt Date</th><th align="left">Halt Time</th><th align="left">Issue Symbol</th></tr><tr><td valign="top">11/24/2026                    </td><td valign="top">19:50:00</td><td valign="top">DEMO</td></tr></table>]]></description>
+    </item>
+  </channel>
+</rss>
