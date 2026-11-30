@@ -1,11 +1,171 @@
+//! Shared code for the phd supervisor and the ph CLI: paths, the MODE file, phd.log.
+
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub mod supervisor;
+
+#[cfg_attr(windows, path = "os/windows.rs")]
+#[cfg_attr(not(windows), path = "os/macos.rs")]
+pub mod os;
+
+/// Set by SIGTERM (Mac) or an SCM stop (Windows); the supervisor polls it.
+pub static STOP: AtomicBool = AtomicBool::new(false);
+
+pub const MODES: [&str; 4] = ["RUN", "PAUSE_ALERTS", "PAUSE_LLM", "FULL_STOP"];
+
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
 
+/// /Library/Application Support/Powerhouse on Mac, %ProgramData%\Powerhouse on Windows.
+pub fn default_data_dir() -> PathBuf {
+    #[cfg(windows)]
+    let base =
+        PathBuf::from(std::env::var_os("ProgramData").unwrap_or_else(|| r"C:\ProgramData".into()));
+    #[cfg(not(windows))]
+    let base = PathBuf::from("/Library/Application Support");
+    base.join("Powerhouse")
+}
+
+/// The venv interpreter the install scripts build under the data dir.
+pub fn core_python(data: &Path) -> PathBuf {
+    if cfg!(windows) {
+        data.join(r"venv\Scripts\python.exe")
+    } else {
+        data.join("venv/bin/python")
+    }
+}
+
+/// The value after `name` in `args`, e.g. `--data-dir DIR`.
+pub fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
+    let i = args.iter().position(|a| a == name)?;
+    args.get(i + 1).map(String::as_str)
+}
+
+pub fn data_dir(args: &[String]) -> PathBuf {
+    flag(args, "--data-dir")
+        .map(PathBuf::from)
+        .unwrap_or_else(default_data_dir)
+}
+
+/// The canonical spelling of a mode name given in any case.
+pub fn parse_mode(name: &str) -> Option<&'static str> {
+    MODES.into_iter().find(|m| m.eq_ignore_ascii_case(name))
+}
+
+/// Writes <data>/MODE (temp file, then rename) and logs the change with its reason.
+pub fn set_mode(data: &Path, mode: &str, reason: &str) -> Result<(), String> {
+    let mode = parse_mode(mode)
+        .ok_or_else(|| format!("unknown mode {mode:?}, use one of {}", MODES.join(", ")))?;
+    if reason.trim().is_empty() {
+        return Err("a reason is required".into());
+    }
+    let tmp = data.join("MODE.tmp");
+    fs::write(&tmp, mode)
+        .and_then(|()| fs::rename(&tmp, data.join("MODE")))
+        .map_err(|e| format!("cannot write {}: {e}", data.join("MODE").display()))?;
+    log(data, &format!("mode {mode} set by ph, reason {reason:?}"))
+        .map_err(|e| format!("MODE written but phd.log failed: {e}"))
+}
+
+/// Appends one UTC-stamped line to <data>/logs/phd.log.
+pub fn log(data: &Path, msg: &str) -> io::Result<()> {
+    let dir = data.join("logs");
+    fs::create_dir_all(&dir)?;
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("phd.log"))?
+        .write_all(format!("{} {msg}\n", utc_stamp(secs)).as_bytes())
+}
+
+/// Unix seconds as 2025-11-30T00:00:00Z (days-to-civil from Howard Hinnant).
+fn utc_stamp(secs: u64) -> String {
+    let (days, rem) = ((secs / 86_400) as i64, secs % 86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    let (h, mi, s) = (rem / 3600, rem % 3600 / 60, rem % 60);
+    format!("{y:04}-{m:02}-{d:02}T{h:02}:{mi:02}:{s:02}Z")
+}
+
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn version_matches_manifest() {
-        assert_eq!(super::version(), "0.1.0");
+        assert_eq!(version(), "0.1.0");
+    }
+
+    #[test]
+    fn default_data_dir_per_os() {
+        #[cfg(windows)]
+        assert_eq!(default_data_dir(), Path::new(r"C:\ProgramData\Powerhouse"));
+        #[cfg(not(windows))]
+        assert_eq!(
+            default_data_dir(),
+            Path::new("/Library/Application Support/Powerhouse")
+        );
+    }
+
+    #[test]
+    fn core_python_is_the_venv_interpreter() {
+        let data = default_data_dir();
+        #[cfg(windows)]
+        assert_eq!(
+            core_python(&data),
+            data.join("venv").join("Scripts").join("python.exe")
+        );
+        #[cfg(not(windows))]
+        assert_eq!(
+            core_python(&data),
+            data.join("venv").join("bin").join("python")
+        );
+        let args: Vec<String> = ["status", "--data-dir", "elsewhere"]
+            .map(String::from)
+            .into();
+        assert_eq!(data_dir(&args), Path::new("elsewhere"));
+    }
+
+    #[test]
+    fn mode_is_validated_and_written() {
+        let data = std::env::temp_dir().join(format!("phd-mode-test-{}", std::process::id()));
+        fs::create_dir_all(&data).unwrap();
+        let mode = || fs::read_to_string(data.join("MODE")).unwrap();
+
+        set_mode(&data, "full_stop", "going away").unwrap();
+        assert_eq!(mode(), "FULL_STOP");
+        assert!(set_mode(&data, "SLEEP", "typo").is_err());
+        assert!(set_mode(&data, "RUN", " ").is_err());
+        assert_eq!(mode(), "FULL_STOP");
+        set_mode(&data, "RUN", "back").unwrap();
+        assert_eq!(mode(), "RUN");
+
+        let log = fs::read_to_string(data.join("logs").join("phd.log")).unwrap();
+        assert_eq!(log.lines().count(), 2);
+        assert!(log.contains("mode FULL_STOP set by ph, reason \"going away\""));
+        fs::remove_dir_all(&data).unwrap();
+    }
+
+    #[test]
+    fn utc_stamp_formats_civil_time() {
+        assert_eq!(utc_stamp(0), "1970-01-01T00:00:00Z");
+        assert_eq!(utc_stamp(951_782_400), "2000-02-29T00:00:00Z");
+        assert_eq!(utc_stamp(1_764_460_800), "2025-11-30T00:00:00Z");
+        assert_eq!(utc_stamp(4_102_444_799), "2099-12-31T23:59:59Z");
     }
 }
