@@ -1,0 +1,98 @@
+"""Watchdog: feeds heartbeat here; one silent past its cadence goes blind and queues a P0."""
+
+import json
+import logging
+import os
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+
+from powerhouse.clock import session_state
+
+log = logging.getLogger(__name__)
+
+OUTBOX = (
+    "CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY, created_ts TEXT,"
+    " priority TEXT, kind TEXT, text TEXT, dedupe_key TEXT UNIQUE, delivered_ts TEXT)"
+)
+# The cadence key for each US equity session. Crypto feeds set all three keys alike.
+CADENCE_KEY = {"regular": "regular", "pre": "extended", "post": "extended", "closed": "closed"}
+
+
+def _age(seconds: float) -> str:
+    h, rest = divmod(int(seconds), 3600)
+    m, s = divmod(rest, 60)
+    return f"{h}h {m}m" if h else f"{m}m {s}s" if m else f"{s}s"
+
+
+class Health:
+    def __init__(self, data_dir: Path, cadence: dict[str, dict[str, int]], now=None):
+        """cadence: {feed: {"regular": s, "extended": s, "closed": s}} of allowed silence.
+
+        None means no limit: the feed can't go blind in that session.
+        """
+        self.state = Path(data_dir) / "state"
+        self.cadence = cadence
+        self.now = now or (lambda: datetime.now(UTC))
+        self.started = self.now()
+        self.last: dict[str, datetime] = {}
+        self.blind: set[str] = set()
+
+    def beat(self, feed: str, ts: datetime | None = None) -> None:
+        self.last[feed] = ts or self.now()
+        if feed in self.blind:
+            self.blind.discard(feed)
+            log.info("%s recovered, ticking again", feed)
+
+    def check(self) -> list[str]:
+        """Feeds that became blind in this call. Also rewrites state/feeds.json."""
+        now = self.now()
+        key = CADENCE_KEY[session_state("us_equity", now)]
+        newly = []
+        for feed, cadence in self.cadence.items():
+            last = self.last.get(feed)
+            age = (now - (last or self.started)).total_seconds()
+            limit = cadence[key]
+            if limit is not None and age > limit and feed not in self.blind:
+                self.blind.add(feed)
+                newly.append(feed)
+                text = f"WATCHER BLIND: {feed}, last tick {_age(age) if last else 'never'}"
+                log.warning(text)
+                self._queue_p0(now, text, f"blind:{feed}:{now.astimezone(UTC).date()}")
+        self._write_status(self.status())
+        return newly
+
+    def status(self) -> dict:
+        now = self.now()
+        session = session_state("us_equity", now)
+        feeds = {}
+        for feed, cadence in self.cadence.items():
+            last = self.last.get(feed)
+            feeds[feed] = {
+                "last_tick": last.isoformat() if last else None,
+                "age_s": round((now - (last or self.started)).total_seconds(), 1),
+                "limit_s": cadence[CADENCE_KEY[session]],
+                "blind": feed in self.blind,
+            }
+        return {"ts": now.isoformat(), "session": session, "feeds": feeds}
+
+    def _queue_p0(self, now: datetime, text: str, dedupe_key: str) -> None:
+        self.state.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(self.state / "state.db")
+        try:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute(OUTBOX)
+            with db:
+                db.execute(
+                    "INSERT OR IGNORE INTO outbox(created_ts, priority, kind, text, dedupe_key)"
+                    " VALUES (?, 'P0', 'blind', ?, ?)",
+                    (now.astimezone(UTC).isoformat(), text, dedupe_key),
+                )
+        finally:
+            db.close()
+
+    def _write_status(self, status: dict) -> None:
+        self.state.mkdir(parents=True, exist_ok=True)
+        tmp = self.state / "feeds.json.tmp"
+        tmp.write_bytes(json.dumps(status, indent=1).encode("utf-8"))
+        os.replace(tmp, self.state / "feeds.json")
