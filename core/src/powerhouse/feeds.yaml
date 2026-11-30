@@ -2,9 +2,11 @@
 # hosts: the only hosts the core's one HTTP client may reach.
 # licence: from prompts/research/terms-and-regulation.md. The personal edition runs any
 #   feed with personal_ok. Where the terms are silent or unverified, no_train is true.
+#   purge_on_cancel: the vendor's data must be deleted when the subscription ends.
+# attribution: text Settings › Feeds shows verbatim while the feed is on.
 # cadence: seconds of silence before the feed is blind, per US equity session.
 #   null: never blind in that session (closed or holiday: heartbeat only).
-# symbols: null means the whole feed.
+# symbols: null means the whole feed; watchlist means <data>/watchlist.yaml.
 
 coinbase:
   enabled: true
@@ -12,7 +14,8 @@ coinbase:
   env: null
   cost_mo: 0
   # Personal or research use only; the 2026-08-07 terms reportedly ban AI training.
-  licence: {personal_ok: true, app_byok_ok: false, relay_ok: false, no_train: true}
+  licence: {personal_ok: true, app_byok_ok: false, relay_ok: false, no_train: true,
+    purge_on_cancel: false}
   cadence: {regular: 600, extended: 600, closed: 600}
   symbols: [BTC-USD, ETH-USD]
 
@@ -22,7 +25,8 @@ kraken:
   env: null
   cost_mo: 0
   # Non-personal commercial use needs Kraken's permission; AI training is not addressed.
-  licence: {personal_ok: true, app_byok_ok: false, relay_ok: false, no_train: true}
+  licence: {personal_ok: true, app_byok_ok: false, relay_ok: false, no_train: true,
+    purge_on_cancel: false}
   cadence: {regular: 600, extended: 600, closed: 600}
   symbols: [BTC/USD, ETH/USD]
 
@@ -31,8 +35,10 @@ edgar:
   hosts: [www.sec.gov]
   env: SEC_USER_AGENT
   cost_mo: 0
-  # Public information that "may be copied or further distributed".
-  licence: {personal_ok: true, app_byok_ok: true, relay_ok: true, no_train: false}
+  # Public information that "may be copied or further distributed", yet like every vendor
+  # it stays out of training (no_train) until that is decided otherwise.
+  licence: {personal_ok: true, app_byok_ok: true, relay_ok: true, no_train: true,
+    purge_on_cancel: false}
   cadence: {regular: 180, extended: 600, closed: null}
   symbols: null
 
@@ -42,6 +48,48 @@ halts:
   env: null
   cost_mo: 0
   # Not covered by the terms research yet, so only personal use is assumed.
-  licence: {personal_ok: true, app_byok_ok: false, relay_ok: false, no_train: true}
+  licence: {personal_ok: true, app_byok_ok: false, relay_ok: false, no_train: true,
+    purge_on_cancel: false}
   cadence: {regular: 180, extended: 600, closed: null}
   symbols: null
+
+fred:
+  enabled: true
+  hosts: [api.stlouisfed.org]
+  env: FRED_API_KEY
+  cost_mo: 0
+  # Apps for other users are expected and relaying is allowed. Caching and AI training
+  # are not addressed, so no_train stays true. Polled daily; 120 requests/min at most.
+  licence: {personal_ok: true, app_byok_ok: true, relay_ok: true, no_train: true,
+    purge_on_cancel: false}
+  attribution: >-
+    This product uses the FRED® API but is not endorsed or certified by the Federal
+    Reserve Bank of St. Louis.
+  cadence: {regular: 108000, extended: 108000, closed: 108000}
+  symbols: [CPIAUCSL, UNRATE, FEDFUNDS, DGS10]
+
+finnhub:
+  enabled: true
+  hosts: [ws.finnhub.io, finnhub.io]
+  env: FINNHUB_API_KEY
+  cost_mo: 0
+  # Personal use only: no sharing of data or derived results without written approval,
+  # and the data is deleted when the subscription ends. AI training is not addressed.
+  # Free tier: one websocket with 50 symbols; 60 REST calls/min.
+  licence: {personal_ok: true, app_byok_ok: false, relay_ok: false, no_train: true,
+    purge_on_cancel: true}
+  cadence: {regular: 300, extended: 1800, closed: null}
+  symbols: watchlist
+
+fmp:
+  enabled: true
+  hosts: [financialmodelingprep.com]
+  env: FMP_API_KEY
+  cost_mo: 0
+  # Personal use only. Its AI policy bans training on FMP data and building an archive
+  # of it, so bars go to the purgeable cache/fmp/ for 30 days, never to the tape.
+  # Free plan: 250 calls/day, end-of-day bars, a sample of about 87 symbols.
+  licence: {personal_ok: true, app_byok_ok: false, relay_ok: false, no_train: true,
+    purge_on_cancel: true}
+  cadence: {regular: 108000, extended: 108000, closed: 108000}
+  symbols: watchlist

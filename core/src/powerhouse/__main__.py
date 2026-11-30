@@ -19,6 +19,7 @@ from powerhouse.feeds import load_feeds
 from powerhouse.health import Health
 from powerhouse.mode import read_mode, trip
 from powerhouse.net import Net
+from powerhouse.redact import Redact, secret_names
 from powerhouse.tape import Tape
 
 log = logging.getLogger("powerhouse")
@@ -29,7 +30,8 @@ COMPACT_AFTER = (0, 30)  # UTC hour, minute: yesterday's tape file is closed by 
 DRIFT_S = 3600  # NTP check every hour, the first an hour after start
 DRIFT_TRIP_S = 2.0
 # SEC: under 10 requests/s in total. Nasdaq halts: never faster than once a minute.
-MIN_INTERVAL_S = {"edgar": 0.2, "halts": 60.0}
+# Finnhub free: 60 REST calls/min. FRED: 120 requests/min.
+MIN_INTERVAL_S = {"edgar": 0.2, "halts": 60.0, "finnhub": 1.0, "fred": 0.5}
 
 
 def pick_feeds() -> dict:
@@ -98,7 +100,7 @@ async def _drift(data_dir: Path, tape) -> None:
 async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
     loop = asyncio.get_running_loop()
     net = Net({h for c in feeds.values() for h in c["hosts"]}, MIN_INTERVAL_S)
-    tape = Tape(data_dir)
+    tape = Tape(data_dir, {n: c["licence"] for n, c in feeds.items()})
     # A feed whose env var is missing stays off, so the watchdog doesn't watch it.
     on = {n for n, c in feeds.items() if not c["env"] or os.environ.get(c["env"])}
     (data_dir / "state").mkdir(parents=True, exist_ok=True)
@@ -151,12 +153,8 @@ async def _run(data_dir: Path, feeds: dict) -> None:
     await serve(data_dir, feeds, stop)
 
 
-def main() -> None:
-    if sys.argv[1:] != ["run"]:
-        sys.exit("usage: python -m powerhouse run")
-    if not os.environ.get("PH_DATA_DIR"):
-        sys.exit("PH_DATA_DIR is required")
-    data_dir = Path(os.environ["PH_DATA_DIR"])
+def log_handler(data_dir: Path) -> logging.Handler:
+    """logs/core.log, rotated in-process; every record is redacted before it's written."""
     (data_dir / "logs").mkdir(parents=True, exist_ok=True)
     handler = RotatingFileHandler(
         data_dir / "logs" / "core.log", maxBytes=5_000_000, backupCount=5, encoding="utf-8"
@@ -164,9 +162,33 @@ def main() -> None:
     fmt = logging.Formatter("%(asctime)sZ %(levelname)s %(name)s: %(message)s")
     fmt.converter = time.gmtime
     handler.setFormatter(fmt)
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    handler.addFilter(Redact())
+    return handler
+
+
+def log_secrets(feeds: dict) -> None:
+    """Which secrets phd injected, by name and length only."""
+    names = set(secret_names()) | {c["env"] for c in feeds.values() if c["env"]}
+    for name in sorted(names):
+        value = os.environ.get(name)
+        if value:
+            log.info("secret %s present (len %d)", name, len(value))
+        else:
+            log.info("%s missing", name)
+
+
+def main() -> None:
+    if sys.argv[1:] != ["run"]:
+        sys.exit("usage: python -m powerhouse run")
+    if not os.environ.get("PH_DATA_DIR"):
+        sys.exit("PH_DATA_DIR is required")
+    data_dir = Path(os.environ["PH_DATA_DIR"])
+    logging.basicConfig(level=logging.INFO, handlers=[log_handler(data_dir)])
+    # Uncaught, a traceback would go to stderr, which phd appends to phd.log unredacted.
+    sys.excepthook = lambda *exc: log.critical("core crashed", exc_info=exc)
     feeds = pick_feeds()
     log.info("core start, pid %d, feeds: %s", os.getpid(), ", ".join(feeds) or "none")
+    log_secrets(feeds)
     asyncio.run(_run(data_dir, feeds))
 
 

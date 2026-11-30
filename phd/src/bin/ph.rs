@@ -1,14 +1,18 @@
-//! ph, the Powerhouse command line: set the MODE and show status.
+//! ph, the Powerhouse command line: set the MODE, show status and manage secrets.
 
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind, IsTerminal};
 use std::path::Path;
 use std::process::ExitCode;
+
+use phd::secrets::{request, valid_name};
 
 const USAGE: &str =
     "usage: ph mode <RUN|PAUSE_ALERTS|PAUSE_LLM|FULL_STOP> --reason <text> [--data-dir DIR]
        ph stop [--data-dir DIR]
-       ph status [--data-dir DIR]";
+       ph status [--data-dir DIR]
+       ph secrets set NAME | list | rm NAME [--data-dir DIR]
+         (sudo on Mac, a terminal opened with Run as administrator on Windows)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -20,6 +24,7 @@ fn main() -> ExitCode {
         },
         Some("stop") => phd::set_mode(&data, "FULL_STOP", "ph stop"),
         Some("status") => status(&data),
+        Some("secrets") => secrets(&data, &args[1..]),
         _ => Err(USAGE.into()),
     };
     match done {
@@ -48,4 +53,42 @@ fn status(data: &Path) -> Result<(), String> {
         Err(_) => println!("core heartbeat none"),
     }
     Ok(())
+}
+
+/// set reads the value without echo (or one line of piped stdin) and phd stores it.
+fn secrets(data: &Path, args: &[String]) -> Result<(), String> {
+    let name = |i: usize| match args.get(i) {
+        Some(n) if valid_name(n) => Ok(n.as_bytes()),
+        Some(n) => Err(format!(
+            "invalid name {n:?}: use A-Z, 0-9 and _, starting with a letter, 2 to 64 long"
+        )),
+        None => Err(USAGE.to_string()),
+    };
+    let reply = match args.first().map(String::as_str) {
+        Some("set") => {
+            let n = name(1)?;
+            request(data, &[b"set", n, read_value(args[1].as_str())?.as_bytes()])
+        }
+        Some("rm") => request(data, &[b"rm", name(1)?]),
+        Some("list") => request(data, &[b"list"]),
+        _ => Err(USAGE.into()),
+    }?;
+    if !reply.is_empty() {
+        println!("{reply}");
+    }
+    Ok(())
+}
+
+fn read_value(name: &str) -> Result<String, String> {
+    let value = if io::stdin().is_terminal() {
+        rpassword::prompt_password(format!("{name} (typing stays hidden): "))
+    } else {
+        let mut line = String::new();
+        io::stdin().read_line(&mut line).map(|_| line)
+    }
+    .map_err(|e| format!("cannot read the value: {e}"))?;
+    match value.trim() {
+        "" => Err("empty value, nothing saved".into()),
+        v => Ok(v.to_string()),
+    }
 }

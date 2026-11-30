@@ -1,0 +1,4 @@
+{"type":"ping"}
+{"type":"error","msg":"Subscribing to too many symbols"}
+{"data":[{"c":["1","12"],"p":189.51,"s":"AAPL","t":1796050800123,"v":25}],"type":"trade"}
+{"data":[{"c":null,"p":512.3,"s":"MSFT","t":1796050800456,"v":3},{"c":["1"],"p":189.52,"s":"AAPL","t":1796050800789,"v":100}],"type":"trade"}

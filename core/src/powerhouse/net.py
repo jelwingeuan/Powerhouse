@@ -57,9 +57,9 @@ class Net:
                 wait = BACKOFF_S * 2**attempt
             await asyncio.sleep(wait)
 
-    async def ws_connect(self, url: str, vendor: str) -> aiohttp.ClientWebSocketResponse:
+    async def ws_connect(self, url: str, vendor: str, **kw) -> aiohttp.ClientWebSocketResponse:
         await self._pace(vendor)
-        return await self._sess().ws_connect(url)
+        return await self._sess().ws_connect(url, **kw)
 
     async def close(self) -> None:
         if self._session is not None:

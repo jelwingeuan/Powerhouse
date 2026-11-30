@@ -9,8 +9,10 @@ from filelock import FileLock
 
 
 class Tape:
-    def __init__(self, data_dir: Path):
+    def __init__(self, data_dir: Path, licences: dict[str, dict] | None = None):
+        """licences: each feed's licence tags from feeds.yaml, stamped on its records."""
         self.root = Path(data_dir) / "tape"
+        self.licences = licences or {}
         self._locks: dict[str, FileLock] = {}
 
     def append(
@@ -32,9 +34,12 @@ class Tape:
         body = json.dumps(
             payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
         )
+        lic = self.licences.get(source, {})
         record = {
             "source": source,
             "feed": feed,
+            "no_train": lic.get("no_train", True),
+            "purge_on_cancel": lic.get("purge_on_cancel", False),
             "source_ts": source_ts,
             "received_ts": received_ts,
             "symbol": symbol,

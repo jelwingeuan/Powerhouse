@@ -36,3 +36,14 @@ def test_trips_persist_and_never_reset(tmp_path):
 def test_unreadable_mode_file_is_full_stop(tmp_path):
     (tmp_path / "MODE").write_text("garbage")
     assert read_mode(tmp_path) == "FULL_STOP"
+
+
+def test_trip_works_when_only_the_mode_file_is_writable(tmp_path):
+    # On Mac the core owns MODE but not the data dir, which stays root's.
+    (tmp_path / "MODE").write_text("RUN")
+    tmp_path.chmod(0o555)
+    try:
+        assert trip(tmp_path, "PAUSE_ALERTS", "clock drift") is True
+        assert read_mode(tmp_path) == "PAUSE_ALERTS"
+    finally:
+        tmp_path.chmod(0o755)

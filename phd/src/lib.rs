@@ -1,11 +1,14 @@
-//! Shared code for the phd supervisor and the ph CLI: paths, the MODE file, phd.log.
+//! Shared code for the phd supervisor and the ph CLI: paths, the MODE file, phd.log, secrets.
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub mod secrets;
 pub mod supervisor;
 
 #[cfg_attr(windows, path = "os/windows.rs")]
@@ -14,6 +17,8 @@ pub mod os;
 
 /// Set by SIGTERM (Mac) or an SCM stop (Windows); the supervisor polls it.
 pub static STOP: AtomicBool = AtomicBool::new(false);
+/// Set after ph secrets set or rm, so the supervisor restarts the core with the new env.
+pub static RESTART: AtomicBool = AtomicBool::new(false);
 
 pub const MODES: [&str; 4] = ["RUN", "PAUSE_ALERTS", "PAUSE_LLM", "FULL_STOP"];
 
@@ -57,33 +62,37 @@ pub fn parse_mode(name: &str) -> Option<&'static str> {
     MODES.into_iter().find(|m| m.eq_ignore_ascii_case(name))
 }
 
-/// Writes <data>/MODE (temp file, then rename) and logs the change with its reason.
+/// Writes <data>/MODE in place and logs the change with its reason. In place, because on Mac
+/// admins may write MODE (group admin, 0664) but not the root-owned data dir.
 pub fn set_mode(data: &Path, mode: &str, reason: &str) -> Result<(), String> {
     let mode = parse_mode(mode)
         .ok_or_else(|| format!("unknown mode {mode:?}, use one of {}", MODES.join(", ")))?;
     if reason.trim().is_empty() {
         return Err("a reason is required".into());
     }
-    let tmp = data.join("MODE.tmp");
-    fs::write(&tmp, mode)
-        .and_then(|()| fs::rename(&tmp, data.join("MODE")))
+    fs::write(data.join("MODE"), mode)
         .map_err(|e| format!("cannot write {}: {e}", data.join("MODE").display()))?;
     log(data, &format!("mode {mode} set by ph, reason {reason:?}"))
         .map_err(|e| format!("MODE written but phd.log failed: {e}"))
 }
 
+/// <data>/logs/phd.log, opened to append. Never through a symlink: on Mac root opens it in
+/// a folder the core can write to.
+pub fn open_log(data: &Path) -> io::Result<File> {
+    let mut opts = OpenOptions::new();
+    opts.create(true).append(true);
+    #[cfg(unix)]
+    opts.custom_flags(libc::O_NOFOLLOW);
+    opts.open(data.join("logs").join("phd.log"))
+}
+
 /// Appends one UTC-stamped line to <data>/logs/phd.log.
 pub fn log(data: &Path, msg: &str) -> io::Result<()> {
-    let dir = data.join("logs");
-    fs::create_dir_all(&dir)?;
+    fs::create_dir_all(data.join("logs"))?;
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(dir.join("phd.log"))?
-        .write_all(format!("{} {msg}\n", utc_stamp(secs)).as_bytes())
+    open_log(data)?.write_all(format!("{} {msg}\n", utc_stamp(secs)).as_bytes())
 }
 
 /// Unix seconds as 2025-11-30T00:00:00Z (days-to-civil from Howard Hinnant).
@@ -158,6 +167,19 @@ mod tests {
         let log = fs::read_to_string(data.join("logs").join("phd.log")).unwrap();
         assert_eq!(log.lines().count(), 2);
         assert!(log.contains("mode FULL_STOP set by ph, reason \"going away\""));
+        fs::remove_dir_all(&data).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn phd_log_is_never_opened_through_a_symlink() {
+        let data = std::env::temp_dir().join(format!("phd-log-link-test-{}", std::process::id()));
+        fs::create_dir_all(data.join("logs")).unwrap();
+        let target = data.join("elsewhere");
+        fs::write(&target, "").unwrap();
+        std::os::unix::fs::symlink(&target, data.join("logs").join("phd.log")).unwrap();
+        assert!(log(&data, "swapped").is_err());
+        assert_eq!(fs::read_to_string(&target).unwrap(), "");
         fs::remove_dir_all(&data).unwrap();
     }
 
