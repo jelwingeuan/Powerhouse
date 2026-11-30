@@ -1,0 +1,14 @@
+# Calendar overrides for what pandas_market_calendars misses (unscheduled closures,
+# early closes, per-product CME hours). Copy to overrides.yaml in the data folder.
+#
+# Top-level keys are markets: XNYS (US stocks) and CMES (CME Globex).
+# Under each, a session date maps to "closed" or to new times for that session:
+# any of open, close, pre, post (pre and post are XNYS only). Times are local
+# exchange time on that date and must be quoted, or YAML reads 13:00 as a number.
+# The entries below are examples only; uncomment and edit to use them.
+#
+# XNYS:
+#   "2027-01-08": closed                            # e.g. a national day of mourning
+#   "2027-07-02": {close: "13:00", post: "13:00"}   # e.g. an early close
+# CMES:
+#   "2027-11-26": {close: "12:15"}                  # e.g. equity futures after Thanksgiving

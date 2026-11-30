@@ -1,0 +1,8 @@
+{"channel":"status","type":"update","data":[{"version":"2.0.10","system":"online","api_version":"v2","connection_id":10000000000000000001,"upcoming_maintenance":[],"emergency":[]}]}
+{"method":"subscribe","result":{"channel":"ticker","event_trigger":"trades","snapshot":true,"symbol":"BTC/USD"},"success":true,"time_in":"2026-11-27T15:00:00.000100Z","time_out":"2026-11-27T15:00:00.000200Z"}
+{"method":"subscribe","result":{"channel":"ticker","event_trigger":"trades","snapshot":true,"symbol":"ETH/USD"},"success":true,"time_in":"2026-11-27T15:00:00.000100Z","time_out":"2026-11-27T15:00:00.000200Z"}
+{"channel":"ticker","type":"snapshot","data":[{"symbol":"ETH/USD","bid":1700.40,"bid_qty":2.5,"ask":1700.50,"ask_qty":4.9,"last":1700.45,"volume":28000.12345678,"vwap":1650.0,"low":1600.0,"high":1750.0,"change":25.15,"change_pct":1.5,"trades":35000,"timestamp":"2026-11-27T14:59:59.900000Z"}]}
+{"channel":"ticker","type":"snapshot","data":[{"symbol":"BTC/USD","bid":60000.1,"bid_qty":6.1,"ask":60000.2,"ask_qty":0.08,"last":60000.2,"volume":2900.5,"vwap":59500.0,"low":59000.0,"high":61000.0,"change":1000.5,"change_pct":1.7,"trades":120000,"timestamp":"2026-11-27T14:59:59.800000Z"}]}
+{"channel":"heartbeat"}
+{"channel":"ticker","type":"update","data":[{"symbol":"ETH/USD","bid":1700.5,"bid_qty":6.3,"ask":1700.6,"ask_qty":4.9,"last":1700.6,"volume":28000.2,"vwap":1650.1,"low":1600.0,"high":1750.0,"change":25.3,"change_pct":1.51,"trades":35001,"timestamp":"2026-11-27T15:00:01.100000Z"}]}
+{"channel":"heartbeat"}

@@ -43,6 +43,25 @@ jobs:
           workspaces: phd
       - run: cargo test --locked
 
+  service-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: phd
+      - run: cargo build --release --locked
+        working-directory: phd
+      - if: runner.os == 'macOS'
+        run: sudo env "PATH=$PATH" sh ci/service-smoke.sh
+      - if: runner.os == 'Windows'
+        run: ./ci/service-smoke.ps1
+
   app:
     strategy:
       fail-fast: false
