@@ -1,7 +1,6 @@
 """The MODE file: RUN, PAUSE_ALERTS, PAUSE_LLM or FULL_STOP. Missing means RUN."""
 
 import logging
-import os
 from pathlib import Path
 
 from powerhouse.tape import Tape
@@ -26,10 +25,9 @@ def set_mode(data_dir: Path, mode: str, reason: str, tape: Tape | None = None) -
     """Set the mode. The user's way to re-arm after a trip."""
     if mode not in MODES:
         raise ValueError(f"unknown mode {mode!r}")
-    path = Path(data_dir) / "MODE"
-    tmp = path.with_name("MODE.tmp")
-    tmp.write_bytes(mode.encode("ascii"))
-    os.replace(tmp, path)
+    # In place: on Mac the core (_powerhouse) owns MODE but not the root-owned data dir.
+    # A read that catches the write half done sees "", which read_mode takes as FULL_STOP.
+    (Path(data_dir) / "MODE").write_bytes(mode.encode("ascii"))
     log.warning("mode %s: %s", mode, reason)
     if tape is not None:
         payload = {"event": "mode", "mode": mode, "reason": reason}
