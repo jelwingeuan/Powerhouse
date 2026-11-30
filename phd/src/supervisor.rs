@@ -1,14 +1,14 @@
-//! Keeps one core process alive: spawn it, restart it with backoff, stop it cleanly.
+//! Keeps one core process alive: spawn it with the secrets in env, restart it with backoff
+//! or at once after ph secrets set or rm, stop it cleanly.
 
-use std::fs::OpenOptions;
 use std::io;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::Ordering;
-use std::thread::sleep;
+use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
-use crate::{STOP, core_python, log, os, version};
+use crate::{RESTART, STOP, core_python, log, open_log, os, secrets, version};
 
 const FIRST: Duration = Duration::from_secs(1);
 const MAX: Duration = Duration::from_secs(60);
@@ -43,18 +43,35 @@ pub fn run(data: &Path) {
     if let Err(e) = os::prepare() {
         say(format!("keep-awake or child setup failed: {e}"));
     }
+    let socket_data = data.to_path_buf();
+    thread::spawn(move || secrets::serve(socket_data));
     let mut backoff = Backoff(FIRST);
     while !stopping() {
         let started = Instant::now();
-        match spawn(data) {
+        // Cleared before the read, so a secret saved from now on restarts this core.
+        RESTART.store(false, Ordering::SeqCst);
+        let env = secrets::load_all(data);
+        let names = env
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .collect::<Vec<_>>()
+            .join(",");
+        match spawn(data, &env, &names) {
             Ok(mut child) => {
-                say(format!("core started, pid {}", child.id()));
+                say(format!(
+                    "core started, pid {}, secrets [{names}]",
+                    child.id()
+                ));
                 match wait(&mut child) {
-                    Some(status) => say(format!(
+                    Exit::Exited(status) => say(format!(
                         "core exited ({status}) after {} s",
                         started.elapsed().as_secs()
                     )),
-                    None => {
+                    Exit::Restart => {
+                        say(stop(&mut child));
+                        continue;
+                    }
+                    Exit::Stop => {
                         say(stop(&mut child));
                         break;
                     }
@@ -73,30 +90,48 @@ fn stopping() -> bool {
     STOP.load(Ordering::SeqCst)
 }
 
-/// The core per the shared contract; its output goes to phd.log, its stdin is the stop signal.
-fn spawn(data: &Path) -> io::Result<Child> {
-    let out = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(data.join("logs").join("phd.log"))?;
-    Command::new(core_python(data))
-        .args(["-m", "powerhouse", "run"])
+/// The core per the shared contract: the secrets and PH_SECRET_NAMES (names only, for its
+/// redactor) in env, its output to phd.log, its stdin the stop signal, and on Mac the
+/// _powerhouse user. The fixed vars come last, so a secret can't override them.
+fn spawn(data: &Path, env: &[(String, String)], names: &str) -> io::Result<Child> {
+    let out = open_log(data)?;
+    for d in ["work", "brain"] {
+        std::fs::create_dir_all(data.join(d))?; // ph install creates and chowns these; dev runs don't
+    }
+    let mut core = Command::new(core_python(data));
+    core.args(["-m", "powerhouse", "run"])
+        .envs(env.iter().map(|(n, v)| (n, v)))
+        .env("PH_SECRET_NAMES", names)
         .env("PH_DATA_DIR", data)
         .env("PYTHONUTF8", "1")
+        // Service accounts can't write launchd's "/" or System32, nor root's home.
+        .env("HOME", data.join("brain"))
+        .env("USERPROFILE", data.join("brain"))
+        .current_dir(data.join("work"))
         .stdin(Stdio::piped())
         .stdout(out.try_clone()?)
-        .stderr(out)
-        .spawn()
+        .stderr(out);
+    os::as_service_user(&mut core)?;
+    core.spawn()
 }
 
-/// Some(status) when the core exits, None as soon as STOP is set.
-fn wait(child: &mut Child) -> Option<ExitStatus> {
+enum Exit {
+    Exited(ExitStatus),
+    Restart,
+    Stop,
+}
+
+/// Polls until the core exits, STOP is set or a secret changed.
+fn wait(child: &mut Child) -> Exit {
     loop {
         if let Ok(Some(status)) = child.try_wait() {
-            return Some(status);
+            return Exit::Exited(status);
         }
         if stopping() {
-            return None;
+            return Exit::Stop;
+        }
+        if RESTART.load(Ordering::SeqCst) {
+            return Exit::Restart;
         }
         sleep(TICK);
     }
