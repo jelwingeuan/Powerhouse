@@ -815,11 +815,11 @@ Services:
     item on Mac, HKCU Run on Windows) posts them; with nobody signed in, P0 goes
     by phone only.
 Secrets (typed once, no echo, never in a plaintext file):
-  Mac: System keychain items with an ACL for phd only (a daemon can't read my
-    login keychain). Set with sudo ph secrets set NAME. Day 1: check that phd
-    can still read them after a rebuild and ph install (an ad hoc signature
-    changes with each build); if not, a stable self-signed identity for phd,
-    with my OK.
+  Mac: System keychain items that only root can read, not pinned to one phd
+    build, so a rebuild keeps access (a daemon can't read my login keychain).
+    Same boundary as Windows' service account. Set with sudo ph secrets set NAME.
+    CI proves a rebuild still reads them and a non-root user can't; if a newer
+    keychain format's partition list breaks that, ask me before changing it.
   Windows: ph secrets set NAME (from an elevated prompt) reads the value without
     echo and sends it over phd's named pipe, which takes secrets only from an
     elevated client. phd encrypts it with CryptProtectData under its own account
