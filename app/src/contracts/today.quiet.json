@@ -1,0 +1,57 @@
+{
+  "as_of": "2026-12-01T14:42:00+00:00",
+  "mode": {
+    "label": "RUN",
+    "words": "Running"
+  },
+  "verdict": {
+    "text": "Posture: not enough data",
+    "rule": null,
+    "record": "too few calls yet",
+    "change": null,
+    "inputs": "3 of 5 inputs",
+    "age": "1h"
+  },
+  "needs_you": [],
+  "since": {
+    "items": [],
+    "caught_up": true
+  },
+  "closest": [],
+  "events": [],
+  "feeds": [
+    {
+      "feed": "Coinbase",
+      "state": "ok",
+      "age": "5s",
+      "ring": 0.008
+    },
+    {
+      "feed": "Kraken",
+      "state": "ok",
+      "age": "7s",
+      "ring": 0.012
+    },
+    {
+      "feed": "Nasdaq halts",
+      "state": "ok",
+      "age": "42s",
+      "ring": 0.233
+    },
+    {
+      "feed": "SEC EDGAR",
+      "state": "idle",
+      "age": "1m",
+      "ring": 0.0
+    }
+  ],
+  "blind": [],
+  "banner": null,
+  "quiet_line": "Nothing needs you · all feeds checked 2s ago",
+  "tray": {
+    "state": "calm",
+    "title": null,
+    "tooltip": "Nothing needs you"
+  },
+  "disclaimer": "Analysis and education, not financial advice."
+}

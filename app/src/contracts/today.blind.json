@@ -1,0 +1,103 @@
+{
+  "as_of": "2026-12-01T14:42:00+00:00",
+  "mode": {
+    "label": "PAUSE_ALERTS+PAUSE_LLM",
+    "words": "Paused: alerts + AI"
+  },
+  "verdict": {
+    "text": "Posture: not enough data",
+    "rule": null,
+    "record": "too few calls yet",
+    "change": null,
+    "inputs": null,
+    "age": null
+  },
+  "needs_you": [],
+  "since": {
+    "items": [
+      {
+        "id": "alert:1",
+        "text": "Blind · Finnhub · last tick 5m 0s · watchdog · 12s"
+      }
+    ],
+    "caught_up": true
+  },
+  "closest": [
+    {
+      "plan_id": "P-11",
+      "symbol": "BTC-USD",
+      "side": "LONG",
+      "stop": 93000.0,
+      "entry": 96000.0,
+      "target": 100000.0,
+      "price": {
+        "value": 96500.0,
+        "text": "96,500.00",
+        "source": "Coinbase",
+        "age": "3s",
+        "ring": 0.1,
+        "stale": false,
+        "blind": false
+      },
+      "rail": {
+        "pos": 0.5,
+        "entry_lo": 0.2857,
+        "entry_hi": 0.4286
+      }
+    },
+    {
+      "plan_id": "P-12",
+      "symbol": "NVDA",
+      "side": "LONG",
+      "stop": 137.8,
+      "entry": 141.2,
+      "target": 146.5,
+      "price": {
+        "value": null,
+        "text": "feed blind",
+        "source": "Finnhub",
+        "age": "",
+        "ring": 1.0,
+        "stale": false,
+        "blind": true
+      },
+      "rail": {
+        "pos": null,
+        "entry_lo": 0.3103,
+        "entry_hi": 0.3908
+      }
+    }
+  ],
+  "events": [],
+  "feeds": [
+    {
+      "feed": "Coinbase",
+      "state": "ok",
+      "age": "5s",
+      "ring": 0.008
+    },
+    {
+      "feed": "Kraken",
+      "state": "ok",
+      "age": "7s",
+      "ring": 0.012
+    },
+    {
+      "feed": "Finnhub",
+      "state": "blind",
+      "age": "5m",
+      "ring": 1.0
+    }
+  ],
+  "blind": [
+    "Finnhub"
+  ],
+  "banner": "Blind · Finnhub · last tick 5m · timing calls off",
+  "quiet_line": null,
+  "tray": {
+    "state": "blind",
+    "title": "Finnhub",
+    "tooltip": "Blind · Finnhub · last tick 5m · timing calls off"
+  },
+  "disclaimer": "Analysis and education, not financial advice."
+}
