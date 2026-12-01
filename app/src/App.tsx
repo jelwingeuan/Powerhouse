@@ -1,10 +1,9 @@
+import { Today } from "./Today";
+import { useToday } from "./useToday";
+import "./today.css";
+
 function App() {
-  return (
-    <main>
-      <h1>Powerhouse</h1>
-      <p>Analysis and education, not financial advice.</p>
-    </main>
-  );
+  return <Today model={useToday()} />;
 }
 
 export default App;

@@ -11,7 +11,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
     "react": "^19.1.0",
+    "react-aria-components": "^1.22.1",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {

@@ -1,0 +1,120 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, test } from "vitest";
+import css from "./today.css?raw";
+import { railText, spoken, Today } from "./Today";
+import type { TodayModel } from "./useToday";
+
+// Written by the core's pytest from render.today(), one per scenario; read as they are.
+const goldens = import.meta.glob("./contracts/today.*.json", { eager: true, import: "default" }) as Record<
+  string,
+  TodayModel
+>;
+const golden = (name: string) => goldens[`./contracts/today.${name}.json`];
+const BANNED = /\b(buy|sell|trade|send|execute|place)/i;
+
+afterEach(cleanup);
+
+const row = (plan: TodayModel["closest"][number]) =>
+  within(screen.getByText(plan.symbol, { selector: ".ticker" }).closest("li")!);
+
+describe.each(Object.keys(goldens))("%s", (path) => {
+  const model = goldens[path];
+
+  test("disclaimer, no banned verb, no green", () => {
+    const { container } = render(<Today model={model} />);
+    expect(screen.getByText("Analysis and education, not financial advice.")).toBeTruthy();
+    const said = [
+      container.textContent,
+      ...[...container.querySelectorAll("[aria-label],[aria-valuetext]")].flatMap((el) => [
+        el.getAttribute("aria-label"),
+        el.getAttribute("aria-valuetext"),
+      ]),
+      model.tray.tooltip,
+      model.tray.title,
+    ].join("\n");
+    expect(said).not.toMatch(BANNED);
+    expect(container.innerHTML).not.toMatch(/green/i);
+  });
+
+  test("every price is read with its value or state, source and age", () => {
+    render(<Today model={model} />);
+    for (const p of model.closest) {
+      const name = row(p).getByRole("group").getAttribute("aria-label")!;
+      expect(name).toContain(p.price.source);
+      if (p.price.value === null) expect(name).toContain("not shown");
+      else expect(name).toContain(`${p.symbol} last ${p.price.text}, ${p.price.source}, `);
+      expect(row(p).getByRole("meter").getAttribute("aria-valuetext")).toContain(`stop ${p.stop}`);
+    }
+  });
+
+  test("blind rows are hatched with a dashed ring and blank timing fields", () => {
+    render(<Today model={model} />);
+    // The same words as the tray's tooltip, from the core.
+    if (model.blind.length) expect(screen.getByRole("status").textContent).toBe(`◌ ${model.tray.tooltip}`);
+    for (const p of model.closest.filter((p) => p.price.blind)) {
+      const li = screen.getByText(p.symbol, { selector: ".ticker" }).closest("li")!;
+      expect(li.classList.contains("hatch")).toBe(true);
+      expect(li.querySelector("svg.ring")!.classList.contains("dashed")).toBe(true);
+      expect(li.querySelector(".age")!.textContent).toBe("");
+      expect(li.querySelector(".rail")!.textContent).not.toContain("●");
+    }
+  });
+
+  test("a stale price shows its age and no number", () => {
+    render(<Today model={model} />);
+    for (const p of model.closest.filter((p) => p.price.stale)) {
+      const li = screen.getByText(p.symbol, { selector: ".ticker" }).closest("li")!;
+      expect(li.querySelector(".num")!.textContent).toMatch(/^stale \d+[smh]$/);
+      expect(li.textContent).not.toMatch(/\d\.\d/);
+    }
+  });
+});
+
+test("the goldens cover a blind row and a stale price", () => {
+  const plans = Object.values(goldens).flatMap((m) => m.closest);
+  expect(golden("blind").closest.some((p) => p.price.blind)).toBe(true);
+  expect(plans.some((p) => p.price.stale)).toBe(true);
+});
+
+test("the rail reads stop ├──▒▒●──┤ target", () => {
+  expect(railText({ pos: 0.47, entry_lo: 0.36, entry_hi: 0.43 })).toBe("├─────▒▒●────────┤");
+  expect(railText({ pos: null, entry_lo: 0.36, entry_hi: 0.43 })).toBe("├─────▒▒─────────┤");
+  render(<Today model={golden("regular")} />);
+  expect(screen.getByText("stop ├ entry ▒ ┤ target")).toBeTruthy();
+});
+
+test("ages are spoken in words", () => {
+  expect(spoken("stale 41s")).toBe("stale 41 seconds");
+  expect(spoken("1m")).toBe("1 minute");
+});
+
+test("the stylesheet has no green", () => {
+  expect(css).not.toMatch(/green/i);
+  for (const [, r, g, b] of css.matchAll(/#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})\b/gi)) {
+    const [R, G, B] = [r, g, b].map((h) => parseInt(h, 16));
+    expect(G > R + 32 && G > B + 32, `#${r}${g}${b}`).toBe(false);
+  }
+});
+
+test("a quiet day collapses to one line", () => {
+  const model = golden("quiet");
+  render(<Today model={model} />);
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(model.verdict.text);
+  expect(screen.getByText(model.quiet_line!)).toBeTruthy();
+  expect(screen.queryByText(/^Needs you/)).toBeNull();
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+test("a P0 is announced, every glyph and mode is named, and Since ends caught up", () => {
+  const model = golden("regular");
+  const { container } = render(<Today model={model} />);
+  expect(screen.getByRole("alert").textContent).toBe("P0 · AAPL · stop breached at 189.4");
+  const named = screen.getAllByRole("img").map((el) => el.getAttribute("aria-label"));
+  expect(named).toEqual(model.needs_you.map((n) => ({ "◉": "P0", "✕": "gate failed", "!": "attention" })[n.glyph]));
+  expect(screen.getByText("You're caught up.")).toBeTruthy();
+  expect(container.querySelector(".verdict .meta")!.textContent).toMatch(/by your posture rule · 5 of 5 inputs · ◔ 1h$/);
+  cleanup();
+  render(<Today model={golden("blind")} />);
+  expect(screen.getByText("Paused: alerts + AI").textContent).toBe("‖ Paused: alerts + AI");
+  expect(screen.getByRole("alert").textContent).toBe("");
+});
