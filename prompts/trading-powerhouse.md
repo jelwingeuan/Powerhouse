@@ -942,11 +942,11 @@ Render model: the core serves final strings, ages, ring fill and rail positions,
   every surface says the same words.
 App: Tauri 2 + React + TypeScript, one UI for both OSes (WKWebView on Mac, WebView2
   on Windows), native chrome per OS. Reaches the core at 127.0.0.1:47821
-  (configurable) over HTTP + WebSocket. phd writes a random token at each start:
-  Mac ~<console user>/Library/Application Support/Powerhouse/app.token (0600,
-  owned by that user); Windows %ProgramData%\Powerhouse\app.token, ACL my SID +
-  the service SID. The app sends it as a Bearer header and as the WebSocket
-  subprotocol. The app never holds vendor keys.
+  (configurable) over HTTP + WebSocket. The core writes a new random token at each
+  start to <data folder>/state/app.token (0640): on Mac a new file takes the state
+  folder's group, which the installer sets to admin; on Windows the data folder's
+  ACL lets users read it. The app reads it through core_link and sends it as a
+  Bearer header and as the WebSocket subprotocol. The app never holds vendor keys.
 Native glue (Rust, thin): notifications on UNUserNotificationCenter and WinRT
   toasts (Tauri's notification plugin has no desktop actions), materials, tray.
 Delivery: the app with menu bar / tray, Telegram, Pushover for P0.
