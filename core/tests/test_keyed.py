@@ -196,7 +196,7 @@ def test_finnhub_subscribes_the_first_50_watchlist_symbols_and_keeps_them(tmp_pa
         async with stub([web.get("/ws", socket), web.get("/earnings", calendar)]) as host:
             patch(finnhub, host, monkeypatch)
             async with running(finnhub, tmp_path, health):
-                await until(lambda: len(rows(tmp_path, "finnhub")) == 4)
+                await until(lambda: len(rows(tmp_path, "finnhub")) == 5)
                 # MSFT leaves, so T048, the 51st name, moves into the first 50.
                 tmp = tmp_path / "watchlist.tmp"
                 tmp.write_text(yaml.safe_dump([s for s in watch if s != "MSFT"]), encoding="utf-8")
@@ -221,6 +221,10 @@ def test_finnhub_subscribes_the_first_50_watchlist_symbols_and_keeps_them(tmp_pa
     # The calendar covers every US listing; only watchlist names reach the tape.
     assert [r["symbol"] for r in taped if r["feed"] == "earnings"] == ["AAPL"]
     today = datetime.now(UTC).date()
+    # What the poll covered, so a covered name with no record has no report in the window.
+    assert [r["payload"] for r in taped if r["feed"] == "earnings_window"] == [{
+        "from": today.isoformat(), "to": (today + timedelta(days=30)).isoformat(),
+        "symbols": sorted(watch)}]
     assert queries == [
         {"from": today.isoformat(), "to": (today + timedelta(days=30)).isoformat(), "token": KEY}
     ]
