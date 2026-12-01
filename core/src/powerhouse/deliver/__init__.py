@@ -3,10 +3,13 @@
 P0 goes to Pushover (emergency) and Telegram, P1 to Telegram, held P2 into one hourly
 Telegram digest. A channel whose secrets are missing runs DRY-RUN: it writes
 "DRY-RUN <channel>: <text>" to logs/alerts.log and still marks the row delivered.
-Telegram also answers the phone commands, from TELEGRAM_CHAT_ID only.
+Telegram also answers the phone commands, from TELEGRAM_CHAT_ID only. /plan T is read-only:
+the owner's plan for T and its latest rule check, never a draft of one.
 """
 
 import asyncio
+import contextlib
+import json
 import logging
 import os
 import re
@@ -16,7 +19,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from powerhouse import collectors, router
+from powerhouse.clock import NEW_YORK
 from powerhouse.deliver import healthchecks, pushover, telegram
+from powerhouse.journal import Journal
 from powerhouse.mode import read_modes, spell, trip
 
 TELEGRAM = ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
@@ -31,7 +36,7 @@ RETRY_S = 60.0  # a channel that failed rests this long, so a bad key doesn't ha
 DIGEST_MAX = 15  # rows per digest; the rest wait for the next one
 TEXT_MAX = 4000  # Telegram takes 4096 characters
 NOT_ADVICE = "Analysis and education, not financial advice."
-HELP = "Commands: /ack /mode /mute /quiet /since"
+HELP = "Commands: /ack /mode /mute /plan /quiet /since"
 # Never in a push: an order verb, in any case, or a size, P&L or account figure.
 BANNED = re.compile(
     r"(?i)\b(buy(s|ing)?|sell(s|ing)?|send(s|ing)?|(trad|plac|execut)(e|es|ed|ing)"
@@ -52,6 +57,10 @@ def _clock(dt: datetime) -> str:
 def _duration(text: str) -> timedelta | None:
     m = re.fullmatch(r"(\d{1,3})([mh])", text.lower())
     return m and timedelta(**{"minutes" if m[2] == "m" else "hours": int(m[1])})
+
+
+def _num(x: float) -> str:
+    return f"{x:.8f}".rstrip("0").rstrip(".")
 
 
 def _alert(row) -> str:
@@ -264,6 +273,10 @@ class Delivery:
                 return "Use /mute T 2h"
             self._put(f"mute:{args[0].upper()}", now + span)
             return f"{args[0].upper()} muted until {_clock(now + span)}. P0 still gets through."
+        if cmd == "/plan":
+            if len(args) != 1 or not collectors.TICKER.match(args[0].upper()):
+                return "Use /plan T"
+            return self._plan(args[0].upper())
         if cmd == "/quiet":
             span = len(args) == 1 and _duration(args[0])
             if not span:
@@ -278,6 +291,59 @@ class Delivery:
             self._put("since", now)
             return f"{n} delivered since {_clock(last) if last else 'the start'}."
         return HELP
+
+    def _plan(self, symbol: str) -> str:
+        """The latest version of each plan on the symbol, as plan text, and its rule check.
+
+        A plan removed from plans.yaml (invalidated) is left out; one past its expiry_day
+        reads "expired". The sizing row stays in the app: push text carries no account
+        figures, and a gate reason the push guard would withhold points to the app.
+        """
+        today = datetime.now(NEW_YORK).date().isoformat()
+        with contextlib.closing(Journal(self.data_dir)) as j:
+            plans = j.db.execute(
+                "SELECT * FROM plans p WHERE symbol = ? AND stage != 'invalidated'"
+                " AND version = (SELECT max(version) FROM plans WHERE id = p.id) ORDER BY id",
+                (symbol,),
+            ).fetchall()
+            checks = j.db.execute(
+                "SELECT ts, verdict, reasoning FROM calls WHERE kind = 'rule_check'"
+                " AND subject = ? ORDER BY id DESC",
+                (symbol,),
+            ).fetchall()
+        if not plans:
+            return f"No plan for {symbol}."
+        out = []
+        for p in plans:
+            lo, hi = _num(p["entry_lo"]), _num(p["entry_hi"])
+            target = f"  TARGET {_num(p['target'])}" if p["target"] is not None else ""
+            expired = p["stage"] == "watching" and p["expiry_day"] < today
+            stage = "expired" if expired else p["stage"]
+            out += [
+                f"{p['id']} · {stage} · expires {p['expiry_day']}",
+                "# TEXT ONLY, not sent anywhere",
+                f"{p['side']} {symbol} LIMIT {lo if lo == hi else f'{lo}-{hi}'}",
+                f"STOP {_num(p['stop'])}{target}",
+            ]
+            if p["invalidation"]:
+                out.append(f"Invalid if: {p['invalidation']}")
+            check = next((c for c in checks if json.loads(c["reasoning"])["plan"] == p["id"]), None)
+            if check is None:
+                out += ["Rule check: not run yet", ""]
+                continue
+            body = json.loads(check["reasoning"])
+            when = datetime.fromisoformat(check["ts"]).astimezone().strftime("%a %d %b %H:%M")
+            older = " · an earlier version" if body["version"] != p["version"] else ""
+            out.append(f"Rule check · {check['verdict']} · {when}{older}")
+            for g in body["gates"]:
+                if g["gate"] == "sizing":
+                    continue
+                unknown = g["reason"] == "earnings date unknown"
+                glyph = "!" if unknown else "✓" if g["ok"] else "✕"
+                reason = "details in the app" if BANNED.search(g["reason"]) else g["reason"]
+                out.append(f"{glyph} {g['gate']}: {reason}")
+            out.append("")
+        return "\n".join(out).strip()
 
     async def _ack(self, sent: datetime) -> str:
         """Acks the newest P0 that reached the phone before the /ack did."""
