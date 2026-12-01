@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-from powerhouse import collectors, deliver, egress_proxy, skills
+from powerhouse import api, collectors, deliver, egress_proxy, render, skills
 from powerhouse.clock import NEW_YORK, add_trading_days, check_drift
 from powerhouse.compact import compact_closed_days
 from powerhouse.feeds import load_feeds
@@ -188,6 +188,13 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
     watch = Watchers(data_dir, db)
     journal = Journal(data_dir)  # the plan sync's; jobs open their own in their thread
     tape.listeners.append(watch)
+    prices = render.Prices()  # each symbol's last tick, for the app's Today
+    tape.listeners.append(prices)
+    try:
+        app_api = await api.start(data_dir, prices)
+    except OSError:  # the engine runs on without the app's API
+        log.exception("app API not started")
+        app_api = None
     modes = read_modes(data_dir)
     proxy = egress_proxy.EgressProxy(egress_proxy.hosts(), net._pace)  # the core's limiter
     skills.PROXY = await proxy.start()
@@ -258,6 +265,8 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
                 log.exception("core tick failed")
             await collectors.wait(stop, 1)
     finally:
+        if app_api:
+            await app_api.cleanup()
         proxy.close()
         await _halt(tasks)
         await net.close()

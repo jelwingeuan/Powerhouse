@@ -52,6 +52,11 @@ touch "$data/logs/phd.log"
 chown "$user:admin" "$data/MODE"
 chown root:admin "$data/logs/phd.log"
 chmod 664 "$data/MODE" "$data/logs/phd.log"
+# The app's API token: the core makes a new state/app.token (0640) at each start, and a new
+# file takes its folder's group, so admins' apps can read it. Root sets only the folder's
+# group (state/ sits in root's $data, so the core can't swap it) and never touches the file:
+# chown, chmod and even install -S follow a link the core could plant there.
+chgrp admin "$data/state"
 
 # Python and the venv live under the data dir, never in a user's home, and the core
 # is copied in (no editable link), so the service runs without the repo. No uv cache:
