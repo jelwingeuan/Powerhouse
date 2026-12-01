@@ -7,9 +7,16 @@ import subprocess
 import sys
 import time
 import types
+from datetime import UTC, datetime
 
 from powerhouse import __main__ as core
 from powerhouse.mode import read_mode, set_mode
+
+
+async def until(cond, timeout=5):
+    async with asyncio.timeout(timeout):
+        while not cond():
+            await asyncio.sleep(0.02)
 
 
 def test_run_beats_then_stops_cleanly_when_stdin_closes(tmp_path):
@@ -35,6 +42,7 @@ def test_run_beats_then_stops_cleanly_when_stdin_closes(tmp_path):
 
 
 def test_full_stop_keeps_collectors_running_and_pauses_the_watchdog(tmp_path, monkeypatch):
+    monkeypatch.setenv("PH_DATA_DIR", str(tmp_path))
     starts, stops = [], []
 
     async def run(net, tape, health, cfg, stop):  # never beats, so it goes blind at once
@@ -50,28 +58,25 @@ def test_full_stop_keeps_collectors_running_and_pauses_the_watchdog(tmp_path, mo
     feeds = {"fake": {"hosts": [], "env": None, "licence": {}, "cadence": cadence}}
     db = tmp_path / "state" / "state.db"
 
-    async def until(cond):
-        async with asyncio.timeout(5):
-            while not cond():
-                await asyncio.sleep(0.02)
+    def rows():
+        with contextlib.closing(sqlite3.connect(db)) as con:
+            return con.execute("SELECT text FROM outbox").fetchall()
 
     async def go():
         set_mode(tmp_path, "FULL_STOP", "test")
         stop = asyncio.Event()
         serving = asyncio.create_task(core.serve(tmp_path, feeds, stop))
         await until(lambda: starts and (tmp_path / "state" / "core.heartbeat").exists())
-        assert not db.exists()  # the first tick skipped the watchdog
+        assert rows() == []  # the first tick skipped the watchdog
         set_mode(tmp_path, "RUN", "test")
-        await until(db.exists)
+        await until(rows)
         assert starts == [1] and stops == []  # the same collector ran throughout
         stop.set()
         await asyncio.wait_for(serving, 5)
 
     asyncio.run(go())
     assert stops == [1]
-    with contextlib.closing(sqlite3.connect(db)) as con:
-        [(text,)] = con.execute("SELECT text FROM outbox").fetchall()
-    assert text == "WATCHER BLIND: fake, last tick never"
+    assert rows() == [("WATCHER BLIND: fake, last tick never",)]
 
 
 def test_drift_over_2s_trips_pause_alerts(tmp_path, monkeypatch):
@@ -82,3 +87,34 @@ def test_drift_over_2s_trips_pause_alerts(tmp_path, monkeypatch):
         monkeypatch.setattr(core, "check_drift", offset)
         asyncio.run(core._drift(tmp_path, None))  # a failed check is logged, not raised
         assert read_mode(tmp_path) == mode
+
+
+def test_a_halt_on_the_tape_reaches_the_phone_through_router_and_delivery(tmp_path, monkeypatch):
+    monkeypatch.setenv("PH_DATA_DIR", str(tmp_path))
+    for name in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "PUSHOVER_APP_TOKEN",
+                 "PUSHOVER_USER_KEY", "HEALTHCHECKS_PING_URL"):
+        monkeypatch.delenv(name, raising=False)  # every channel DRY-RUN: no network
+    monkeypatch.setattr(core, "ROUTE_S", 0)
+    monkeypatch.setattr(core.deliver, "TICK_S", 0.05)
+    (tmp_path / "watchlist.yaml").write_text("[EXMP]")
+    (tmp_path / "config.yaml").write_text('quiet_hours: "00:00-00:00"')  # never quiet
+    alerts = tmp_path / "logs" / "alerts.log"
+
+    async def run(net, tape, health, cfg, stop):
+        now = datetime.now(UTC).isoformat()
+        tape.append("halts", "tradehalts", "EXMP", now, {"ReasonCode": "T1"})
+        await stop.wait()
+
+    monkeypatch.setitem(sys.modules, "powerhouse.collectors.halts", types.SimpleNamespace(run=run))
+    feeds = {"halts": {"hosts": [], "env": None, "licence": {}, "cadence": {
+        "regular": None, "extended": None, "closed": None}}}
+
+    async def go():
+        stop = asyncio.Event()
+        serving = asyncio.create_task(core.serve(tmp_path, feeds, stop))
+        await until(lambda: alerts.exists() and "halted T1" in alerts.read_text("utf-8"), 10)
+        stop.set()
+        await asyncio.wait_for(serving, 5)
+
+    asyncio.run(go())
+    assert "DRY-RUN telegram: EXMP · halted T1" in alerts.read_text("utf-8")

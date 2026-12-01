@@ -2,10 +2,13 @@
 
 import hashlib
 import json
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 
 from filelock import FileLock
+
+log = logging.getLogger(__name__)
 
 
 class Tape:
@@ -14,6 +17,7 @@ class Tape:
         self.root = Path(data_dir) / "tape"
         self.licences = licences or {}
         self._locks: dict[str, FileLock] = {}
+        self.listeners: list = []  # called with each record after it's written (watchers)
 
     def append(
         self,
@@ -51,6 +55,11 @@ class Tape:
         # Opened per write so no handle stays open (Windows can't move an open file).
         with open(folder / f"{day.isoformat()}.jsonl", "ab") as f:
             f.write(line.encode("utf-8"))
+        for listener in self.listeners:
+            try:
+                listener(record)
+            except Exception:  # a watcher bug must never stop a collector writing
+                log.exception("tape listener failed")
         return record
 
     def close(self) -> None:
