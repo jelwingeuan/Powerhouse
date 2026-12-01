@@ -8,17 +8,22 @@ import os
 import sys
 import threading
 import time
-from datetime import UTC, datetime
+from contextlib import closing
+from datetime import UTC, date, datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from powerhouse import collectors, deliver
-from powerhouse.clock import check_drift
+import yaml
+
+from powerhouse import collectors, deliver, egress_proxy, skills
+from powerhouse.clock import NEW_YORK, add_trading_days, check_drift
 from powerhouse.compact import compact_closed_days
 from powerhouse.feeds import load_feeds
 from powerhouse.health import Health
+from powerhouse.journal import Journal
 from powerhouse.mode import read_modes, trip
 from powerhouse.net import Net
+from powerhouse.outcomes import fill_due
 from powerhouse.redact import Redact, secret_names
 from powerhouse.router import open_outbox, quiet_hours, route_pending
 from powerhouse.tape import Tape
@@ -31,6 +36,7 @@ HEALTH_S = 15
 ROUTE_S = 5
 WATCH_S = 60  # watchlist, plans, ATRs, the CIK map and quiet hours are re-read this often
 COMPACT_AFTER = (0, 30)  # UTC hour, minute: yesterday's tape file is closed by then
+POSTURE_AT = (8, 30)  # New York hour, minute: the daily posture, before the US open
 DRIFT_S = 3600  # NTP check every hour, the first an hour after start
 DRIFT_TRIP_S = 2.0
 # SEC: under 10 requests/s in total. Nasdaq halts: never faster than once a minute.
@@ -94,6 +100,8 @@ async def _compact(data_dir: Path, today) -> None:
     try:
         written = await asyncio.to_thread(compact_closed_days, data_dir, today)
         log.info("compacted %d tape day(s)", len(written))
+        pruned = await asyncio.to_thread(skills.prune_runs, data_dir, today)
+        log.info("removed %d skill run folder(s)", pruned)
     except Exception:
         log.exception("compaction failed")
 
@@ -108,6 +116,66 @@ async def _drift(data_dir: Path, tape) -> None:
         trip(data_dir, "PAUSE_ALERTS", f"clock drift {offset:.1f} s", tape)
 
 
+def _trading_day(d: date) -> bool:
+    return add_trading_days(add_trading_days(d, -1), 1) == d
+
+
+def _rules(data_dir: Path) -> dict:
+    """<data>/rules.yaml, the owner's rules; {} until it exists."""
+    try:
+        doc = yaml.safe_load((data_dir / "rules.yaml").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+async def _job(name: str, fn, *args) -> None:
+    """Journal work in a thread, with its own connection: skill runs must not stall the tick."""
+    try:
+        await asyncio.to_thread(fn, *args)
+    except Exception:
+        log.exception("%s failed", name)
+
+
+# Gates and posture are imported per run, like the collectors: a broken one is logged,
+# never a crash that would stop the collectors with it.
+def _posture(data_dir: Path, now: datetime) -> None:
+    """Today's posture, then a fresh rule check of every live plan, which reads it: earnings,
+    drawdown and posture facts don't go stale, and a check that failed is retried."""
+    try:
+        posture = importlib.import_module("powerhouse.posture")
+        with closing(Journal(data_dir)) as journal:
+            posture.run(data_dir, journal, data_dir / "skills", now)
+    except Exception:
+        log.exception("posture failed")
+    today = now.astimezone(NEW_YORK).date().isoformat()
+    with closing(Journal(data_dir)) as journal:
+        live = [r[0] for r in journal.db.execute(
+            "SELECT id FROM plans p WHERE stage != 'invalidated' AND expiry_day >= ?"
+            " AND version = (SELECT max(version) FROM plans WHERE id = p.id) ORDER BY id",
+            (today,),
+        )]
+    _check_plans(data_dir, live, now)
+
+
+def _check_plans(data_dir: Path, plan_ids: list[str], now: datetime) -> None:
+    """A rule check of each plan's latest version."""
+    gates = importlib.import_module("powerhouse.gates")
+    with closing(Journal(data_dir)) as journal:
+        ctx = {"data_dir": data_dir, "journal": journal, "rules": _rules(data_dir),
+               "skills_dir": data_dir / "skills", "now": now}
+        for plan_id in plan_ids:
+            try:
+                gates.check_plan(journal.plan(plan_id), ctx)
+            except Exception:
+                log.exception("rule check of %s failed", plan_id)
+
+
+def _outcomes(data_dir: Path, today: date) -> None:
+    with closing(Journal(data_dir)) as journal:
+        log.info("filled %d outcome(s)", fill_due(journal, data_dir, today))
+
+
 async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
     loop = asyncio.get_running_loop()
     net = Net({h for c in feeds.values() for h in c["hosts"]}, MIN_INTERVAL_S)
@@ -118,8 +186,11 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
     health = Health(data_dir, {n: feeds[n]["cadence"] for n in on})
     db = open_outbox(data_dir)  # migrated before the watchdog or delivery writes to it
     watch = Watchers(data_dir, db)
+    journal = Journal(data_dir)  # the plan sync's; jobs open their own in their thread
     tape.listeners.append(watch)
     modes = read_modes(data_dir)
+    proxy = egress_proxy.EgressProxy(egress_proxy.hosts(), net._pace)  # the core's limiter
+    skills.PROXY = await proxy.start()
     # Collectors run in every mode, FULL_STOP included, so the tape has no gaps. So does
     # delivery: its Healthchecks ping proves the engine is alive.
     tasks = [asyncio.create_task(_collect(n, net, tape, health, c, stop)) for n, c in feeds.items()]
@@ -137,10 +208,15 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
 
     next_beat = next_check = next_route = next_watch = 0.0
     next_drift = loop.time() + DRIFT_S
-    compacted = None
+    compacted = filled = None
+    # One posture a New York trading day, at POSTURE_AT or the first start after it: a restart
+    # adds no second scored call.
+    (last,) = journal.db.execute("SELECT max(ts) FROM calls WHERE kind = 'posture'").fetchone()
+    postured = datetime.fromisoformat(last).astimezone(NEW_YORK).date() if last else None
     try:
         while not stop.is_set():
             try:
+                now = datetime.now(UTC)
                 if loop.time() >= next_beat:
                     next_beat = loop.time() + HEARTBEAT_S
                     _heartbeat(data_dir / "state")
@@ -155,6 +231,9 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
                     next_watch = loop.time() + WATCH_S
                     quiet = quiet_hours(data_dir)
                     watch.refresh()
+                    changed = journal.sync_plans()
+                    if changed:
+                        spawn(_job("rule check", _check_plans, data_dir, changed, now))
                 if loop.time() >= next_route:
                     next_route = loop.time() + ROUTE_S
                     cfg = {"quiet": quiet, "watchlist": watch.watchlist}
@@ -163,18 +242,28 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
                 if loop.time() >= next_drift:
                     next_drift = loop.time() + DRIFT_S
                     spawn(_drift(data_dir, tape))
-                now = datetime.now(UTC)
                 if (now.hour, now.minute) >= COMPACT_AFTER and compacted != now.date():
                     compacted = now.date()
                     spawn(_compact(data_dir, now.date()))
+                # Outcomes: at start, then with compaction, after the US close and the UTC day's.
+                if filled != now.date() and (filled is None or compacted == now.date()):
+                    filled = now.date()
+                    spawn(_job("outcomes", _outcomes, data_dir, now.date()))
+                ny = now.astimezone(NEW_YORK)
+                if (ny.hour, ny.minute) >= POSTURE_AT and postured != ny.date():
+                    postured = ny.date()
+                    if _trading_day(ny.date()):
+                        spawn(_job("posture", _posture, data_dir, now))
             except Exception:  # e.g. Windows briefly locking a file; the next tick retries
                 log.exception("core tick failed")
             await collectors.wait(stop, 1)
     finally:
+        proxy.close()
         await _halt(tasks)
         await net.close()
         tape.close()
         db.close()
+        journal.close()
     log.info("clean stop")
 
 

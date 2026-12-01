@@ -10,6 +10,7 @@ import types
 from datetime import UTC, datetime
 
 from powerhouse import __main__ as core
+from powerhouse.journal import Journal
 from powerhouse.mode import read_mode, set_mode
 
 
@@ -118,3 +119,60 @@ def test_a_halt_on_the_tape_reaches_the_phone_through_router_and_delivery(tmp_pa
 
     asyncio.run(go())
     assert "DRY-RUN telegram: EXMP · halted T1" in alerts.read_text("utf-8")
+
+
+class Tuesday(datetime):
+    """2026-12-01 09:00 in New York: a trading day, after the daily posture time."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return datetime(2026, 12, 1, 14, tzinfo=UTC).astimezone(tz)
+
+
+def test_serve_journals_plans_checks_each_new_version_and_runs_posture_and_outcomes(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("PH_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(core, "datetime", Tuesday)
+    (tmp_path / "plans.yaml").write_text("- {id: P-1, symbol: EXMP, entry: 10, stop: 9}\n")
+    (tmp_path / "rules.yaml").write_text("risk_pct: 1\n")
+    checked, postured = [], []
+
+    def check_plan(plan, ctx):
+        checked.append((plan["id"], plan["version"], ctx["rules"], ctx["skills_dir"]))
+
+    def run(data_dir, journal, skills_dir, now):
+        postured.append(skills_dir)
+
+    gates = types.SimpleNamespace(check_plan=check_plan)
+    monkeypatch.setitem(sys.modules, "powerhouse.gates", gates)
+    monkeypatch.setitem(sys.modules, "powerhouse.posture", types.SimpleNamespace(run=run))
+    wed = datetime(2026, 11, 25, 15, tzinfo=UTC)
+    with contextlib.closing(Journal(tmp_path, now=lambda: wed)) as j:  # +1 due on Friday
+        j.add_outcome_slots(j.record_call("rule_check", "ZZZZ", "green", "", [], []), wed.date())
+
+    def noted():
+        with contextlib.closing(sqlite3.connect(tmp_path / "state" / "journal.db")) as con:
+            return con.execute("SELECT note FROM outcomes WHERE horizon = 1").fetchone()[0]
+
+    async def go(done, linger=0.0):
+        stop = asyncio.Event()
+        serving = asyncio.create_task(core.serve(tmp_path, {}, stop))
+        await until(done)
+        await asyncio.sleep(linger)
+        stop.set()
+        await asyncio.wait_for(serving, 5)
+
+    # The new plan's check, then posture and a fresh check of every live plan after it.
+    asyncio.run(go(lambda: len(checked) == 2 and postured and noted()))
+    assert checked == 2 * [("P-1", 1, {"risk_pct": 1}, tmp_path / "skills")]
+    assert postured == [tmp_path / "skills"]
+    assert noted() == "no price source"
+
+    # A restart the same day: today's posture is in the journal, so none runs again.
+    with contextlib.closing(Journal(tmp_path, now=lambda: Tuesday.now(UTC))) as j:
+        j.record_call("posture", "SPY", "cash priority", "", [], [])
+    beat = tmp_path / "state" / "core.heartbeat"
+    beat.unlink()
+    asyncio.run(go(beat.exists, linger=0.5))  # a posture job would start on the first tick
+    assert postured == [tmp_path / "skills"] and len(checked) == 2
