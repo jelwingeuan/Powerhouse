@@ -1,6 +1,8 @@
 # Installs phd as the Powerhouse Windows Service. From an elevated PowerShell in a repo
 # checkout, after `cargo build --release` in phd\:  .\ci\install.ps1
 # PH_FEEDS, if set, is passed to the service (CI uses PH_FEEDS=none).
+# PH_SKILLS_DIR, if set, is where the skills are copied from (default: the console user's
+# ~\.agents\skills).
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot
 $data = Join-Path $env:ProgramData 'Powerhouse'
@@ -14,6 +16,28 @@ $env:UV_PYTHON_INSTALL_DIR = "$data\python"
 $env:UV_PROJECT_ENVIRONMENT = "$data\venv"
 $env:UV_PYTHON_PREFERENCE = 'only-managed'
 uv sync --frozen --no-editable --no-dev --no-cache --compile-bytecode --directory "$repo\core"; Check 'uv sync'
+
+# The skills the gates and posture run, re-copied on every install; the core reads them only
+# from $data\skills. The console user's, not this elevated shell's, which may be another account.
+$skills = $env:PH_SKILLS_DIR
+if (-not $skills) {
+    try {
+        $user = [Security.Principal.NTAccount](Get-CimInstance Win32_ComputerSystem).UserName
+        $sid = $user.Translate([Security.Principal.SecurityIdentifier]).Value
+        $skills = Join-Path (Get-CimInstance Win32_UserProfile -Filter "SID='$sid'").LocalPath '.agents\skills'
+    } catch { $skills = $null }  # nobody signed in at the console
+}
+if ($skills -and (Test-Path $skills)) {
+    $names = & "$data\venv\Scripts\python.exe" -c 'from powerhouse.skills import SCRIPTS; print(*SCRIPTS)'; Check 'skill list'
+    New-Item -ItemType Directory -Force "$data\skills" | Out-Null
+    foreach ($name in $names -split ' ') {
+        Remove-Item -Recurse -Force "$data\skills\$name" -ErrorAction SilentlyContinue
+        if (Test-Path "$skills\$name") { Copy-Item -Recurse "$skills\$name" "$data\skills\$name" }
+        else { Write-Warning "no $name in $skills" }
+    }
+} else {
+    Write-Warning "no skills folder (set PH_SKILLS_DIR): gates and posture read 'skill not installed'"
+}
 
 Copy-Item "$repo\phd\target\release\phd.exe", "$repo\phd\target\release\ph.exe" "$data\bin" -Force
 sc.exe create Powerhouse binPath= "$data\bin\phd.exe service" obj= 'NT SERVICE\Powerhouse' start= delayed-auto; Check 'sc.exe create'

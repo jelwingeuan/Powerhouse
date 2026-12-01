@@ -2,6 +2,8 @@
 # Installs phd as a LaunchDaemon (Mac). From a repo checkout, after
 # `cargo build --release` in phd/:  sudo sh ci/install.sh
 # PH_FEEDS, if set, is passed to the service (CI uses PH_FEEDS=none).
+# PH_SKILLS_DIR, if set, is where the skills are copied from (default: the console user's
+# ~/.agents/skills).
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
 data="/Library/Application Support/Powerhouse"
@@ -31,7 +33,7 @@ fi
 # The core writes only these. What in them isn't the core's yet (from M2, when it ran as
 # root, or from an old _powerhouse ID) becomes its own, except a file with a second hard
 # link: the core could have linked it to a root file.
-for d in tape parquet state cache work brain; do
+for d in tape parquet state cache work brain runs; do
   mkdir -p "$data/$d"
   find "$data/$d" ! -user "$user" \( -type d -o -links 1 \) -exec chown -h "$user:$user" {} +
 done
@@ -57,6 +59,28 @@ chmod 664 "$data/MODE" "$data/logs/phd.log"
 (cd "$repo/core" &&
   UV_PYTHON_INSTALL_DIR="$data/python" UV_PROJECT_ENVIRONMENT="$data/venv" \
   UV_PYTHON_PREFERENCE=only-managed uv sync --frozen --no-editable --no-dev --no-cache --compile-bytecode)
+
+# The skills the gates and posture run, re-copied on every install. The core reads them only
+# from $data/skills, root's and read-only to it. Not root's ~: this runs under sudo.
+src=${PH_SKILLS_DIR:-}
+if [ -z "$src" ]; then
+  home=$(dscl . -read "/Users/$(stat -f %Su /dev/console)" NFSHomeDirectory 2>/dev/null |
+    sed 's/^NFSHomeDirectory: //')
+  src=${home:+$home/.agents/skills}
+fi
+if [ -n "$src" ] && [ -d "$src" ]; then
+  mkdir -p "$data/skills"
+  names=$("$data/venv/bin/python" -c 'from powerhouse.skills import SCRIPTS; print(*SCRIPTS)')
+  for s in $names; do
+    rm -rf "$data/skills/$s"
+    if [ -d "$src/$s" ]; then cp -R "$src/$s" "$data/skills/$s"
+    else echo "warning: no $s in $src"; fi
+  done
+  chown -R root:wheel "$data/skills"
+  chmod -R a+rX,go-w "$data/skills"
+else
+  echo "warning: no skills folder (set PH_SKILLS_DIR): gates and posture read 'skill not installed'"
+fi
 
 install -m 755 "$repo/phd/target/release/phd" "$repo/phd/target/release/ph" "$data/bin/"
 install -m 644 "$repo/ci/com.powerhouse.phd.plist" "$plist"

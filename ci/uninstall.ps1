@@ -1,5 +1,5 @@
 # Removes the Powerhouse Windows Service, its binaries and the Python env. Keeps the data:
-# tape, state, logs, MODE and secrets. From an elevated PowerShell:  .\ci\uninstall.ps1
+# tape, state, logs, skills, MODE and secrets. From an elevated PowerShell:  .\ci\uninstall.ps1
 $ErrorActionPreference = 'Stop'
 $data = Join-Path $env:ProgramData 'Powerhouse'
 
