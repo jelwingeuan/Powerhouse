@@ -1,3 +1,14 @@
 # Service hosts the core's one HTTP client may reach besides the feeds' hosts (feeds.yaml).
 # core: alert delivery (the Telegram bot, Pushover for P0) and the Healthchecks.io ping.
 core: [api.telegram.org, api.pushover.net, hc-ping.com]
+# skills: the posture skills' public data hosts, for skill scripts only, through the core's
+#   egress proxy (egress_proxy.py), with licence tags as in feeds.yaml. FMP's host is the
+#   fmp feed's (feeds.yaml). Never a Yahoo host: a skill's yfinance fallback fails closed.
+skills:
+  # market-breadth-analyzer and market-top-detector: the breadth CSVs the skills' author
+  # publishes on GitHub Pages. Public and keyless; no data licence is stated, so no_train.
+  - {host: tradermonty.github.io, vendor: tradermonty, no_train: true, purge_on_cancel: false}
+  # uptrend-analyzer: the uptrend-dashboard CSVs in the same author's public GitHub repo.
+  # GitHub's terms cover the host; the data states no licence, so no_train.
+  - {host: raw.githubusercontent.com, vendor: tradermonty, no_train: true,
+    purge_on_cancel: false}
