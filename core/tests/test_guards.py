@@ -3,7 +3,10 @@
 import ast
 from pathlib import Path
 
+import yaml
+
 from powerhouse.feeds import load_feeds
+from powerhouse.net import EGRESS
 
 CORE = Path(__file__).parents[1]
 
@@ -27,6 +30,8 @@ def test_no_core_module_imports_yfinance():
     assert 'name = "yfinance"' not in (CORE / "uv.lock").read_text(encoding="utf-8")
 
 
-def test_feeds_yaml_lists_no_yahoo_host():
-    hosts = [h.lower() for feed in load_feeds().values() for h in feed["hosts"]]
-    assert hosts and not [h for h in hosts if "yahoo" in h]
+def test_feeds_and_egress_yaml_list_no_yahoo_host():
+    egress = yaml.safe_load(EGRESS.read_text(encoding="utf-8"))
+    hosts = [h for feed in load_feeds().values() for h in feed["hosts"]]
+    hosts += egress["core"] + [s["host"] for s in egress["skills"]]
+    assert hosts and not [h for h in hosts if "yahoo" in h.lower()]
