@@ -1,6 +1,6 @@
 #!/bin/sh
 # Removes the phd LaunchDaemon, its binaries, the Python env and the _powerhouse user (Mac).
-# Keeps the data: tape, state, logs, MODE and the secrets in the System keychain.
+# Keeps the data: tape, state, logs, skills, MODE and the secrets in the System keychain.
 #   sudo sh ci/uninstall.sh
 set -u
 data="/Library/Application Support/Powerhouse"

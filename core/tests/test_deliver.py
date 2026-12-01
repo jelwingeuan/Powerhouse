@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import json
 import logging
 import re
 import sqlite3
@@ -15,6 +16,7 @@ from aiohttp.test_utils import TestServer
 from powerhouse import __main__ as core
 from powerhouse import deliver, router
 from powerhouse.deliver import healthchecks, pushover, telegram
+from powerhouse.journal import Journal
 from powerhouse.mode import read_modes
 from powerhouse.net import Net, RefusedHost
 
@@ -247,7 +249,7 @@ def test_phone_commands_answer_the_owner_chat_only_and_only_move_safer(tmp_path,
         f"Acknowledged J-{new}: B · halt",
         "Mode: PAUSE_ALERTS+PAUSE_LLM",
         "The phone can only pause alerts: /mode pause. Re-arm in the app.",
-        "Commands: /ack /mode /mute /quiet /since",
+        "Commands: /ack /mode /mute /plan /quiet /since",
     ]
     assert read_modes(tmp_path) == {"PAUSE_ALERTS", "PAUSE_LLM"}
     statuses = [row(tmp_path, r)["status"] for r in (old, new, unseen)]
@@ -278,6 +280,64 @@ def test_mute_holds_a_ticker_quiet_holds_all_but_p0_and_since_counts(tmp_path, m
             d.db.close()
 
     asyncio.run(go())
+
+
+def test_plan_shows_the_owner_plan_and_its_rule_check_read_only(tmp_path, monkeypatch):
+    for name in deliver.SECRETS:
+        monkeypatch.delenv(name, raising=False)
+    plans = tmp_path / "plans.yaml"
+    p1 = ("- {id: P-1, symbol: EXMP, entry: [148, 150.25], stop: 140, target: 170,"
+          " expiry_day: 2099-12-15}\n")
+    p2 = "- {id: P-2, symbol: EXMP, entry: 151, stop: 145, expiry_day: 2026-11-30}\n"
+    p3 = "- {id: P-3, symbol: EXMP, entry: 152, stop: 146}\n"
+    gates = [  # as with no account_size in rules.yaml, the default
+        {"gate": "discipline", "ok": False,
+         "reason": "size is not confirmed within plan; market_regime artifact not provided"},
+        {"gate": "drawdown", "ok": False, "reason": "set account_size in rules.yaml"},
+        {"gate": "earnings", "ok": False, "reason": "earnings date unknown"},
+        {"gate": "sizing", "ok": False, "reason": "set account_size and risk_pct in rules.yaml"},
+    ]
+    with contextlib.closing(Journal(tmp_path)) as j:
+        plans.write_text(p1 + p2 + p3)
+        j.sync_plans()
+        plans.write_text(p1 + p2)  # P-3 removed: invalidated, left out
+        j.sync_plans()
+        reasoning = json.dumps({"plan": "P-1", "version": 1, "gates": gates})
+        j.record_call("rule_check", "EXMP", "rules 0/3", reasoning, [], [])
+
+    async def go():
+        d = deliver.Delivery(tmp_path, None, frozenset)
+        try:
+            return [await d.command(t, 0) for t in ("/plan exmp", "/plan ZZZZ", "/plan")]
+        finally:
+            d.db.close()
+
+    text, none, usage = asyncio.run(go())
+    lines = text.splitlines()
+    assert lines[:4] == [
+        "P-1 · watching · expires 2099-12-15",
+        "# TEXT ONLY, not sent anywhere",
+        "LONG EXMP LIMIT 148-150.25",
+        "STOP 140  TARGET 170",
+    ]
+    assert lines[4].startswith("Rule check · rules 0/3 · ")
+    assert lines[5:] == [
+        "✕ discipline: details in the app",  # the guard would withhold "size"
+        "✕ drawdown: set account_size in rules.yaml",
+        "! earnings: earnings date unknown",
+        "",
+        "P-2 · expired · expires 2026-11-30",
+        "# TEXT ONLY, not sent anywhere",
+        "LONG EXMP LIMIT 151",
+        "STOP 145",
+        "Rule check: not run yet",
+    ]  # the sizing row stays in the app
+    assert deliver.guard(text) == text  # no line withheld
+    assert not ORDER_OR_MONEY.search(text.replace("account_size", ""))  # a key name, no figure
+    assert (none, usage) == ("No plan for ZZZZ.", "Use /plan T")
+    with contextlib.closing(sqlite3.connect(tmp_path / "state" / "journal.db")) as db:
+        assert db.execute("SELECT count(*) FROM plans").fetchone()[0] == 4  # nothing drafted
+        assert db.execute("SELECT count(*) FROM calls").fetchone()[0] == 1
 
 
 def test_the_digest_waits_out_the_configured_quiet_hours(tmp_path, monkeypatch):

@@ -103,7 +103,11 @@ async def _stream(net, tape, health, key: str, stop) -> None:
 
 
 async def _earnings(net, tape, key: str, stop) -> None:
-    """Daily: the next 30 days of earnings dates for watchlist symbols (M5's earnings gate)."""
+    """Daily: the next 30 days of earnings dates for watchlist symbols (M5's earnings gate).
+
+    Each good poll also tapes an earnings_window record {from, to, symbols}: a symbol it
+    covered with no earnings record has no report in the window, not an unknown date.
+    """
     seen: set[str] = set()
     while True:
         fetched = False
@@ -126,6 +130,9 @@ async def _earnings(net, tape, key: str, stop) -> None:
                         if e["symbol"] in symbols
                     ]
                     seen = collectors.append_new(tape, SOURCE, "earnings", rows, seen)
+                    window = {"from": params["from"], "to": params["to"],
+                              "symbols": sorted(symbols)}
+                    tape.append(SOURCE, "earnings_window", None, None, window)
                     fetched = True
                 else:
                     log.warning("finnhub earnings HTTP %s", status)

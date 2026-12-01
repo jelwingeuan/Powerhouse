@@ -523,10 +523,11 @@ Egress allowlist in code: one HTTP client that refuses any host not in feeds.yam
   The SDK's Claude Code binary makes its own calls outside the client, so phd
   starts it with CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, and the host firewall
   still blocks order hosts for it.
-  Skill scripts get the same client: a sitecustomize in the venv routes
-  requests, urllib and httpx through the core client, so the allowlist, the
-  shared limiter, redaction, licence tags and the point-in-time snapshot cover
-  every skill call. A skill call to an unlisted host fails closed.
+  Skill scripts get the same allowlist: they run with HTTPS_PROXY/HTTP_PROXY set
+  to a loopback CONNECT proxy in the core, which allows only feeds.yaml hosts and
+  the egress.yaml skills list, paces each vendor with the shared limiter and logs
+  host and status only. Skill outputs are journalled as inputs with licence tags.
+  A skill call to an unlisted host fails closed, and skills get a minimal env.
   Broker order hosts are also blocked at the host firewall for Powerhouse's own
   identities only (PLATFORMS), not just absent from the code, so broker apps I run
   myself on the same machine still work. phd's daily re-resolve compares order-host
