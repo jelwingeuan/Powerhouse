@@ -1,0 +1,3 @@
+# Service hosts the core's one HTTP client may reach besides the feeds' hosts (feeds.yaml).
+# core: alert delivery (the Telegram bot, Pushover for P0) and the Healthchecks.io ping.
+core: [api.telegram.org, api.pushover.net, hc-ping.com]

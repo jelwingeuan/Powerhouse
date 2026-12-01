@@ -9,6 +9,8 @@ MASK = "[REDACTED]"
 PATTERNS = (
     # apikey= (FMP), api_key= (FRED), token= (Finnhub REST and its websocket URL)
     (re.compile(r"(?i)\b(api_?key|token)=[^&\s'\"]+"), rf"\1={MASK}"),
+    # A Telegram bot token, which sits in the URL path: /bot123456:ABC-def/sendMessage
+    (re.compile(r"/bot\d+:[\w-]+"), f"/bot{MASK}"),
     # Header values, as a header line, a dict or a repr: name, separator, optional scheme
     (
         re.compile(

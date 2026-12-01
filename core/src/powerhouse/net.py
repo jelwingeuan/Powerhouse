@@ -1,11 +1,15 @@
-"""The one network client: refuses hosts not in feeds.yaml, paces vendors, backs off on 429."""
+"""The one network client: refuses hosts not in feeds.yaml or egress.yaml, paces vendors,
+backs off on 429."""
 
 import asyncio
+from pathlib import Path
 
 import aiohttp
+import yaml
 
 RETRIES = 5
 BACKOFF_S = 1.0  # first wait after a 429 without Retry-After; doubles each time
+EGRESS = Path(__file__).with_name("egress.yaml")
 
 
 class RefusedHost(Exception):
@@ -14,7 +18,9 @@ class RefusedHost(Exception):
 
 class Net:
     def __init__(self, allowlist: set[str], min_interval: dict[str, float] | None = None):
-        self.allowlist = {h.lower() for h in allowlist}
+        """allowlist: the feeds' hosts. The service hosts in egress.yaml are always added."""
+        service = yaml.safe_load(EGRESS.read_text(encoding="utf-8"))["core"]
+        self.allowlist = {h.lower() for h in (*allowlist, *service)}
         self.min_interval = min_interval or {}
         self._last: dict[str, float] = {}
         self._locks: dict[str, asyncio.Lock] = {}
@@ -45,9 +51,15 @@ class Net:
         return self._session
 
     async def get(self, url: str, vendor: str, **kw) -> tuple[int, dict, bytes]:
+        return await self.request("GET", url, vendor, **kw)
+
+    async def post(self, url: str, vendor: str, **kw) -> tuple[int, dict, bytes]:
+        return await self.request("POST", url, vendor, **kw)
+
+    async def request(self, method: str, url: str, vendor: str, **kw) -> tuple[int, dict, bytes]:
         for attempt in range(RETRIES):
             await self._pace(vendor)
-            async with self._sess().get(url, **kw) as r:
+            async with self._sess().request(method, url, **kw) as r:
                 body = await r.read()
             if r.status != 429 or attempt == RETRIES - 1:
                 return r.status, r.headers, body

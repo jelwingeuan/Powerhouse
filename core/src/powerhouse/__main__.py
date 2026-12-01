@@ -12,20 +12,24 @@ from datetime import UTC, datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from powerhouse import collectors
+from powerhouse import collectors, deliver
 from powerhouse.clock import check_drift
 from powerhouse.compact import compact_closed_days
 from powerhouse.feeds import load_feeds
 from powerhouse.health import Health
-from powerhouse.mode import read_mode, trip
+from powerhouse.mode import read_modes, trip
 from powerhouse.net import Net
 from powerhouse.redact import Redact, secret_names
+from powerhouse.router import open_outbox, quiet_hours, route_pending
 from powerhouse.tape import Tape
+from powerhouse.watchers import Watchers, sec_tickers
 
 log = logging.getLogger("powerhouse")
 
 HEARTBEAT_S = 5
 HEALTH_S = 15
+ROUTE_S = 5
+WATCH_S = 60  # watchlist, plans, ATRs, the CIK map and quiet hours are re-read this often
 COMPACT_AFTER = (0, 30)  # UTC hour, minute: yesterday's tape file is closed by then
 DRIFT_S = 3600  # NTP check every hour, the first an hour after start
 DRIFT_TRIP_S = 2.0
@@ -73,6 +77,13 @@ async def _collect(name: str, net, tape, health, cfg: dict, stop) -> None:
         log.exception("%s collector crashed", name)
 
 
+async def _deliver(data_dir: Path, net, modes_fn, tape, stop) -> None:
+    try:
+        await deliver.run(data_dir, net, stop, modes_fn, tape)
+    except Exception:  # its Healthchecks ping stops too, so the outside watchdog notices
+        log.exception("delivery crashed")
+
+
 async def _halt(tasks: list[asyncio.Task]) -> None:
     for t in tasks:
         t.cancel()
@@ -105,8 +116,17 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
     on = {n for n, c in feeds.items() if not c["env"] or os.environ.get(c["env"])}
     (data_dir / "state").mkdir(parents=True, exist_ok=True)
     health = Health(data_dir, {n: feeds[n]["cadence"] for n in on})
-    # Collectors run in every mode, FULL_STOP included, so the tape has no gaps.
+    db = open_outbox(data_dir)  # migrated before the watchdog or delivery writes to it
+    watch = Watchers(data_dir, db)
+    tape.listeners.append(watch)
+    modes = read_modes(data_dir)
+    # Collectors run in every mode, FULL_STOP included, so the tape has no gaps. So does
+    # delivery: its Healthchecks ping proves the engine is alive.
     tasks = [asyncio.create_task(_collect(n, net, tape, health, c, stop)) for n, c in feeds.items()]
+    tasks.append(asyncio.create_task(_deliver(data_dir, net, lambda: modes, tape, stop)))
+    if "edgar" in on:
+        ua = os.environ[feeds["edgar"]["env"]]
+        tasks.append(asyncio.create_task(sec_tickers(net, data_dir, ua, stop)))
     log.info("collectors started: %s", ", ".join(feeds) or "none")
     background = set()
 
@@ -115,7 +135,7 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
         background.add(task)
         task.add_done_callback(background.discard)
 
-    next_beat = next_check = 0.0
+    next_beat = next_check = next_route = next_watch = 0.0
     next_drift = loop.time() + DRIFT_S
     compacted = None
     try:
@@ -124,11 +144,22 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
                 if loop.time() >= next_beat:
                     next_beat = loop.time() + HEARTBEAT_S
                     _heartbeat(data_dir / "state")
-                # FULL_STOP stops the watchers, this watchdog too. Beats keep arriving, so
-                # leaving FULL_STOP raises no false BLIND.
-                if loop.time() >= next_check and read_mode(data_dir) != "FULL_STOP":
+                modes = read_modes(data_dir)
+                # FULL_STOP stops the watchers, the router and this watchdog. Beats keep
+                # arriving, so leaving FULL_STOP raises no false BLIND.
+                watch.on = "FULL_STOP" not in modes
+                if loop.time() >= next_check and watch.on:
                     next_check = loop.time() + HEALTH_S
                     health.check()
+                if loop.time() >= next_watch:
+                    next_watch = loop.time() + WATCH_S
+                    quiet = quiet_hours(data_dir)
+                    watch.refresh()
+                if loop.time() >= next_route:
+                    next_route = loop.time() + ROUTE_S
+                    cfg = {"quiet": quiet, "watchlist": watch.watchlist}
+                    if route_pending(db, datetime.now(UTC), modes, cfg):
+                        trip(data_dir, "PAUSE_ALERTS", "alert storm", tape)
                 if loop.time() >= next_drift:
                     next_drift = loop.time() + DRIFT_S
                     spawn(_drift(data_dir, tape))
@@ -143,6 +174,7 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
         await _halt(tasks)
         await net.close()
         tape.close()
+        db.close()
     log.info("clean stop")
 
 
