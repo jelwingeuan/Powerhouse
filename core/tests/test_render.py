@@ -230,3 +230,19 @@ def test_a_blind_p0_never_pins_and_blindness_reads_the_same_everywhere(tmp_path)
     said = "Blind · Finnhub · last tick never · timing calls off"
     assert (model["banner"], model["tray"]["tooltip"]) == (said, said)
     assert model["tray"]["state"] == "blind" and model["needs_you"] == []
+
+
+def test_alert_rows_take_an_ack_and_the_flyout_holds_the_panel_rows(tmp_path):
+    db = open_outbox(regular(tmp_path))
+    alert(db, "P0", "plan", "TSLA", "stop breached at 258", "your plan P-14", "Finnhub", 0)
+    db.close()
+    model = render.today(tmp_path, NOW)
+    needs, flyout = model["needs_you"], model["flyout"]
+    assert [(n["id"].split(":")[0], n["ack"]) for n in needs] == [
+        ("alert", True)] * 3 + [("gate", False)] * 2  # a gate clears when its check passes
+    assert set(flyout) == {"verdict", "p0", "since", "closest", "next_event", "mode", "ai"}
+    assert flyout["p0"] == needs[0] and flyout["p0"]["text"].startswith("TSLA")  # the newest
+    assert flyout["closest"] == model["closest"][:2]
+    assert flyout["since"] == len(model["since"]["items"]) == 2
+    assert (flyout["verdict"], flyout["next_event"], flyout["mode"], flyout["ai"]) == (
+        "New entries allowed.", None, "Running", "AI off")

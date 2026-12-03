@@ -19,7 +19,8 @@
       "text": "AAPL · stop breached at 189.4",
       "source": "Finnhub",
       "age": "4s",
-      "row": "J-5"
+      "row": "J-5",
+      "ack": true
     },
     {
       "id": "alert:4",
@@ -27,7 +28,8 @@
       "text": "NVDA · near your entry",
       "source": "Finnhub",
       "age": "2m",
-      "row": "J-4"
+      "row": "J-4",
+      "ack": true
     },
     {
       "id": "gate:P-12",
@@ -35,7 +37,8 @@
       "text": "NVDA · P-12 · discipline gate · max entries per session reached",
       "source": "rule check",
       "age": "30m",
-      "row": "J-34"
+      "row": "J-34",
+      "ack": false
     },
     {
       "id": "gate:P-14",
@@ -43,7 +46,8 @@
       "text": "TSLA · P-14 · earnings gate · reports Thu 03 Dec · 2 trading days",
       "source": "rule check",
       "age": "30m",
-      "row": "J-35"
+      "row": "J-35",
+      "ack": false
     }
   ],
   "since": {
@@ -183,6 +187,68 @@
     "state": "p0",
     "title": "STOP AAPL",
     "tooltip": "STOP AAPL · breached at 189.4"
+  },
+  "flyout": {
+    "verdict": "New entries allowed.",
+    "p0": {
+      "id": "alert:5",
+      "glyph": "◉",
+      "text": "AAPL · stop breached at 189.4",
+      "source": "Finnhub",
+      "age": "4s",
+      "row": "J-5",
+      "ack": true
+    },
+    "since": 2,
+    "closest": [
+      {
+        "plan_id": "P-12",
+        "symbol": "NVDA",
+        "side": "LONG",
+        "stop": 137.8,
+        "entry": 141.2,
+        "target": 146.5,
+        "price": {
+          "value": 141.88,
+          "text": "141.88",
+          "source": "Finnhub",
+          "age": "4s",
+          "ring": 0.067,
+          "stale": false,
+          "blind": false
+        },
+        "rail": {
+          "pos": 0.469,
+          "entry_lo": 0.3103,
+          "entry_hi": 0.3908
+        }
+      },
+      {
+        "plan_id": "P-11",
+        "symbol": "BTC-USD",
+        "side": "LONG",
+        "stop": 93000.0,
+        "entry": 96000.0,
+        "target": 100000.0,
+        "price": {
+          "value": 96500.0,
+          "text": "96,500.00",
+          "source": "Coinbase",
+          "age": "3s",
+          "ring": 0.1,
+          "stale": false,
+          "blind": false
+        },
+        "rail": {
+          "pos": 0.5,
+          "entry_lo": 0.2857,
+          "entry_hi": 0.4286
+        }
+      }
+    ],
+    "next_event": null,
+    "mode": "Running",
+    "ai": "AI off"
   },
   "disclaimer": "Analysis and education, not financial advice."
 }

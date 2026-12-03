@@ -8,7 +8,7 @@ symbol's last price. A price past its stale limit becomes "stale 41s" with no va
 a frozen number, and a blind feed blanks its plans' prices. Closest to trigger is sorted by
 distance to the entry zone, never by confidence. Vendor and rules.yaml names are mapped to
 labels, rule wording like "trades" becomes "entries", and upstream text with a banned
-word left is withheld.
+word left is withheld. "flyout" holds the menu-bar panel's and tray flyout's rows.
 """
 
 import json
@@ -217,7 +217,7 @@ def _alerts(data: Path, now: datetime) -> tuple[list, list, list]:
         if r["status"] != "acked" and r["kind"] != "blind" and (
                 p == "P0" or p == "P1" and now - created < P1_EXPIRE):
             needs.append({"id": item, "glyph": "◉" if p == "P0" else "!", "text": text,
-                          "source": source, "age": when, "row": f"J-{r['id']}"})
+                          "source": source, "age": when, "row": f"J-{r['id']}", "ack": True})
             if p == "P0":
                 p0.append((r, text))
         else:
@@ -253,7 +253,7 @@ def _gates(journal: Path, plans: list[dict], now: datetime) -> list[dict]:
             "id": f"gate:{pid}", "glyph": "!" if unknown else "✕",
             "text": f"{want[pid]['symbol']} · {pid} · {bad[0]['gate']} gate · {reason}{more}",
             "source": "rule check", "age": age((now - _ts(r["ts"])).total_seconds()),
-            "row": f"J-{r['id']}",
+            "row": f"J-{r['id']}", "ack": False,
         })
     return out
 
@@ -347,18 +347,29 @@ def today(data_dir: Path, now: datetime, prices: dict | None = None) -> dict:
         quiet = "Nothing needs you" + (f" · all feeds checked {age(lag)} ago" if lag is not None
                                        else "")
     mode = _mode(data)
+    verdict, events = _verdict(journal, now), []
+    closest = _closest(data, plans, status, now, prices)
     return {
         "as_of": now.astimezone(UTC).isoformat(timespec="seconds"),
         "mode": mode,
-        "verdict": _verdict(journal, now),
+        "verdict": verdict,
         "needs_you": needs,
         "since": {"items": since, "caught_up": True},  # no fold yet: the list holds all of it
-        "closest": _closest(data, plans, status, now, prices),
-        "events": [],  # no event calendar in the core yet
+        "closest": closest,
+        "events": events,  # no event calendar in the core yet
         "feeds": feeds,
         "blind": blind,
         "banner": banner,
         "quiet_line": quiet,
         "tray": _tray(mode, needs, p0, blind, banner),
+        "flyout": {  # status only: no disclaimer on the panel or flyout
+            "verdict": verdict["text"],
+            "p0": next((n for n in needs if n["glyph"] == "◉"), None),  # the newest
+            "since": len(since),
+            "closest": closest[:2],
+            "next_event": events[0] if events else None,
+            "mode": mode["words"],
+            "ai": "AI off",  # no AI in the core yet: Ask has nothing to ask
+        },
         "disclaimer": NOT_ADVICE,
     }

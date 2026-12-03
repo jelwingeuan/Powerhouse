@@ -53,5 +53,14 @@
     "title": null,
     "tooltip": "Nothing needs you"
   },
+  "flyout": {
+    "verdict": "Posture: not enough data",
+    "p0": null,
+    "since": 0,
+    "closest": [],
+    "next_event": null,
+    "mode": "Running",
+    "ai": "AI off"
+  },
   "disclaimer": "Analysis and education, not financial advice."
 }
