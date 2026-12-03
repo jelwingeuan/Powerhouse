@@ -206,7 +206,7 @@ def test_p0_goes_to_pushover_and_telegram_and_a_phone_ack_marks_it_acked(tmp_pat
     text = f"AAPL · halt\non your watchlist\nhalts · 4s\nJ-{p0}"
     assert phone.pushes == [
         {"token": APP, "user": USER, "message": text, "priority": "2", "retry": "120",
-         "expire": "3600"}
+         "expire": "10800"}
     ]
     assert [(s["chat_id"], body(s), s["disable_notification"]) for s in phone.sent] == [
         (CHAT, text, False)
