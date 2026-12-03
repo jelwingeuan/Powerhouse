@@ -8,7 +8,7 @@ import logging
 API = "https://api.pushover.net/1"
 VENDOR = "pushover"
 RETRY_S = 120
-EXPIRE_S = 3600
+EXPIRE_S = 10800
 TEXT_MAX = 1024  # Pushover's message limit
 
 log = logging.getLogger(__name__)

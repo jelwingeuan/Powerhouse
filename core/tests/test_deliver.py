@@ -14,7 +14,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from powerhouse import __main__ as core
-from powerhouse import deliver, router
+from powerhouse import api, deliver, router
 from powerhouse.deliver import healthchecks, pushover, telegram
 from powerhouse.journal import Journal
 from powerhouse.mode import read_modes
@@ -206,13 +206,55 @@ def test_p0_goes_to_pushover_and_telegram_and_a_phone_ack_marks_it_acked(tmp_pat
     text = f"AAPL · halt\non your watchlist\nhalts · 4s\nJ-{p0}"
     assert phone.pushes == [
         {"token": APP, "user": USER, "message": text, "priority": "2", "retry": "120",
-         "expire": "3600"}
+         "expire": "10800"}
     ]
     assert [(s["chat_id"], body(s), s["disable_notification"]) for s in phone.sent] == [
         (CHAT, text, False)
     ]
     r = row(tmp_path, p0)
     assert (r["channel"], r["receipt"]) == ("pushover,telegram", "R1") and r["acked_ts"]
+
+
+def test_an_ack_in_the_app_cancels_the_phone_repeats_once(tmp_path, monkeypatch):
+    p0 = add(tmp_path, "P0", "AAPL", "halt", "ready")
+
+    class Racing(Phone):
+        async def send_message(self, request):  # Pushover took it; Telegram is next
+            assert api.ack(tmp_path, p0, datetime.now(UTC)) == 200  # as POST /ack does
+            return await super().send_message(request)
+
+    phone = Racing()
+
+    async def go():
+        async with serving(phone, monkeypatch), delivering(tmp_path):
+            await until(lambda: phone.cancels)
+            await asyncio.sleep(0.2)  # ten more ticks: no second cancel
+
+    asyncio.run(go())
+    assert phone.cancels == ["R1"]
+    r = row(tmp_path, p0)  # the delivery the ack raced kept it
+    assert (r["status"], r["channel"], r["receipt"]) == ("acked", "pushover,telegram", "R1")
+
+
+def test_without_pushover_keys_an_app_ack_logs_a_dry_run_cancel(tmp_path, monkeypatch):
+    for name in deliver.SECRETS:
+        monkeypatch.delenv(name, raising=False)
+    p0 = add(tmp_path, "P0", "AAPL", "halt", "delivered")
+    with contextlib.closing(router.open_outbox(tmp_path)) as db, db:
+        db.execute("UPDATE outbox SET receipt='R1' WHERE id=?", (p0,))
+    api.ack(tmp_path, p0, datetime.now(UTC))
+
+    async def go():
+        d = deliver.Delivery(tmp_path, None, frozenset)
+        try:
+            for _ in range(2):
+                await d.cancels(datetime.now(UTC))
+        finally:
+            d.db.close()
+
+    asyncio.run(go())
+    lines = (tmp_path / "logs" / "alerts.log").read_text(encoding="utf-8").splitlines()
+    assert [line.split(" ", 1)[1] for line in lines] == [f"DRY-RUN pushover: cancel J-{p0}"]
 
 
 def test_phone_commands_answer_the_owner_chat_only_and_only_move_safer(tmp_path, monkeypatch):

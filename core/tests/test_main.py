@@ -33,6 +33,7 @@ def test_run_beats_then_stops_cleanly_when_stdin_closes(tmp_path):
             time.sleep(0.05)
         # Not proc.pid: on Windows a venv python.exe runs the real interpreter as a child.
         assert json.loads(beat.read_bytes())["pid"] > 0
+        assert len((tmp_path / "state" / "app.token").read_text()) == 64  # the app's API is up
         proc.stdin.close()
         assert proc.wait(timeout=5) == 0
     finally:
