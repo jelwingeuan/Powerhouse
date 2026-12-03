@@ -48,6 +48,14 @@ if ($env:PH_FEEDS) {
 
 # Only the service, SYSTEM and Administrators may change the data dir; users may read it.
 icacls $data /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' 'NT SERVICE\Powerhouse:(OI)(CI)M' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null; Check 'icacls'
+# These trees were created before the data ACL was set, so grant the service account access
+# to the existing files as well as future children.
+foreach ($dir in 'bin', 'python', 'venv') {
+    icacls "$data\$dir" /grant 'NT SERVICE\Powerhouse:(OI)(CI)RX' /T /C | Out-Null; Check "icacls $dir"
+}
+foreach ($dir in 'work', 'brain') {
+    icacls "$data\$dir" /grant 'NT SERVICE\Powerhouse:(OI)(CI)M' /T /C | Out-Null; Check "icacls $dir"
+}
 icacls "$data\logs" /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' 'NT SERVICE\Powerhouse:(OI)(CI)M' '*S-1-5-32-545:(OI)(CI)RX' /T /C | Out-Null; Check 'icacls logs'
 sc.exe start Powerhouse | Out-Null; Check 'sc.exe start'
 "Powerhouse service installed and started, logs in $data\logs"
