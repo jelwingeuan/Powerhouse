@@ -1,5 +1,8 @@
 """Delivery: 'ready' outbox rows to the phone, Pushover receipts and the Healthchecks ping.
 
+A P0 acknowledged anywhere but in Pushover itself (the app, or Telegram /ack) gets one
+Pushover cancel, so the phone stops repeating it.
+
 P0 goes to Pushover (emergency) and Telegram, P1 to Telegram, held P2 into one hourly
 Telegram digest. A channel whose secrets are missing runs DRY-RUN: it writes
 "DRY-RUN <channel>: <text>" to logs/alerts.log and still marks the row delivered.
@@ -182,12 +185,14 @@ class Delivery:
                 done += [sent] if sent else []
             finished = len(done) == (2 if p0 else 1)
             with self.db:
+                # An ack from the app while this row was sending stays an ack.
                 self.db.execute(
-                    "UPDATE outbox SET channel=?, status=?, delivered_ts=? WHERE id=?",
+                    "UPDATE outbox SET channel=?, delivered_ts=?,"
+                    " status=CASE status WHEN 'acked' THEN status ELSE ? END WHERE id=?",
                     (
                         ",".join(done) or None,
-                        "delivered" if finished else "ready",
                         _ts(now) if finished else None,
+                        "delivered" if finished else "ready",
                         row["id"],
                     ),
                 )
@@ -210,6 +215,24 @@ class Delivery:
                         " WHERE id=? AND status='delivered'",
                         (_ts(now), row["id"]),
                     )
+                self._put(f"cancel:{row['id']}", now)  # acked on the phone: nothing to stop
+
+    async def cancels(self, now: datetime) -> None:
+        """One Pushover cancel for each P0 acked in the app, so the phone stops repeating it."""
+        rows = self.db.execute(
+            "SELECT id, receipt FROM outbox WHERE status='acked' AND receipt IS NOT NULL"
+            " AND acked_ts >= ? AND 'cancel:' || id NOT IN (SELECT key FROM phone)",
+            (_ts(now - timedelta(seconds=pushover.EXPIRE_S)),),
+        ).fetchall()
+        for row in rows:
+            await self._cancel(row["id"], row["receipt"], now)
+
+    async def _cancel(self, rid: int, receipt: str, now: datetime) -> None:
+        self._put(f"cancel:{rid}", now)  # first: once, even if the call fails
+        if all(self.po):
+            await pushover.cancel(self.net, self.po[0], receipt)
+        else:
+            self._dry("pushover", f"cancel J-{rid}")
 
     async def digest(self, now: datetime) -> None:
         """Held P2 rows in one silent Telegram message, never in quiet hours."""
@@ -354,13 +377,13 @@ class Delivery:
         ).fetchone()
         if row is None:
             return "No P0 waiting for an ack."
+        now = datetime.now(UTC)
         with self.db:
             self.db.execute(
-                "UPDATE outbox SET status='acked', acked_ts=? WHERE id=?",
-                (_ts(datetime.now(UTC)), row["id"]),
+                "UPDATE outbox SET status='acked', acked_ts=? WHERE id=?", (_ts(now), row["id"])
             )
-        if row["receipt"] and all(self.po):
-            await pushover.cancel(self.net, self.po[0], row["receipt"])
+        if row["receipt"]:
+            await self._cancel(row["id"], row["receipt"], now)
         return f"Acknowledged J-{row['id']}: {row['text'].splitlines()[0]}"
 
 
@@ -379,6 +402,7 @@ async def run(data_dir: Path, net, stop: asyncio.Event, modes_fn, tape=None) -> 
             try:
                 now = datetime.now(UTC)
                 await d.deliver(now)
+                await d.cancels(now)  # in every mode: a cancel only quiets the phone
                 if loop.time() >= next_receipt:
                     next_receipt = loop.time() + RECEIPT_S
                     await d.receipts(now)
