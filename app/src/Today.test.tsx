@@ -1,8 +1,11 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, test } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { ack } from "./core";
 import css from "./today.css?raw";
-import { railText, spoken, Today } from "./Today";
+import { NeedsYou, railText, spoken, Today } from "./Today";
 import type { TodayModel } from "./useToday";
+
+vi.mock("./core", () => ({ ack: vi.fn() }));
 
 // Written by the core's pytest from render.today(), one per scenario; read as they are.
 const goldens = import.meta.glob("./contracts/today.*.json", { eager: true, import: "default" }) as Record<
@@ -117,4 +120,19 @@ test("a P0 is announced, every glyph and mode is named, and Since ends caught up
   render(<Today model={golden("blind")} />);
   expect(screen.getByText("Paused: alerts + AI").textContent).toBe("‖ Paused: alerts + AI");
   expect(screen.getByRole("alert").textContent).toBe("");
+});
+
+test("Acknowledge sits on alert rows only, sends the row id, and says why when refused", async () => {
+  const model = golden("regular");
+  render(<NeedsYou items={model.needs_you} />);
+  const buttons = screen.getAllByRole("button", { name: "Acknowledge" });
+  expect(buttons.length).toBe(model.needs_you.filter((n) => n.ack).length);
+  const said = (b: HTMLElement) => document.getElementById(b.getAttribute("aria-describedby")!)!.textContent;
+  expect(buttons.map(said)).toEqual(model.needs_you.filter((n) => n.ack).map((n) => n.text)); // which alert each clears
+  expect(model.needs_you.filter((n) => n.id.startsWith("gate:")).every((n) => !n.ack)).toBe(true);
+  vi.mocked(ack).mockRejectedValueOnce("core not reachable");
+  fireEvent.click(buttons[0]);
+  expect(ack).toHaveBeenCalledWith("alert:5");
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Not acknowledged: core not reachable"));
+  expect(buttons[0].hasAttribute("disabled")).toBe(false); // free to try again
 });

@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
-import { Group, Meter } from "react-aria-components";
+import { useId, useState, type ReactNode } from "react";
+import { Button, Group, Meter } from "react-aria-components";
+import { ack } from "./core";
 import type { Price, TodayModel } from "./useToday";
 
 export const DISCLAIMER = "Analysis and education, not financial advice.";
@@ -114,19 +115,55 @@ export function Verdict({ verdict }: { verdict: TodayModel["verdict"] }) {
   );
 }
 
+/** Clears the alert through the core; the row goes with the next push. A failure says why. */
+export function AckButton({ id, describedBy }: { id: string; describedBy?: string }) {
+  const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState<string | null>(null);
+  const press = async () => {
+    setBusy(true);
+    setWhy(null);
+    try {
+      await ack(id);
+    } catch (e) {
+      setWhy(`Not acknowledged: ${e}`);
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Button className="action" isPending={busy} aria-describedby={describedBy} onPress={press}>
+        Acknowledge
+      </Button>
+      {why && (
+        <span className="meta why" role="alert">
+          {why}
+        </span>
+      )}
+    </>
+  );
+}
+
+export function AlertRow({ n }: { n: TodayModel["needs_you"][number] }) {
+  const tid = useId(); // names which alert its Acknowledge clears
+  return (
+    <li className="row alert">
+      <span className={n.glyph === "!" ? "glyph" : "glyph critical"} role="img" aria-label={GLYPH[n.glyph]}>
+        {n.glyph}
+      </span>
+      <span className="text" id={tid}>{n.text}</span>
+      <span className="meta">{`${n.source} · ${n.age} · ${n.row}`}</span>
+      {n.ack && <AckButton id={n.id} describedBy={tid} />}
+    </li>
+  );
+}
+
 export function NeedsYou({ items }: { items: TodayModel["needs_you"] }) {
   if (!items.length) return null;
   return (
     <Section label={`Needs you · ${items.length}`}>
       <ul>
         {items.map((n) => (
-          <li key={n.id} className="row">
-            <span className={n.glyph === "!" ? "glyph" : "glyph critical"} role="img" aria-label={GLYPH[n.glyph]}>
-              {n.glyph}
-            </span>
-            <span className="text">{n.text}</span>
-            <span className="meta">{`${n.source} · ${n.age} · ${n.row}`}</span>
-          </li>
+          <AlertRow key={n.id} n={n} />
         ))}
       </ul>
     </Section>
@@ -147,6 +184,17 @@ export function SinceLastLooked({ since }: { since: TodayModel["since"] }) {
   );
 }
 
+export function PlanRow({ plan: p }: { plan: TodayModel["closest"][number] }) {
+  return (
+    <li className={`row plan${p.price.blind ? " hatch" : ""}`}>
+      <span className="ticker">{p.symbol}</span>
+      <span className="meta side">{p.side}</span>
+      <Rail plan={p} />
+      <Quote symbol={p.symbol} price={p.price} />
+    </li>
+  );
+}
+
 export function ClosestToTrigger({ plans }: { plans: TodayModel["closest"] }) {
   if (!plans.length) return null;
   // In the core's order: by distance, never confidence.
@@ -154,12 +202,7 @@ export function ClosestToTrigger({ plans }: { plans: TodayModel["closest"] }) {
     <Section label="Closest to trigger" aside="stop ├ entry ▒ ┤ target">
       <ul>
         {plans.map((p) => (
-          <li key={p.plan_id} className={`row plan${p.price.blind ? " hatch" : ""}`}>
-            <span className="ticker">{p.symbol}</span>
-            <span className="meta side">{p.side}</span>
-            <Rail plan={p} />
-            <Quote symbol={p.symbol} price={p.price} />
-          </li>
+          <PlanRow key={p.plan_id} plan={p} />
         ))}
       </ul>
     </Section>

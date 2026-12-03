@@ -23,7 +23,8 @@ export type TodayModel = {
     inputs: string | null;
     age: string | null;
   };
-  needs_you: { id: string; glyph: string; text: string; source: string; age: string; row: string }[];
+  /** ack: an open P0/P1 alert, which Acknowledge clears; false for a failed gate. */
+  needs_you: { id: string; glyph: string; text: string; source: string; age: string; row: string; ack: boolean }[];
   since: { items: { id: string; text: string }[]; caught_up: boolean };
   closest: {
     plan_id: string;
@@ -41,6 +42,16 @@ export type TodayModel = {
   banner: string | null;
   quiet_line: string | null;
   tray: { state: string; title: string | null; tooltip: string };
+  /** The menu-bar panel's and tray flyout's rows. */
+  flyout: {
+    verdict: string;
+    p0: TodayModel["needs_you"][number] | null;
+    since: number;
+    closest: TodayModel["closest"];
+    next_event: TodayModel["events"][number] | null;
+    mode: string;
+    ai: string;
+  };
   disclaimer: string;
 };
 
