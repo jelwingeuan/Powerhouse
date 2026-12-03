@@ -57,7 +57,7 @@ as_user() {
 }
 
 # A failed run leaves no PH_TEST_KEY in the System keychain (ph never prompts, so no hang).
-trap '"$ph" secrets rm PH_TEST_KEY >/dev/null 2>&1; sh "$ci/uninstall.sh"' EXIT
+trap '"$ph" secrets rm PH_TEST_KEY >/dev/null 2>&1 || true; sh "$ci/uninstall.sh"' EXIT
 PH_FEEDS=none sh "$ci/install.sh"
 
 first=$(new_core 120 none) || fail "no core heartbeat within 120 s"
