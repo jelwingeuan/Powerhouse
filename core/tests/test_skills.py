@@ -61,7 +61,8 @@ def test_a_skill_gets_no_injected_secret_but_its_own_vendor_key(tmp_path, monkey
     for env in (top, up):
         assert "TELEGRAM_BOT_TOKEN" not in env and "PH_SECRET_NAMES" not in env
         assert env["PYTHONUTF8"] == "1" and "PATH" in env
-        assert env["HTTPS_PROXY"] == env["http_proxy"] == skills.PROXY
+        proxy_env = {key.lower(): value for key, value in env.items()}
+        assert proxy_env["https_proxy"] == proxy_env["http_proxy"] == skills.PROXY
         assert not {"NO_PROXY", "no_proxy"} & env.keys()
 
     script(skills_dir, "ftd-detector", "import sys\nprint('HTTPError: 401 for "
