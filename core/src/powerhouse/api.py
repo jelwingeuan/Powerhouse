@@ -2,7 +2,14 @@
 
 127.0.0.1 only, port 47821 (PH_API_PORT overrides). Every request carries the token the
 core writes at each start to state/app.token, as "Authorization: Bearer <token>", or on
-/ws as the WebSocket subprotocol (a webview can't set headers there). Read-only.
+/ws as the WebSocket subprotocol (a webview can't set headers there).
+
+Two writes, both only ever safer: POST /ack/<id> acknowledges an open P0 or P1 (id: the
+outbox id, or the Needs you row's "alert:<id>"), as a phone ack does, and delivery then
+stops the phone's Pushover repeats; POST /mode/safer {"to": PAUSE_ALERTS | PAUSE_LLM |
+FULL_STOP} adds a pause or stops, never lifts one (re-arm is the app's re-arm sheet). A
+write takes application/json only, and a browser Origin other than the app's own is
+refused, so no web page can make one.
 """
 
 import asyncio
@@ -11,20 +18,25 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
+import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
 from aiohttp import WSCloseCode, web
 
 from powerhouse import render
+from powerhouse.mode import read_mode, trip
 
 log = logging.getLogger(__name__)
 
 PORT = 47821
 PUSH_S = 1.0  # at most one push a second
 DATA, TOKEN, PRICES = web.AppKey("data", Path), web.AppKey("token", str), web.AppKey("prices", dict)
-CLIENTS = web.AppKey("clients", set)
+CLIENTS, TAPE = web.AppKey("clients", set), web.AppKey("tape", object)
+TAURI = frozenset({"tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"})
+SAFER = ("PAUSE_ALERTS", "PAUSE_LLM", "FULL_STOP")
 
 
 def write_token(data_dir: Path) -> str:
@@ -46,6 +58,31 @@ def write_token(data_dir: Path) -> str:
 
 def _match(given: str, token: str) -> bool:
     return hmac.compare_digest(given.strip().encode(), token.encode())
+
+
+@web.middleware
+async def _origin(request: web.Request, handler):
+    """Writes (every POST): a request with an Origin must come from the app's webview, and
+    its CORS preflight (which carries no token) is answered here. No Origin: not a browser."""
+    if request.method not in ("POST", "OPTIONS"):
+        return await handler(request)
+    origin = request.headers.get("Origin")
+    if (origin is not None and origin not in TAURI) or (request.method == "OPTIONS" and not origin):
+        log.warning("app API: refused %s %r from origin %r", request.method, request.path[:40],
+                    origin and origin[:80])
+        raise web.HTTPForbidden()
+    cors = {"Access-Control-Allow-Origin": origin, "Vary": "Origin"} if origin else {}
+    if request.method == "OPTIONS":
+        return web.Response(status=204, headers={
+            **cors, "Access-Control-Allow-Methods": "POST",
+            "Access-Control-Allow-Headers": "Authorization, Content-Type"})
+    try:
+        response = await handler(request)
+    except web.HTTPException as e:  # e.g. 401: the app still reads why
+        e.headers.update(cors)
+        raise
+    response.headers.update(cors)
+    return response
 
 
 @web.middleware
@@ -83,6 +120,68 @@ async def _ws(request: web.Request) -> web.WebSocketResponse:
     return ws
 
 
+def _no(status: int, reason: str) -> web.Response:
+    return web.json_response({"error": reason}, status=status)
+
+
+def ack(data_dir: Path, rid: int, now: datetime) -> int:
+    """Acks outbox row rid as a phone ack does: 200 (also if already acked), 404 for no such
+    row, 409 for a row with nothing to acknowledge (P2, P3, suppressed or a blind P0)."""
+    path = Path(data_dir) / "state" / "state.db"
+    if not path.exists():
+        return 404
+    db = sqlite3.connect(path, timeout=5)
+    try:
+        with db:
+            row = db.execute("SELECT priority, kind, status FROM outbox WHERE id=?",
+                             (rid,)).fetchone()
+            if row is None:
+                return 404
+            priority, kind, status = row
+            if priority not in ("P0", "P1") or kind == "blind" or status == "suppressed":
+                return 409
+            db.execute("UPDATE outbox SET status='acked', acked_ts=?"
+                       " WHERE id=? AND status!='acked'",
+                       (now.astimezone(UTC).isoformat(timespec="seconds"), rid))
+        return 200
+    except sqlite3.OperationalError:  # no outbox yet
+        return 404
+    finally:
+        db.close()
+
+
+async def _ack(request: web.Request) -> web.Response:
+    if request.content_type != "application/json":
+        return _no(415, "JSON only.")
+    rid = request.match_info["id"]
+    m = re.fullmatch(r"(?:alert:)?([0-9]{1,18})", rid)
+    status = 409 if rid.startswith("gate:") else 404 if not m else (
+        await asyncio.to_thread(ack, request.app[DATA], int(m[1]), datetime.now(UTC)))
+    log.warning("app: acknowledge %r -> %d", rid[:40], status)
+    if status == 404:
+        return _no(404, "No such alert.")
+    if status == 409:
+        return _no(409, "Only an open P0 or P1 alert can be acknowledged.")
+    return web.json_response({"acked": f"J-{int(m[1])}"})
+
+
+async def _safer(request: web.Request) -> web.Response:
+    if request.content_type != "application/json":
+        return _no(415, "JSON only.")
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    to = body.get("to") if isinstance(body, dict) else None
+    if to not in SAFER:
+        log.warning("app: refused a mode change that isn't safer")
+        return _no(400, "The app can only pause or full stop here. Re-arm in the re-arm sheet.")
+    data = request.app[DATA]
+    changed = trip(data, to, f"app: {to}", request.app[TAPE])
+    log.warning("app: safer %s -> %s%s", to, read_mode(data), "" if changed else " (unchanged)")
+    return web.json_response({"mode": read_mode(data)})
+
+
 async def _push(app: web.Application) -> None:
     last = None
     while True:
@@ -115,13 +214,16 @@ async def _close_clients(app: web.Application) -> None:
         await ws.close(code=WSCloseCode.GOING_AWAY)
 
 
-async def start(data_dir: Path, prices: dict | None = None, port: int | None = None):
+async def start(data_dir: Path, prices: dict | None = None, port: int | None = None,
+                tape=None):
     """Writes a new token and serves; returns the runner (runner.cleanup() stops it)."""
-    app = web.Application(middlewares=[_auth])
+    app = web.Application(middlewares=[_origin, _auth])
     app[DATA], app[TOKEN], app[PRICES] = Path(data_dir), write_token(data_dir), prices
-    app[CLIENTS] = set()
+    app[CLIENTS], app[TAPE] = set(), tape
     app.router.add_get("/today", _today)
     app.router.add_get("/ws", _ws)
+    app.router.add_post("/ack/{id}", _ack)
+    app.router.add_post("/mode/safer", _safer)
     app.cleanup_ctx.append(_pusher)
     app.on_shutdown.append(_close_clients)
     runner = web.AppRunner(app, access_log=None, shutdown_timeout=2)

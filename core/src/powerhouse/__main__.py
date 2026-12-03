@@ -191,7 +191,7 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
     prices = render.Prices()  # each symbol's last tick, for the app's Today
     tape.listeners.append(prices)
     try:
-        app_api = await api.start(data_dir, prices)
+        app_api = await api.start(data_dir, prices, tape=tape)
     except OSError:  # the engine runs on without the app's API
         log.exception("app API not started")
         app_api = None
