@@ -42,6 +42,8 @@ done
 # replaced.
 chown root:"$user" "$data/logs"
 chmod 1775 "$data/logs"
+chmod -a "$user allow search,add_file,delete_child" "$data/logs" 2>/dev/null || true
+chmod +a "$user allow search,add_file,delete_child" "$data/logs"
 find "$data/logs" -maxdepth 1 -type f -name 'core.log*' ! -user "$user" -links 1 \
   -exec chown "$user:$user" {} +
 find "$data/logs" -maxdepth 1 -name phd.log \( -type l -o -links +1 -o ! -user 0 \) -exec rm -f {} +
