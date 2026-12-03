@@ -10,6 +10,14 @@ $hb = Join-Path $data 'state\core.heartbeat'
 $ph = Join-Path $data 'bin\ph.exe'
 
 function Fail($msg) {
+    '--- service status ---'
+    sc.exe queryex Powerhouse
+    '--- recent service events ---'
+    Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager' } -MaxEvents 100 -ErrorAction SilentlyContinue |
+        Where-Object Message -Like '*Powerhouse*' |
+        Select-Object -First 10 TimeCreated, Id, Message |
+        Format-List
+    '--- service logs ---'
     Get-Content "$data\logs\phd.log", "$data\logs\core.log" -Tail 50 -ErrorAction SilentlyContinue
     throw "FAIL: $msg"
 }
