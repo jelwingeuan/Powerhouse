@@ -2,6 +2,7 @@
 //! Shape first, words second, colour last: only P0 is red.
 
 use tauri::image::Image;
+use tauri::menu::MenuBuilder;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Theme, include_image};
 
@@ -65,19 +66,32 @@ fn image(icon: Icon, white: bool) -> Image<'static> {
     }
 }
 
+/// Left click toggles the flyout; right click is a native menu.
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
+    let menu = MenuBuilder::new(app)
+        .text("open", "Open Powerhouse")
+        .text("full_stop", "Full Stop")
+        .separator()
+        .text("quit", "Quit")
+        .build()?;
     TrayIconBuilder::with_id(ID)
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => crate::open_main(app.clone()),
+            "full_stop" => crate::full_stop(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
+                rect,
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
                 ..
             } = event
             {
-                if let Some(w) = tray.app_handle().get_webview_window("main") {
-                    let _ = w.show();
-                    let _ = w.set_focus();
-                }
+                let _ = crate::flyout::toggle(tray.app_handle(), rect);
             }
         })
         .build(app)?;
