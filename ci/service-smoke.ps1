@@ -10,6 +10,21 @@ $hb = Join-Path $data 'state\core.heartbeat'
 $ph = Join-Path $data 'bin\ph.exe'
 
 function Fail($msg) {
+    'Powerhouse service status:'
+    sc.exe queryex Powerhouse 2>&1
+    'Recent Service Control Manager events:'
+    $events = @(Get-WinEvent -FilterHashtable @{
+        LogName = 'System'
+        ProviderName = 'Service Control Manager'
+        StartTime = $started
+    } -MaxEvents 100 -ErrorAction SilentlyContinue |
+        Where-Object { $_.Message -like '*Powerhouse*' } |
+        Select-Object -First 10)
+    if ($events) {
+        $events | Format-List TimeCreated, Id, LevelDisplayName, Message
+    } else {
+        'no matching Service Control Manager events'
+    }
     Get-Content "$data\logs\phd.log", "$data\logs\core.log" -Tail 50 -ErrorAction SilentlyContinue
     throw "FAIL: $msg"
 }
@@ -40,6 +55,7 @@ function Assert-SecretAcl($path) {
 }
 
 $env:PH_FEEDS = 'none'
+$started = Get-Date
 try {
     & "$PSScriptRoot\install.ps1"
     $first = New-Core 120 0
