@@ -15,7 +15,9 @@ New-Item -ItemType Directory -Force "$data\bin", "$data\logs", "$data\work", "$d
 $env:UV_PYTHON_INSTALL_DIR = "$data\python"
 $env:UV_PROJECT_ENVIRONMENT = "$data\venv"
 $env:UV_PYTHON_PREFERENCE = 'only-managed'
-uv sync --frozen --no-editable --no-dev --no-cache --compile-bytecode --directory "$repo\core"; Check 'uv sync'
+# Copy wheels into the service venv so the files inherit permissions there instead of
+# sharing NTFS permissions with hardlinks to the installing user's temporary cache.
+uv sync --frozen --no-editable --no-dev --no-cache --link-mode copy --reinstall --compile-bytecode --directory "$repo\core"; Check 'uv sync'
 
 # The skills the gates and posture run, re-copied on every install; the core reads them only
 # from $data\skills. The console user's, not this elevated shell's, which may be another account.
