@@ -8,7 +8,7 @@ $repo = Split-Path $PSScriptRoot
 $data = Join-Path $env:ProgramData 'Powerhouse'
 function Check($what) { if ($LASTEXITCODE) { throw "$what failed with exit code $LASTEXITCODE" } }
 
-New-Item -ItemType Directory -Force "$data\bin", "$data\logs", "$data\work", "$data\brain" | Out-Null
+New-Item -ItemType Directory -Force "$data\bin", "$data\logs", "$data\work", "$data\brain", "$data\state" | Out-Null
 
 # Python and the venv live under the data dir, where NT SERVICE\Powerhouse can read them,
 # and the core is copied in (no editable link), so the service runs without the repo.
@@ -53,7 +53,7 @@ icacls $data /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(C
 foreach ($dir in 'bin', 'python', 'venv') {
     icacls "$data\$dir" /grant 'NT SERVICE\Powerhouse:(OI)(CI)RX' /T /C | Out-Null; Check "icacls $dir"
 }
-foreach ($dir in 'work', 'brain') {
+foreach ($dir in 'work', 'brain', 'state') {
     icacls "$data\$dir" /grant 'NT SERVICE\Powerhouse:(OI)(CI)M' /T /C | Out-Null; Check "icacls $dir"
 }
 icacls "$data\logs" /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' 'NT SERVICE\Powerhouse:(OI)(CI)M' '*S-1-5-32-545:(OI)(CI)RX' /T /C | Out-Null; Check 'icacls logs'
