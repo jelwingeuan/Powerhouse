@@ -91,3 +91,30 @@ section { margin-top: 24px; }
 @media (forced-colors: active) {
   .hatch, .num.blank { border: 1px solid CanvasText; }
 }
+
+/* Acknowledge, and a write the core refused: said in words, never silent. */
+.action { font: inherit; font-size: var(--meta); padding: 2px 8px; border: 1px solid var(--hairline); border-radius: 5px; background: var(--raised); color: var(--ink); }
+.action[data-focus-visible], .item[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.action[data-pending] { color: var(--ink-off); }
+.row.alert { flex-wrap: wrap; }
+.why { flex-basis: 100%; padding-bottom: 4px; color: var(--ink); font-weight: 600; }
+.notice { margin: 0; padding: 4px 20px; font-weight: 600; border-bottom: 1px solid var(--hairline); }
+
+/* The menu-bar panel and tray flyout: 320 wide, rows like a menu. The window is a fixed
+   size, so the actions stay in view and only the status block scrolls. */
+.flyout { box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; padding: 8px 12px; }
+.flyout > * + * { border-top: 1px solid var(--hairline); }
+.flyout h1 { font-size: var(--body); font-weight: 600; margin: 0; }
+.flyout .banner { margin: 0 -12px; padding: 4px 12px; }
+.flyout .row.alert, .flyout .row.plan { flex-wrap: wrap; gap: 0 6px; }
+/* The P0: its words on one line, then source, age and row beside Acknowledge. */
+.flyout .row.alert .text { flex-basis: calc(100% - 2em); }
+.flyout .row.alert .meta { margin-left: 1.5em; margin-right: auto; }
+.flyout .side, .flyout .quote .meta:not(.age) { display: none; }
+.flyout .ticker { min-width: 0; }
+.flyout .rail { font-size: var(--meta); }
+.flyout > * { flex: none; padding: 4px 0; }
+.flyout > div { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.flyout nav { display: flex; flex-direction: column; }
+.flyout .item { font: inherit; text-align: left; padding: 0 8px; margin: 0 -8px; min-height: var(--row); border: 0; border-radius: 5px; background: none; color: var(--ink); }
+.flyout .item[data-hovered], .flyout .item[data-pressed] { background: var(--raised); }

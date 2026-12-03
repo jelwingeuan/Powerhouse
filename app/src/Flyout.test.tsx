@@ -1,0 +1,74 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { ack, openMain, quit, safer } from "./core";
+import { Flyout } from "./Flyout";
+import type { TodayModel } from "./useToday";
+
+vi.mock("./core", () => ({ ack: vi.fn(), safer: vi.fn(), openMain: vi.fn(), quit: vi.fn() }));
+const hide = vi.fn();
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ hide }) }));
+
+const goldens = import.meta.glob("./contracts/today.*.json", { eager: true, import: "default" }) as Record<
+  string,
+  TodayModel
+>;
+const BANNED = /\b(buy|sell|trade|send|execute|place)/i;
+
+afterEach(() => {
+  cleanup();
+  vi.mocked(safer).mockReset();
+});
+
+describe.each(Object.keys(goldens))("%s", (path) => {
+  const f = goldens[path].flyout;
+
+  test("renders the panel's rows and nothing but status words", () => {
+    const { container } = render(<Flyout model={goldens[path]} />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(f.verdict);
+    expect(screen.getByText(f.mode)).toBeTruthy();
+    if (f.p0) {
+      expect(screen.getByText(f.p0.text)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Acknowledge" })).toBeTruthy();
+    } else expect(screen.queryByRole("button", { name: "Acknowledge" })).toBeNull();
+    expect(screen.getByText(`Since you last looked · ${f.since}`)).toBeTruthy();
+    expect(f.closest.length).toBeLessThanOrEqual(2);
+    expect([...container.querySelectorAll(".ticker")].map((t) => t.textContent)).toEqual(
+      f.closest.map((p) => p.symbol),
+    );
+    const next = f.next_event ? `${f.next_event.text} · ${f.next_event.at}` : "none";
+    expect(screen.getByText(`Next · ${next}`)).toBeTruthy();
+    expect(screen.getByText("AI off")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /AI|Ask/ })).toBeNull();
+    for (const name of ["Open Powerhouse", "Full Stop", "Quit"]) expect(screen.getByRole("button", { name })).toBeTruthy();
+    const said = [container.textContent, ...[...container.querySelectorAll("[aria-label]")].map((el) => el.getAttribute("aria-label"))];
+    expect(said.join("\n")).not.toMatch(BANNED);
+    expect(container.textContent).not.toContain("not financial advice"); // a status-only surface
+  });
+});
+
+test("the P0's Acknowledge, Open, Full Stop and Quit each take one press", async () => {
+  vi.mocked(safer).mockResolvedValue(undefined);
+  const regular = goldens["./contracts/today.regular.json"];
+  render(<Flyout model={regular} />);
+  fireEvent.click(screen.getByRole("button", { name: "Acknowledge" }));
+  expect(ack).toHaveBeenCalledWith(regular.flyout.p0!.id);
+  fireEvent.click(screen.getByRole("button", { name: "Full Stop" }));
+  expect(safer).toHaveBeenCalledWith("FULL_STOP");
+  fireEvent.click(screen.getByRole("button", { name: "Open Powerhouse" }));
+  fireEvent.click(screen.getByRole("button", { name: "Quit" }));
+  expect([vi.mocked(openMain).mock.calls.length, vi.mocked(quit).mock.calls.length]).toEqual([1, 1]);
+});
+
+test("with no core it still offers Full Stop, and says why it failed", async () => {
+  vi.mocked(safer).mockRejectedValue("core not reachable");
+  render(<Flyout model={null} />);
+  expect(screen.getByRole("status").textContent).toBe("◌ Blind · core not reachable");
+  fireEvent.click(screen.getByRole("button", { name: "Full Stop" }));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Full Stop failed: core not reachable"));
+});
+
+test("Escape closes it, like a menu", () => {
+  render(<Flyout model={null} />);
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(hide).toHaveBeenCalledTimes(1);
+});
