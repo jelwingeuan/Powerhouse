@@ -50,6 +50,8 @@ function Assert-SecretAcl($path) {
 $env:PH_FEEDS = 'none'
 try {
     & "$PSScriptRoot\install.ps1"
+    $sidType = sc.exe qsidtype Powerhouse | Out-String
+    if ($sidType -notmatch 'UNRESTRICTED') { Fail "service SID type: $sidType" }
     $first = New-Core 120 0
     "core $first heartbeats, taskkill /F"
     taskkill /F /PID $first | Out-Null

@@ -41,6 +41,7 @@ if ($skills -and (Test-Path $skills)) {
 
 Copy-Item "$repo\phd\target\release\phd.exe", "$repo\phd\target\release\ph.exe" "$data\bin" -Force
 sc.exe create Powerhouse binPath= "$data\bin\phd.exe service" obj= 'NT SERVICE\Powerhouse' start= delayed-auto; Check 'sc.exe create'
+sc.exe sidtype Powerhouse unrestricted; Check 'sc.exe sidtype'
 sc.exe failure Powerhouse reset= 86400 actions= restart/5000/restart/5000/restart/60000; Check 'sc.exe failure'
 if ($env:PH_FEEDS) {
     Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Powerhouse' Environment ([string[]]"PH_FEEDS=$env:PH_FEEDS") -Type MultiString
