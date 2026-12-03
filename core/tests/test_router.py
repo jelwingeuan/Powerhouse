@@ -109,3 +109,20 @@ def test_outbox_migrates_and_health_blind_rows_still_route(tmp_path):
         health.fail("fred", "FRED_API_KEY rejected (HTTP 403)")
         route_pending(db, T0, RUN, NEVER_QUIET)
         assert statuses(db) == [("P0", None, "suppressed"), ("P0", None, "ready")]
+
+
+def test_an_ack_landing_mid_route_is_not_overwritten(tmp_path, monkeypatch):
+    import powerhouse.router as router
+
+    with contextlib.closing(open_outbox(tmp_path)) as db:
+        insert_alert(db, "P1", "plan", "AAPL", "event", "why", "Finnhub", 1, T0)
+        real = router.route
+
+        def ack_then_route(row, state, now):  # the app acks between the read and the update
+            with contextlib.closing(open_outbox(tmp_path)) as app, app:
+                app.execute("UPDATE outbox SET status = 'acked' WHERE id = 1")
+            return real(row, state, now)
+
+        monkeypatch.setattr(router, "route", ack_then_route)
+        route_pending(db, T0, RUN, NEVER_QUIET)
+        assert statuses(db) == [("P1", "AAPL", "acked")]

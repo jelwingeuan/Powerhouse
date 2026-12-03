@@ -199,5 +199,7 @@ def route_pending(db: sqlite3.Connection, now: datetime, modes: frozenset, cfg: 
                     state["sent"][instrument] = now
                 state["p1"] += priority == "P1"
             if new and new != old:
-                db.execute("UPDATE outbox SET status = ? WHERE id = ?", (new, id_))
+                db.execute(  # an ack from the app may land between the read and here
+                    "UPDATE outbox SET status = ? WHERE id = ? AND status = ?", (new, id_, old)
+                )
     return bool(raised)
