@@ -1,0 +1,597 @@
+{
+  "$comment": "Draft contract for GET /analysis/{view} on the loopback API (plan stage, not built). One response per view: plan/<plan_id>, posture, market, me, health. Every value is precomputed by the core with its source and as_of; no vendor payload ever reaches the app. Synthetic numbers only. Keys starting with $ are notes, not part of the response.",
+  "market": {
+    "schema": "powerhouse.analysis/1",
+    "view": "market",
+    "as_of": "2026-12-01T14:42:00+00:00",
+    "tz": "America/New_York",
+    "range": {"from": "2025-12-01", "to": "2026-12-01"},
+    "banner": null,
+    "disclaimer": "Analysis and education, not financial advice.",
+    "flags": ["ok", "stale", "blind", "no data", "expired"],
+    "sources": {
+      "breadth_csv": {
+        "label": "Monty breadth data",
+        "feed": "market_breadth_data.csv",
+        "as_of": "2026-11-30",
+        "received": "2026-12-01T13:30:05+00:00",
+        "age": "1h",
+        "limit": "2 trading days",
+        "state": "ok",
+        "since": null,
+        "licence": {"personal_ok": true, "no_train": true, "purge_on_cancel": false},
+        "expires": null,
+        "note": "no data licence stated, personal use only"
+      },
+      "uptrend_csv": {
+        "label": "Monty uptrend ratios",
+        "feed": "uptrend_ratio_timeseries.csv",
+        "as_of": "2026-11-30",
+        "received": "2026-12-01T13:30:07+00:00",
+        "age": "1h",
+        "limit": "2 trading days",
+        "state": "ok",
+        "since": null,
+        "licence": {"personal_ok": true, "no_train": true, "purge_on_cancel": false},
+        "expires": null,
+        "note": "no data licence stated, personal use only"
+      },
+      "fmp_eod": {
+        "label": "FMP",
+        "feed": "end-of-day bars, SPY and QQQ",
+        "as_of": "2026-11-30",
+        "received": "2026-12-01T09:05:00+00:00",
+        "age": "5h",
+        "limit": "1 trading day",
+        "state": "ok",
+        "since": null,
+        "licence": {"personal_ok": true, "no_train": true, "purge_on_cancel": true},
+        "expires": "2026-12-31",
+        "note": "derived values expire after 30 days"
+      },
+      "journal": {
+        "label": "your journal",
+        "feed": "posture calls",
+        "as_of": "2026-12-01T13:30:00+00:00",
+        "received": "2026-12-01T13:30:00+00:00",
+        "age": "1h",
+        "limit": "1 trading day",
+        "state": "ok",
+        "since": null,
+        "licence": {"personal_ok": true, "no_train": false, "purge_on_cancel": false},
+        "expires": null,
+        "note": null
+      },
+      "tape_closes": {
+        "label": "Finnhub and Coinbase closes",
+        "feed": "your tape, last regular-session print per day",
+        "as_of": "2026-11-30T21:00:00+00:00",
+        "received": "2026-11-30T21:00:01+00:00",
+        "age": "17h",
+        "limit": "1 trading day",
+        "state": "ok",
+        "since": null,
+        "licence": {"personal_ok": true, "no_train": true, "purge_on_cancel": true},
+        "expires": null,
+        "note": "purged with Finnhub if the key is cancelled"
+      },
+      "finnhub_cal": {
+        "label": "Finnhub",
+        "feed": "earnings calendar, 30 days ahead",
+        "as_of": "2026-12-01T05:00:12+00:00",
+        "received": "2026-12-01T05:00:12+00:00",
+        "age": "9h",
+        "limit": "2 days",
+        "state": "ok",
+        "since": null,
+        "licence": {"personal_ok": true, "no_train": true, "purge_on_cancel": true},
+        "expires": null,
+        "note": null
+      }
+    },
+    "charts": [
+      {
+        "id": "market.breadth",
+        "title": "Breadth and regime",
+        "kind": "lanes",
+        "x": {"kind": "day", "from": "2025-12-01", "to": "2026-12-01"},
+        "state": "partial",
+        "state_text": "follow-through day: no data on this stack",
+        "n": 252,
+        "series": [
+          {
+            "id": "breadth_8ma",
+            "label": "Breadth index, 8-day",
+            "mark": "line",
+            "unit": "ratio",
+            "precision": 2,
+            "src": "breadth_csv",
+            "t": ["2026-11-25", "2026-11-26", "2026-11-28", "2026-11-30"],
+            "v": [0.58, 0.6, null, 0.62],
+            "asof": null,
+            "srcs": null,
+            "flag": [0, 0, 3, 0]
+          },
+          {
+            "id": "uptrend_all",
+            "label": "Uptrend ratio, all stocks",
+            "mark": "line",
+            "unit": "pct",
+            "precision": 1,
+            "src": "uptrend_csv",
+            "t": ["2026-11-25", "2026-11-26", "2026-11-28", "2026-11-30"],
+            "v": [31.2, 32.0, 32.4, 33.1],
+            "asof": null,
+            "srcs": null,
+            "flag": null
+          },
+          {
+            "id": "dist_days_spy",
+            "label": "Distribution days, SPY (25 sessions)",
+            "mark": "step",
+            "unit": "count",
+            "precision": 0,
+            "src": "fmp_eod",
+            "t": ["2026-10-30", "2026-11-25", "2026-11-26", "2026-11-30"],
+            "v": [null, 4, 4, 5],
+            "asof": null,
+            "srcs": null,
+            "flag": [4, 0, 0, 0]
+          },
+          {
+            "id": "posture_band",
+            "label": "Exposure band, by your posture rule",
+            "mark": "band",
+            "unit": "pct",
+            "precision": 0,
+            "src": "journal",
+            "t": ["2026-11-25", "2026-11-26", "2026-11-28", "2026-11-30", "2026-12-01"],
+            "v": [40, 40, 60, 60, 60],
+            "asof": ["2026-11-25T13:30:00+00:00", "2026-11-26T13:30:00+00:00", "2026-11-28T13:30:00+00:00", "2026-11-30T13:30:00+00:00", "2026-12-01T13:30:00+00:00"],
+            "srcs": null,
+            "flag": null
+          }
+        ],
+        "markers": [
+          {
+            "t": "2026-11-28",
+            "kind": "flip",
+            "label": "Cash priority to new entries allowed",
+            "src": "journal",
+            "asof": "2026-11-28T13:30:00+00:00",
+            "ref": "J-2190",
+            "symbols": []
+          }
+        ],
+        "table": {
+          "caption": "Breadth and regime by day",
+          "$comment": "The app builds rows from series; Source and Age columns are always added and can't be hidden."
+        }
+      },
+      {
+        "id": "market.sectors",
+        "title": "Sector participation by week",
+        "kind": "heatmap",
+        "x": {"kind": "week", "from": "2025-12-01", "to": "2026-12-01"},
+        "y": {
+          "kind": "category",
+          "values": ["Technology", "Energy", "Utilities"]
+        },
+        "state": "ok",
+        "state_text": "share of stocks in an uptrend, not sector returns",
+        "n": 52,
+        "series": [
+          {
+            "id": "sector_week",
+            "label": "Uptrend ratio",
+            "mark": "cell",
+            "unit": "pct",
+            "precision": 0,
+            "src": "uptrend_csv",
+            "t": ["2026-11-23", "2026-11-23", "2026-11-23", "2026-11-30", "2026-11-30", "2026-11-30"],
+            "y": ["Technology", "Energy", "Utilities", "Technology", "Energy", "Utilities"],
+            "v": [29, 41, 18, 31, 39, null],
+            "asof": null,
+            "srcs": null,
+            "flag": [0, 0, 0, 0, 0, 3]
+          }
+        ]
+      },
+      {
+        "id": "market.correlation",
+        "title": "Correlation, last 60 sessions",
+        "kind": "matrix",
+        "y": {
+          "kind": "category",
+          "values": ["NVDA", "AMD", "BTC-USD"]
+        },
+        "state": "ok",
+        "state_text": "daily closes, log returns; n is the shared sessions per pair",
+        "n": 60,
+        "series": [
+          {
+            "id": "corr",
+            "label": "Correlation",
+            "mark": "cell",
+            "unit": "coef",
+            "precision": 2,
+            "src": "tape_closes",
+            "a": ["NVDA", "NVDA", "AMD"],
+            "b": ["AMD", "BTC-USD", "BTC-USD"],
+            "v": [0.81, 0.22, null],
+            "n": [58, 41, 12],
+            "asof": null,
+            "srcs": null,
+            "flag": [0, 0, 3],
+            "$comment": "pairs under 30 shared sessions read 'too few sessions' and carry no value"
+          }
+        ]
+      },
+      {
+        "id": "market.events",
+        "title": "Next 2 weeks",
+        "kind": "timeline",
+        "x": {"kind": "time", "from": "2026-12-01T14:42:00+00:00", "to": "2026-12-15T21:00:00+00:00"},
+        "state": "partial",
+        "state_text": "macro calendar: no feed yet",
+        "n": 2,
+        "series": [],
+        "markers": [
+          {
+            "t": "2026-12-03T21:05:00+00:00",
+            "kind": "earnings",
+            "label": "CRM earnings, after the close",
+            "src": "finnhub_cal",
+            "asof": "2026-12-01T05:00:12+00:00",
+            "ref": "tape:finnhub:2026-12-01:5f2c",
+            "symbols": ["CRM"],
+            "touches": {
+              "holdings": [],
+              "plans": [],
+              "watchlist": ["CRM"]
+            }
+          }
+        ]
+      }
+    ],
+    "explain": {"state": "off", "text": "No AI · AI off"}
+  },
+  "plan": {
+    "$comment": "GET /analysis/plan/P-0142. The live last price is not here: the chart takes /today's closest[plan_id].price, so one number has one source.",
+    "schema": "powerhouse.analysis/1",
+    "view": "plan/P-0142",
+    "as_of": "2026-12-01T14:42:00+00:00",
+    "sources": {
+      "plan": {
+        "label": "your plan P-0142, version 2",
+        "feed": "plans.yaml",
+        "as_of": "2026-11-30T21:10:00+00:00",
+        "age": "17h",
+        "state": "ok",
+        "licence": {"personal_ok": true, "no_train": false, "purge_on_cancel": false},
+        "expires": null,
+        "note": null,
+        "since": null
+      },
+      "bars": {
+        "label": "Finnhub",
+        "feed": "your tape, 5-minute bars from prints",
+        "as_of": "2026-12-01T14:40:00+00:00",
+        "age": "2m",
+        "state": "ok",
+        "licence": {"personal_ok": true, "no_train": true, "purge_on_cancel": true},
+        "expires": null,
+        "note": "volume is indicative, not consolidated",
+        "since": null
+      },
+      "fmp_eod": {
+        "label": "FMP",
+        "feed": "end-of-day bars, 60 days",
+        "as_of": "2026-11-30",
+        "age": "17h",
+        "state": "ok",
+        "licence": {"personal_ok": true, "no_train": true, "purge_on_cancel": true},
+        "expires": "2026-12-31",
+        "note": null,
+        "since": null
+      },
+      "edgar": {
+        "label": "SEC EDGAR",
+        "feed": "current filings",
+        "as_of": "2026-12-01T14:41:30+00:00",
+        "age": "30s",
+        "state": "ok",
+        "licence": {"personal_ok": true, "no_train": true, "purge_on_cancel": false},
+        "expires": null,
+        "note": null,
+        "since": null
+      },
+      "journal": {
+        "label": "your journal",
+        "feed": "calls and plan versions",
+        "as_of": "2026-12-01T13:31:02+00:00",
+        "age": "1h",
+        "state": "ok",
+        "licence": {"personal_ok": true, "no_train": false, "purge_on_cancel": false},
+        "expires": null,
+        "note": null,
+        "since": null
+      }
+    },
+    "levels": [
+      {
+        "kind": "entry_zone",
+        "lo": 140.5,
+        "hi": 141.2,
+        "label": "your entry zone",
+        "src": "plan",
+        "asof": "2026-11-30T21:10:00+00:00",
+        "ref": "plan:P-0142@2"
+      },
+      {
+        "kind": "stop",
+        "value": 137.8,
+        "label": "your stop",
+        "src": "plan",
+        "asof": "2026-11-30T21:10:00+00:00",
+        "ref": "plan:P-0142@2",
+        "breached": false
+      },
+      {
+        "kind": "target",
+        "value": 146.5,
+        "label": "your target",
+        "src": "plan",
+        "asof": "2026-11-30T21:10:00+00:00",
+        "ref": "plan:P-0142@2"
+      },
+      {
+        "kind": "invalidation",
+        "value": null,
+        "text": "close below the 50-day line",
+        "src": "plan",
+        "asof": "2026-11-30T21:10:00+00:00",
+        "ref": "plan:P-0142@2",
+        "$comment": "invalidation is free text today; it is drawn only when it is a number"
+      }
+    ],
+    "rail": {
+      "pos": 0.469,
+      "entry_lo": 0.3103,
+      "entry_hi": 0.3908,
+      "atr": 2.41,
+      "atr_src": "fmp_eod",
+      "distance": "0.3 ATR"
+    },
+    "markers": [
+      {
+        "t": "2026-11-24T21:05:00+00:00",
+        "kind": "filing",
+        "label": "8-K item 2.02",
+        "src": "edgar",
+        "asof": "2026-11-24T21:06:40+00:00",
+        "ref": "tape:edgar:2026-11-24:9a1e",
+        "symbols": ["NVDA"]
+      },
+      {
+        "t": "2026-11-30T21:10:00+00:00",
+        "kind": "journal",
+        "label": "plan written, version 2",
+        "src": "journal",
+        "asof": "2026-11-30T21:10:00+00:00",
+        "ref": "plan:P-0142@2",
+        "symbols": ["NVDA"]
+      },
+      {
+        "t": "2026-12-01T13:31:02+00:00",
+        "kind": "journal",
+        "label": "rule check, rules 3/3",
+        "src": "journal",
+        "asof": "2026-12-01T13:31:02+00:00",
+        "ref": "J-2231",
+        "symbols": ["NVDA"]
+      }
+    ],
+    "$markers": "kinds: earnings, macro, filing, halt, journal, flip, override, blind. Neutral shapes only; never a triangle or arrow, which would read as a signal.",
+    "series": [
+      {
+        "id": "price_5m",
+        "label": "Price, 5-minute",
+        "mark": "ohlc",
+        "unit": "price",
+        "precision": 2,
+        "src": "bars",
+        "t": [1764599700, 1764600000],
+        "o": [141.1, 141.6],
+        "h": [141.7, 142.0],
+        "l": [140.9, 141.5],
+        "c": [141.6, 141.88],
+        "asof": null,
+        "srcs": null,
+        "flag": null
+      },
+      {
+        "id": "price_1d",
+        "label": "Price, daily",
+        "mark": "ohlc",
+        "unit": "price",
+        "precision": 2,
+        "src": "fmp_eod",
+        "t": ["2026-11-26", "2026-11-28"],
+        "o": [137.9, 139.2],
+        "h": [139.8, 141.0],
+        "l": [137.1, 138.8],
+        "c": [139.4, 140.6],
+        "asof": null,
+        "srcs": ["fmp_eod", "bars"],
+        "flag": null,
+        "$comment": "days before the tape began come from FMP; later days from your own tape. srcs names each point's source."
+      }
+    ]
+  },
+  "me": {
+    "$comment": "Row-level records for linked brushing: the Web Worker filters and re-aggregates these; Esc clears the selection.",
+    "schema": "powerhouse.analysis/1",
+    "view": "me",
+    "as_of": "2026-12-01T14:42:00+00:00",
+    "sources": {
+      "journal": {
+        "label": "your journal",
+        "feed": "fills, plans and outcomes",
+        "as_of": "2026-12-01T14:00:00+00:00",
+        "age": "42m",
+        "state": "ok",
+        "licence": {"personal_ok": true, "no_train": false, "purge_on_cancel": false},
+        "expires": null,
+        "note": null,
+        "since": null
+      }
+    },
+    "rows": {
+      "id": ["E-41", "E-42"],
+      "plan_id": ["P-0121", "P-0130"],
+      "symbol": ["AMD", "NVDA"],
+      "setup": ["breakout", "pullback"],
+      "screen": [null, "VCP screen"],
+      "regime": ["new entries allowed · 60", "cash priority · 20"],
+      "side": ["LONG", "LONG"],
+      "opened": ["2026-11-03T15:02:00+00:00", "2026-11-12T14:40:00+00:00"],
+      "closed": ["2026-11-10T19:55:00+00:00", null],
+      "r": [1.8, null],
+      "mae_r": [-0.4, null],
+      "mfe_r": [2.3, null],
+      "gate_override": [null, "earnings"],
+      "state": ["closed", "open"],
+      "src": ["your fill, typed", "your fill, CSV"],
+      "asof": ["2026-11-10T19:55:00+00:00", "2026-11-12T14:40:00+00:00"]
+    },
+    "charts": [
+      {
+        "id": "me.calibration",
+        "title": "Stated vs actual",
+        "kind": "reliability",
+        "state": "ok",
+        "n": 470,
+        "series": [
+          {
+            "id": "buckets",
+            "label": "Posture calls held",
+            "mark": "point",
+            "unit": "pct",
+            "precision": 0,
+            "src": "journal",
+            "x": [50, 60, 70, 80],
+            "v": [48, 61, 66, null],
+            "n": [140, 118, 212, 9],
+            "flag": [0, 0, 0, 3],
+            "$comment": "a bucket under n 30 carries no value and reads '9 (hidden)'"
+          }
+        ]
+      }
+    ]
+  },
+  "health": {
+    "schema": "powerhouse.analysis/1",
+    "view": "health",
+    "as_of": "2026-12-01T14:42:00+00:00",
+    "sources": {
+      "watchdog": {
+        "label": "watchdog",
+        "feed": "one sample a minute per feed",
+        "as_of": "2026-12-01T14:42:00+00:00",
+        "age": "0s",
+        "state": "ok",
+        "licence": {"personal_ok": true, "no_train": false, "purge_on_cancel": false},
+        "expires": null,
+        "note": null,
+        "since": null
+      },
+      "spend": {
+        "label": "AI spend ledger",
+        "feed": "per answer",
+        "as_of": null,
+        "age": null,
+        "state": "off",
+        "licence": {"personal_ok": true, "no_train": false, "purge_on_cancel": false},
+        "expires": null,
+        "note": "AI off",
+        "since": null
+      }
+    },
+    "charts": [
+      {
+        "id": "health.heartbeat",
+        "title": "Feed heartbeat, 7 days",
+        "kind": "lanes",
+        "x": {
+          "kind": "time",
+          "from": "2026-11-24T14:42:00+00:00",
+          "to": "2026-12-01T14:42:00+00:00",
+          "bucket_s": 300
+        },
+        "state": "ok",
+        "n": 2016,
+        "series": [
+          {
+            "id": "finnhub",
+            "label": "Finnhub",
+            "mark": "state",
+            "src": "watchdog",
+            "t": [1764600000, 1764600300, 1764600600],
+            "v": ["ok", "blind", "ok"],
+            "asof": null,
+            "srcs": null,
+            "flag": null
+          }
+        ],
+        "markers": [
+          {
+            "t": 1764600300,
+            "kind": "blind",
+            "label": "Blind, recovered after 4m 40s",
+            "src": "watchdog",
+            "asof": 1764600580,
+            "ref": "alert:7",
+            "symbols": []
+          }
+        ]
+      },
+      {
+        "id": "health.spend",
+        "title": "AI spend",
+        "kind": "meter",
+        "state": "empty",
+        "state_text": "AI off",
+        "n": 0,
+        "series": [
+          {
+            "id": "today",
+            "label": "Today",
+            "unit": "usd",
+            "precision": 2,
+            "src": "spend",
+            "v": [0],
+            "cap": 3.0
+          },
+          {
+            "id": "month",
+            "label": "This month",
+            "unit": "usd",
+            "precision": 2,
+            "src": "spend",
+            "v": [0],
+            "cap": 60.0
+          }
+        ]
+      }
+    ]
+  },
+  "explain": {
+    "$comment": "POST /analysis/explain {chart, digest}. 409 when AI is off, 429 at the spend cap. Text passes the banned-word guard and an advice guard (no 'you should', no level, size or hold of its own), else it is withheld.",
+    "chart": "market.breadth",
+    "text": "Breadth rose for four sessions while distribution days on SPY went from 4 to 5 in the last 25 sessions.",
+    "cites": ["breadth_csv", "fmp_eod"],
+    "footnote": "AI · local model · $0.00",
+    "as_of": "2026-12-01T14:42:03+00:00"
+  }
+}

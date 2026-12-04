@@ -1,0 +1,1491 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Powerhouse UI v2 · Mockup B · Editorial</title>
+<style>
+/* Quiet tape tokens, copied from app/src/today.css. Red only for P0, a failed gate or a stop breach. */
+:root {
+  --content: #ffffff; --raised: #f5f5f7; --ink: #1d1d1f; --ink-2: #6e6e73; --ink-off: #aeaeb2;
+  --hairline: #d2d2d7; --accent: #007aff; --critical: #d70015; --caution: #c93400; --paused: #5856d6;
+  --hatch: color-mix(in srgb, var(--ink-2) 18%, transparent);
+  --body: 13px; --meta: 11px; --row: 28px;
+  /* Proposed for v2 (not in the spec yet): chart furniture and one data palette with no green, no red and no accent blue.
+     --pos/--neg are the spec's teal/amber tint hues, snapped to pass the dataviz validator in each mode. */
+  --grid: color-mix(in srgb, var(--hairline) 55%, var(--content));
+  --wash: color-mix(in srgb, var(--ink) 7%, transparent);
+  --pos: #00909a; --neg: #9a5b00; --mid: #ececef; --on-strong: #ffffff;
+  --seq-lo: #f1f1f3; --seq-hi: #1d1d1f;
+  --chrome: rgba(244, 244, 247, .74); --wall: linear-gradient(160deg, #e6e9ef, #d9dee7 60%, #e3e1ea);
+  --lift: 0 30px 80px rgba(0,0,0,.18), 0 2px 10px rgba(0,0,0,.08);
+  --pop: 0 10px 30px rgba(0,0,0,.14), 0 1px 3px rgba(0,0,0,.08);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --content: #1c1c1e; --raised: #2c2c2e; --ink: #f5f5f7; --ink-2: #a1a1a6; --ink-off: #636366;
+    --hairline: #38383a; --accent: #0a84ff; --critical: #ff6961; --caution: #ffb340; --paused: #7d7aff;
+    --pos: #0e9ea4; --neg: #c38238; --mid: #3a3a3c; --on-strong: #1d1d1f; --seq-lo: #2a2a2d; --seq-hi: #f5f5f7;
+    --chrome: rgba(38, 38, 41, .72); --wall: linear-gradient(160deg, #101114, #181a20 60%, #14131a);
+    --lift: 0 30px 80px rgba(0,0,0,.55), 0 2px 10px rgba(0,0,0,.4); --pop: 0 10px 30px rgba(0,0,0,.5), 0 1px 3px rgba(0,0,0,.4);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --content: #1c1c1e; --raised: #2c2c2e; --ink: #f5f5f7; --ink-2: #a1a1a6; --ink-off: #636366;
+  --hairline: #38383a; --accent: #0a84ff; --critical: #ff6961; --caution: #ffb340; --paused: #7d7aff;
+  --pos: #0e9ea4; --neg: #c38238; --mid: #3a3a3c; --on-strong: #1d1d1f; --seq-lo: #2a2a2d; --seq-hi: #f5f5f7;
+  --chrome: rgba(38, 38, 41, .72); --wall: linear-gradient(160deg, #101114, #181a20 60%, #14131a);
+  --lift: 0 30px 80px rgba(0,0,0,.55), 0 2px 10px rgba(0,0,0,.4); --pop: 0 10px 30px rgba(0,0,0,.5), 0 1px 3px rgba(0,0,0,.4);
+  color-scheme: dark;
+}
+:root[data-os="windows"] { --body: 14px; --meta: 12px; --row: 32px; }
+
+* { box-sizing: border-box; }
+html { min-height: 100%; background: var(--wall); }
+body { margin: 0; color: var(--ink);
+  font: var(--body)/1.4 system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+:root[data-os="windows"] body { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+button { font: inherit; color: inherit; }
+p { margin: 0; }
+ul { list-style: none; margin: 0; padding: 0; }
+.mono { font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace; font-size: 12px; }
+:root[data-os="windows"] .mono { font-size: 13px; }
+.meta { font-size: var(--meta); color: var(--ink-2); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* Mockup controls: outside the app window, not part of the design. */
+.mock { max-width: 1320px; margin: 0 auto; padding: 16px 0 0; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; font-size: 12px; }
+.mock .tag { font-weight: 600; }
+.mock .grp { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
+.seg { display: inline-flex; padding: 2px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.seg button { border: 0; background: none; padding: 3px 10px; min-height: 24px; border-radius: 6px; font-size: 12px; cursor: default; }
+.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--content); box-shadow: 0 1px 2px rgba(0,0,0,.14); }
+.hold { border: 1px solid var(--hairline); background: var(--content); border-radius: 7px; padding: 3px 10px; min-height: 26px; font-size: 12px; }
+
+/* The window. Glass on chrome only: the title bar and sidebar. Content is opaque. */
+.window { position: relative; max-width: 1320px; margin: 14px auto 40px; border-radius: 12px; overflow: clip; box-shadow: var(--lift);
+  background: var(--chrome); -webkit-backdrop-filter: blur(40px) saturate(1.7); backdrop-filter: blur(40px) saturate(1.7);
+  border: 1px solid color-mix(in srgb, var(--ink) 13%, transparent); }
+.titlebar { height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 16px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); }
+.lights { display: flex; gap: 8px; width: 204px; }
+/* Drawn as an inactive window: neutral, so the page holds no green and no red outside P0 and gates. */
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 16%, transparent); }
+.crumb { font-weight: 600; flex: 1; display: flex; gap: 8px; align-items: baseline; }
+.crumb .meta { font-weight: 400; }
+.tool { display: flex; gap: 14px; align-items: center; font-size: 12px; }
+.tool .pill-btn { border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); background: color-mix(in srgb, var(--content) 55%, transparent); border-radius: 7px; padding: 3px 9px; min-height: 26px; }
+.caps { display: none; gap: 2px; margin-right: -8px; }
+.caps i { width: 44px; height: 32px; display: grid; align-items: center; justify-items: center; font-style: normal; font-size: 12px; color: var(--ink-2); }
+:root[data-os="windows"] .lights { visibility: hidden; width: 0; }
+:root[data-os="windows"] .caps { display: flex; }
+:root[data-os="windows"] .window { border-radius: 8px; }
+
+.frame { display: grid; grid-template-columns: 220px 1fr; min-height: 900px; }
+.sidebar { padding: 14px 10px; font-size: 13px; }
+.sidebar nav { position: sticky; top: 12px; }
+.sidebar h3 { margin: 14px 10px 4px; font-size: 11px; font-weight: 600; color: var(--ink-2); letter-spacing: .06em; text-transform: uppercase; }
+.sidebar a, .sidebar span.item { display: flex; justify-content: space-between; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 6px; color: var(--ink); text-decoration: none; }
+.sidebar span.item { color: color-mix(in srgb, var(--ink) 60%, transparent); }
+.sidebar a[aria-current="page"] { background: color-mix(in srgb, var(--ink) 10%, transparent); font-weight: 600; }
+.sidebar .k { font-size: 11px; color: var(--ink-2); font-weight: 400; }
+.sidebar .new { font-size: var(--meta); font-weight: 600; letter-spacing: .04em; color: var(--ink-2); border: 1px solid var(--hairline); border-radius: 4px; padding: 0 4px; }
+:root[data-os="windows"] .sidebar a, :root[data-os="windows"] .sidebar span.item { min-height: 32px; border-radius: 4px; }
+:root[data-os="windows"] .sidebar a[aria-current="page"] { box-shadow: inset 3px 0 0 var(--accent); }
+
+main#content { background: var(--content); border-left: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); padding: 36px 56px 72px; min-width: 0; view-transition-name: content; }
+section[data-view][hidden], [data-tab][hidden] { display: none; }
+
+/* Type: one large sentence per view (28), a deck per chart (17), body 13, meta 11. */
+.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 10px; display: flex; gap: 10px; align-items: center; }
+.lede { font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.4px; font-variant-numeric: proportional-nums; margin: 0 0 8px; max-width: 34ch; }
+:root[data-os="windows"] .lede { font-family: "Segoe UI Variable Display", system-ui, sans-serif; letter-spacing: 0; }
+.deck { font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: -0.2px; margin: 6px 0 4px; max-width: 58ch; }
+.sub { color: var(--ink-2); max-width: 70ch; }
+.label { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding-bottom: 4px; border-bottom: 1px solid var(--hairline);
+  font-size: var(--meta); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); }
+.label .aside { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.disclaimer { margin-top: 48px; }
+.n { white-space: nowrap; }
+:root.prov .n::after { content: " · " attr(data-src) " · " attr(data-age); font-size: var(--meta); color: var(--ink-2); font-weight: 400; letter-spacing: 0; }
+.pv { display: none; } :root.prov .pv { display: inline; }
+
+/* Figures: a label, a sentence, the chart, its source line, its two actions. */
+.fig { margin: 64px 0 0; }
+.fig.first { margin-top: 28px; }
+.fig.narrow { max-width: 780px; }
+.fig .plot { position: relative; margin-top: 18px; }
+.fig .cap { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
+.acts { display: flex; gap: 16px; margin-left: auto; }
+.link { border: 0; background: none; padding: 2px 0; color: color-mix(in srgb, var(--accent) 82%, var(--ink)); font-size: 12px; min-height: 24px; }
+.link:active { opacity: .6; }
+.fig .tbl { display: none; margin-top: 18px; max-height: 420px; overflow: auto; border-top: 1px solid var(--hairline); }
+.fig.as-table .plot, .fig.as-table .legend { display: none; }
+.fig.as-table .tbl { display: block; }
+table.data { border-collapse: collapse; width: 100%; font-size: 12px; }
+table.data th { text-align: left; font-weight: 600; color: var(--ink-2); font-size: 11px; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--hairline); position: sticky; top: 0; background: var(--content); }
+table.data td { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--grid); }
+table.data td.num, table.data th.num { text-align: right; }
+.explain { display: none; margin-top: 14px; padding: 12px 14px; background: var(--raised); border-radius: 8px; max-width: 68ch; }
+.explain.open { display: block; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-size: 11px; color: var(--ink-2); align-items: center; }
+.legend svg { vertical-align: -2px; }
+.filters { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 22px 0 0; font-size: 12px; color: var(--ink-2); }
+
+/* Charts */
+svg.chart { display: block; overflow: visible; font-size: var(--meta); user-select: none; -webkit-user-select: none; }
+svg.chart text { fill: var(--ink-2); }
+svg.chart .tx { fill: var(--ink); }
+svg.chart .strong { fill: var(--ink); font-weight: 600; }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.base { stroke: var(--hairline); stroke-width: 1; }
+.line { fill: none; stroke: var(--ink); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
+.line.thin { stroke-width: 1.25; stroke: var(--ink-2); }
+.area { fill: var(--wash); }
+.range { stroke: var(--ink-off); stroke-width: 1; }
+.future { fill: color-mix(in srgb, var(--raised) 70%, transparent); }
+.zone-w { fill: color-mix(in srgb, var(--ink) 6%, transparent); }
+.zone-p { fill: url(#p-stip); }
+.zone-h { fill: url(#p-hatch); }
+.lv { fill: none; stroke-width: 1; }
+.lv.target { stroke: var(--ink-2); stroke-dasharray: 5 4; }
+.lv.stop { stroke: var(--ink); }
+.lv.inv { stroke: var(--ink-off); stroke-dasharray: 1.5 3; }
+.mark-v { stroke: var(--ink-off); stroke-width: 1; }
+.xh { stroke: var(--ink-2); stroke-width: 1; pointer-events: none; }
+.xh-dot { fill: var(--ink); stroke: var(--content); stroke-width: 2; pointer-events: none; }
+.end-dot { fill: var(--ink); stroke: var(--content); stroke-width: 2; }
+.hit { fill: transparent; cursor: crosshair; }
+.sel { fill: color-mix(in srgb, var(--accent) 9%, transparent); stroke: var(--accent); stroke-width: 1; pointer-events: none; }
+.track { stroke: var(--hairline); stroke-width: 2; stroke-linecap: round; }
+.cap-l { stroke: var(--ink-2); stroke-width: 1.5; }
+.cap-l.stop { stroke: var(--ink); stroke-width: 2.5; }
+.cap-l.inv { stroke: var(--ink-off); }
+.rail-dot { transition: transform 300ms cubic-bezier(.25,.1,.25,1); }
+.rail-dot circle { fill: var(--accent); stroke: var(--content); stroke-width: 2; }
+.stale-r { fill: url(#p-hatch); }
+.fogged { filter: url(#f-fog); opacity: .55; }
+.pf-hatch { fill: var(--ink-2); fill-opacity: .3; }
+.pf-stip { fill: var(--ink); fill-opacity: .34; }
+.bar { fill: var(--ink); }
+.bar.ctx { fill: var(--ink-off); }
+.pt { fill: var(--ink); stroke: var(--content); stroke-width: 2; }
+.pt.open { fill: var(--content); stroke: var(--ink); stroke-width: 1.5; }
+.pt.dim { opacity: .22; }
+.ci { stroke: var(--ink-2); stroke-width: 1; }
+.cell { stroke: none; }
+.cell.empty { fill: transparent; stroke: var(--hairline); stroke-width: 1; }
+.cell.hover, .bar.hover { stroke: var(--ink); stroke-width: 1.5; }
+
+/* Marker lane: neutral pills under the time axis, never arrows or triangles on the price. */
+.lane { position: relative; height: 58px; border-top: 1px solid var(--grid); }
+.lane .row-l { position: absolute; font-size: 11px; color: var(--ink-2); }
+.pill { position: absolute; transform: translateX(-50%); height: 20px; padding: 0 7px; border-radius: 10px; border: 1px solid var(--hairline);
+  background: var(--content); font-size: 11px; line-height: 18px; white-space: nowrap; color: var(--ink); cursor: default; }
+.pill.ahead { border-style: dashed; color: var(--ink-2); }
+.pill:hover, .pill.hot { background: var(--raised); border-color: var(--ink-2); }
+.pill[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pill:active { transform: translateX(-50%) scale(.96); }
+.lane .lead { position: absolute; top: 0; width: 1px; background: var(--hairline); }
+
+/* Stale and blind: a hatched blank, never a frozen number; blind rows fog. */
+.hatch, .blank { background: repeating-linear-gradient(45deg, var(--hatch) 0 1px, transparent 1px 4px); }
+.blank { padding: 0 6px; border-radius: 3px; color: var(--ink-2); }
+.fog { filter: blur(1.6px); opacity: .45; }
+.banner { margin: -36px -56px 28px; padding: 7px 56px; font-weight: 600; border-bottom: 1px solid var(--hairline); }
+.critical { color: var(--critical); }
+.caution { color: var(--caution); font-weight: 600; }
+
+/* Today */
+.today { max-width: 640px; }
+.verdict-wrap { position: relative; }
+.verdict { display: grid; }
+.verdict .s { grid-area: 1 / 1; }
+.verdict .w { display: inline-block; white-space: pre; }
+.delta { display: inline-block; color: var(--ink); }
+.vmeta { margin-top: 2px; }
+.today section { margin-top: 26px; }
+.trow { display: flex; align-items: center; gap: 12px; min-height: var(--row); }
+.trow .t { flex: 1; }
+.tk { font-weight: 600; letter-spacing: .04em; min-width: 6ch; }
+.railtxt { font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace; color: var(--ink-2); white-space: pre; }
+.railtxt .dot { color: var(--accent); }
+a.trow { color: inherit; text-decoration: none; border-radius: 6px; margin: 0 -8px; padding: 0 8px; }
+a.trow:hover { background: var(--raised); }
+.ack { font-size: 11px; padding: 2px 8px; border: 1px solid var(--hairline); border-radius: 5px; background: var(--raised); }
+.ack:active { transform: scale(.97); }
+.replay { margin-top: 10px; }
+.dist { min-width: 7ch; }
+.quiet-only { display: none; }
+:root[data-day="quiet"] .quiet-only { display: block; }
+:root[data-day="quiet"] .reg-only { display: none; }
+.calm { font-size: 15px; line-height: 22px; margin-top: 30px; }
+/* The one decorative motion in the app: slow, low-contrast, no text over it, off under Reduce Motion. */
+.calm-field { display: block; width: 100%; height: 132px; margin: 18px 0 14px; }
+/* Blind rows fog: the rail and quote dim and soften; the words stay sharp. */
+.trow.fogrow .railtxt { filter: blur(1.2px); opacity: .35; }
+.trow.fogrow { color: var(--ink-2); }
+
+/* Plan detail */
+.plan-head { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
+.plan-head .ids { text-align: right; white-space: nowrap; }
+.two { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; margin-top: 52px; }
+.rc li { display: grid; grid-template-columns: 18px 110px 1fr; gap: 8px; min-height: 28px; align-items: center; }
+.rc li.fail { box-shadow: inset 2px 0 0 var(--critical); padding-left: 6px; margin-left: -8px; }
+.plantext { margin-top: 12px; background: var(--raised); border-radius: 8px; padding: 10px 12px; white-space: pre; line-height: 1.6; }
+.plantext.locked { color: var(--ink-off); }
+.verbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.verbs button { border: 1px solid var(--hairline); background: var(--content); border-radius: 6px; padding: 4px 10px; min-height: 28px; font-size: 12px; }
+.verbs button:active { transform: scale(.97); background: var(--raised); }
+.thesis { margin-top: 26px; max-width: 54ch; }
+.ainote { margin-top: 20px; }
+
+/* Analysis */
+.tabs { margin: 0 0 26px; }
+.tabs button { padding: 4px 16px; font-size: 13px; }
+.sticky-sel { position: sticky; top: 10px; z-index: 5; display: none; width: max-content; margin: 18px 0 -10px; padding: 5px 12px; border-radius: 14px;
+  background: var(--content); border: 1px solid var(--hairline); box-shadow: var(--pop); font-size: 12px; }
+.sticky-sel.on { display: block; }
+.matrix-wrap { display: flex; gap: 40px; align-items: flex-start; flex-wrap: wrap; }
+.side-note { max-width: 300px; }
+.side-note li { min-height: 24px; display: flex; gap: 10px; justify-content: space-between; border-bottom: 1px solid var(--grid); align-items: center; }
+table.tl { border-collapse: collapse; width: 100%; font-size: 12px; }
+table.tl th { font-size: 11px; font-weight: 600; color: var(--ink-2); padding: 0 0 6px; text-align: center; border-bottom: 1px solid var(--hairline); }
+table.tl th.l, table.tl td.l { text-align: left; }
+table.tl td { height: 34px; border-bottom: 1px solid var(--grid); text-align: center; padding: 0; }
+table.tl td.we, table.tl th.we { background: color-mix(in srgb, var(--raised) 75%, transparent); color: var(--ink-2); }
+table.tl td.exp { box-shadow: inset 1px 0 0 var(--ink-off); }
+table.tl tr:hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+table.tl td.touch { text-align: left; padding-left: 16px; }
+.dotm { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); vertical-align: middle; }
+.dotm.macro { background: var(--content); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.held { font-weight: 600; }
+.empty-state { margin-top: 18px; padding: 22px 0 4px; border-top: 1px solid var(--hairline); max-width: 60ch; }
+.meter { height: 4px; border-radius: 2px; background: var(--grid); margin-top: 12px; width: 220px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--ink-2); border-radius: 2px; }
+.jlist td:first-child { font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace; }
+
+/* Inspector: a sheet that slides over the content from the trailing edge. Opaque, because numbers sit on it. */
+.sheet { position: fixed; top: 104px; bottom: 14px; right: max(14px, calc((100vw - 1320px) / 2 + 14px)); width: 360px; z-index: 30;
+  background: var(--content); border: 1px solid var(--hairline); border-radius: 12px; box-shadow: var(--lift);
+  padding: 18px 20px 28px; overflow: auto; transform: translateX(calc(100% + 40px)); visibility: hidden; }
+.sheet.open { visibility: visible; }
+.sheet header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.sheet h2 { font-size: 15px; margin: 0; }
+.sheet .close { border: 0; background: var(--raised); border-radius: 50%; width: 28px; height: 28px; }
+.sheet dl { display: grid; grid-template-columns: 96px 1fr; gap: 6px 10px; margin: 10px 0 18px; }
+.sheet dt { color: var(--ink-2); font-size: 11px; padding-top: 1px; }
+.sheet dd { margin: 0; }
+.sheet .block + .block { margin-top: 18px; }
+.claimed { padding: 8px 10px; background: var(--raised); border-radius: 6px; margin-top: 8px; }
+
+/* Tooltip: value first, then what it is, then source and age. */
+#tip { position: fixed; z-index: 60; pointer-events: none; background: var(--content); border: 1px solid var(--hairline); border-radius: 8px;
+  box-shadow: var(--pop); padding: 8px 10px; font-size: 12px; min-width: 150px; max-width: 300px; }
+#tip[hidden] { display: none; }
+#tip .h { font-size: 11px; color: var(--ink-2); margin-bottom: 4px; }
+#tip .r { display: grid; grid-template-columns: 12px 1fr; gap: 0 6px; align-items: baseline; padding: 2px 0; }
+#tip .r i { display: block; width: 10px; height: 2px; background: var(--ink); margin-top: -3px; }
+#tip .r i.none { background: none; }
+#tip .v { font-weight: 600; font-size: 13px; }
+#tip .k { color: var(--ink-2); }
+#tip .p { grid-column: 2; font-size: 11px; color: var(--ink-2); }
+
+.notes { max-width: 1320px; margin: 0 auto 60px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; font-size: 12px; }
+.notes h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin: 0 0 8px; }
+.notes li { margin: 0 0 6px; padding-left: 12px; text-indent: -12px; }
+.notes li::before { content: "· "; color: var(--ink-2); }
+
+/* Motion. Data never animates: only layout, panels, reveals and the rail dot. */
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+.reveal > .rv { animation: rise 240ms cubic-bezier(.2,.8,.2,1) both; }
+.reveal > .rv:nth-child(2) { animation-delay: 40ms; } .reveal > .rv:nth-child(3) { animation-delay: 80ms; }
+.reveal > .rv:nth-child(4) { animation-delay: 120ms; } .reveal > .rv:nth-child(n+5) { animation-delay: 140ms; }
+::view-transition-old(content) { animation: 140ms ease-out both vt-out; }
+::view-transition-new(content) { animation: 260ms cubic-bezier(.2,.8,.2,1) both vt-in; }
+::view-transition-group(tk-nvda) { animation-duration: 320ms; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(8px); } }
+button:active { transition: transform 80ms ease-out; }
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before { transition-property: opacity !important; }
+:root[data-motion="reduce"] .reveal > .rv { animation-name: fadein; }
+:root[data-motion="reduce"] ::view-transition-new(content) { animation-name: fadein; }
+:root[data-motion="reduce"] ::view-transition-group(tk-nvda) { animation-duration: 0s; }
+:root[data-motion="reduce"] button:active, :root[data-motion="reduce"] .pill:active { transform: translateX(-50%); }
+:root[data-motion="reduce"] button:active:not(.pill) { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal > .rv { animation-name: fadein; }
+  ::view-transition-new(content) { animation-name: fadein; }
+  ::view-transition-group(tk-nvda) { animation-duration: 0s; }
+  .rail-dot { transition: none; }
+  button:active:not(.pill) { transform: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .window { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* Contrast themes wipe the hatch, so stale and blind also get a border and a word. */
+@media (forced-colors: active) {
+  .hatch, .blank { border: 1px solid CanvasText; }
+  .fog { filter: none; opacity: 1; border: 1px dashed CanvasText; }
+  .stale-r, .zone-h { stroke: CanvasText; stroke-width: 1; }
+  .line, .lv.stop, .bar, .pt { stroke: CanvasText; }
+  .window { backdrop-filter: none; background: Canvas; }
+}
+@media (max-width: 1100px) {
+  .frame { grid-template-columns: 64px 1fr; }
+  .sidebar h3, .sidebar .lbl, .sidebar .k, .sidebar .new { display: none; }
+  main#content { padding: 28px 24px 56px; }
+  .banner { margin: -28px -24px 24px; padding: 7px 24px; }
+  .two { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <pattern id="p-hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1" height="4" class="pf-hatch"/></pattern>
+    <pattern id="p-stip" width="3" height="3" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".65" class="pf-stip"/></pattern>
+    <filter id="f-fog" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="2.4"/></filter>
+  </defs>
+</svg>
+
+<div class="mock" aria-label="Mockup controls">
+  <span class="tag">Mockup · fixture data</span>
+  <span class="meta">Direction B · Editorial: one focal chart per view</span>
+  <span class="grp">Theme <span class="seg" data-ctl="theme"><button data-v="auto" aria-pressed="true">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></span></span>
+  <span class="grp">Motion <span class="seg" data-ctl="motion"><button data-v="system" aria-pressed="true">System</button><button data-v="reduce">Reduce</button></span></span>
+  <span class="grp">Chrome <span class="seg" data-ctl="os"><button data-v="mac" aria-pressed="true">Mac</button><button data-v="windows">Windows</button></span></span>
+  <span class="grp">US feed <span class="seg" data-ctl="quote"><button data-v="live" aria-pressed="true">Live</button><button data-v="stale">Stale</button><button data-v="blind">Blind</button></span></span>
+  <span class="grp">Today <span class="seg" data-ctl="day"><button data-v="regular" aria-pressed="true">Regular</button><button data-v="quiet">Quiet</button></span></span>
+  <span class="grp">Gate <span class="seg" data-ctl="gate"><button data-v="clear" aria-pressed="true">Clear</button><button data-v="blocked">Blocked</button></span></span>
+  <button class="hold" id="holdProv">Hold for provenance (or hold ⌥ / Alt)</button>
+</div>
+
+<div class="window" id="win">
+  <div class="titlebar">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="crumb" id="crumb"></div>
+    <div class="tool">
+      <button class="pill-btn" aria-label="Mode: Run, 6 of 6 feeds">Run · 6/6 ▾</button>
+      <span aria-label="AI spend 1 dollar 12 of 3 dollars today">◔ $1.12/$3</span>
+      <button class="pill-btn" aria-label="Ask" id="askBtn">⌘K</button>
+      <button class="pill-btn" id="infoBtn" aria-label="Inspector" aria-controls="sheet" aria-expanded="false">ⓘ</button>
+    </div>
+    <div class="caps" aria-hidden="true"><i>—</i><i>▢</i><i>✕</i></div>
+  </div>
+  <div class="frame">
+    <aside class="sidebar">
+      <nav aria-label="Sections">
+        <h3>Watch</h3>
+        <a href="#today" data-nav="today"><span class="lbl">Today</span><span class="k">1</span></a>
+        <a href="#plan" data-nav="plan"><span class="lbl">Your plans</span><span class="k">7</span></a>
+        <span class="item" aria-disabled="true"><span class="lbl">Ideas</span><span class="k">12</span></span>
+        <span class="item" aria-disabled="true"><span class="lbl">Holdings</span><span class="k">4</span></span>
+        <span class="item" aria-disabled="true"><span class="lbl">Events</span><span class="k">2</span></span>
+        <h3>Learn</h3>
+        <span class="item" aria-disabled="true"><span class="lbl">Journal</span></span>
+        <a href="#market" data-nav="analysis"><span class="lbl">Analysis</span></a>
+        <span class="item" aria-disabled="true"><span class="lbl">Review</span></span>
+        <h3>System</h3>
+        <span class="item" aria-disabled="true"><span class="lbl">Health</span></span>
+      </nav>
+    </aside>
+
+    <main id="content">
+      <p class="banner hatch" id="blindBanner" role="status" hidden>◌ Blind · US stocks · Finnhub last tick 3m 12s · timing calls off · crypto OK</p>
+
+      <!-- ============ TODAY ============ -->
+      <section data-view="today" class="today" hidden>
+        <div id="todayBody">
+          <div class="rv verdict-wrap">
+            <h1 class="lede verdict" id="verdict" aria-live="off"><span class="s" id="vNew">New entries allowed.</span></h1>
+            <p class="vmeta"><span class="delta" id="vDelta" role="img" aria-label="up">▲</span> Net exposure up to <span id="vCeil">60%</span> <span class="meta" id="vWas">· was 40% Mon</span></p>
+            <p class="meta">Held 66% of the time at this level (n 212) · by your posture rule · 5 inputs · ◔ 2m · <a href="#today" class="link" style="font-size:11px;text-decoration:none">Why ›</a></p>
+          </div>
+          <section class="rv" aria-labelledby="ptl">
+            <h2 class="label" id="ptl">Posture · 90 days <span class="aside">ceiling by your posture rule · hover for source</span></h2>
+            <div class="fig first" id="fig-posture" style="margin-top:12px">
+              <div class="plot" id="posture" style="margin-top:6px"></div>
+              <div class="cap meta"><span id="postureFlips"></span><span class="acts"><button class="link" data-table="posture">Show as table</button></span></div>
+              <div class="tbl"></div>
+            </div>
+          </section>
+          <section class="rv quiet-only" id="quietBlock">
+            <p class="calm">Nothing needs you · all feeds checked <span class="n" data-src="watchdog · 6 of 6 feeds" data-age="2s" data-label="Last check">2s</span> ago.</p>
+            <canvas id="calmField" class="calm-field" aria-hidden="true"></canvas>
+            <p class="meta">7 plans watching · closest NVDA <span id="qAtr"></span> · next: FOMC minutes 14:00 ET</p>
+          </section>
+          <section class="rv reg-only">
+            <h2 class="label">Needs you · 1</h2>
+            <div class="trow"><span class="critical" role="img" aria-label="P0">◉</span><span class="tk">AAPL</span><span class="t">stop breached at <span class="n" data-src="Finnhub" data-age="4s" data-label="AAPL last">189.40</span> · held</span><span class="meta" id="aaplMeta">Finnhub ◔ 4s · single source · J-2240</span><button class="ack">Acknowledge</button></div>
+          </section>
+          <section class="rv reg-only">
+            <h2 class="label">Closest to trigger <span class="aside">stop ├ entry ▒ ┤ target</span></h2>
+            <a class="trow" href="#plan" id="nvdaRow"><span class="tk" style="view-transition-name: tk-nvda">NVDA</span><span class="meta dist" id="nvdaAtr"></span><span class="railtxt" id="nvdaRail"></span><span class="t meta">expires in 7 sessions</span><span class="meta" id="nvdaAge"></span></a>
+            <div class="trow" id="amdRow"><span class="tk">AMD</span><span class="meta dist" id="amdAtr">0.9 ATR</span><span class="railtxt" id="amdRail">├────<span class="dot">●</span>──────▒▒────┤</span><span class="t meta">expires in 9 sessions</span><span class="meta" id="amdAge">◔ 4s</span></div>
+            <div class="trow"><span class="tk">TSLA</span><span class="t"><span class="critical" role="img" aria-label="gate failed">✕</span> earnings gate · reports Thu 3 Dec, 2 sessions</span></div>
+          </section>
+          <section class="rv">
+            <h2 class="label reg-only">Today</h2>
+            <div class="reg-only">
+              <div class="trow"><span style="min-width:5ch">10:00</span><span class="t">ISM Manufacturing</span><span class="meta">FXMacroData · in 18m</span></div>
+              <div class="trow"><span style="min-width:5ch">AMC</span><span class="t">CRM earnings</span><span class="meta">watchlist · Finnhub</span></div>
+              <p class="meta" style="margin-top:14px">Guards clear · 1 entry · 0 losses · today +0.4R</p>
+            </div>
+            <p class="meta disclaimer" style="margin-top:20px">Analysis and education, not financial advice.</p>
+            <p class="replay"><button class="link" id="replayFlip">Mockup: replay the 17 Nov posture flip</button> · <button class="link" id="replayOpen">replay first open of the day</button></p>
+          </section>
+        </div>
+      </section>
+
+      <!-- ============ PLAN DETAIL ============ -->
+      <section data-view="plan" hidden>
+        <div class="eyebrow"><span>Your plan · <span style="view-transition-name: tk-nvda; color: var(--ink)">NVDA</span> · breakout · NEAR</span></div>
+        <div class="plan-head">
+          <div>
+            <h1 class="lede" id="planLede"></h1>
+            <p class="sub">Written by you Mon 30 Nov 21:10 ET · edited once · expires Thu 10 Dec, then scored as “not taken”.</p>
+          </div>
+          <div class="ids meta">P-0142 · J-2231<br>daily · your levels only</div>
+        </div>
+        <div class="fig first" id="fig-price">
+          <div class="plot" id="pc-box" tabindex="0" aria-describedby="pcHelp"></div>
+          <div class="lane" id="lane"></div>
+          <div id="ov-box" style="margin-top:6px"></div>
+          <div class="cap meta"><span id="pcSrc"></span><span class="acts"><button class="link" data-table="price">Show as table</button></span></div>
+          <p class="meta" id="pcHelp">Drag the strip or across the chart to zoom · double-click resets · ← → move, ⇧← ⇧→ pan, + − zoom · pills open their source.</p>
+          <div class="tbl"></div>
+        </div>
+        <div class="two">
+          <div>
+            <h2 class="label">Rule check <span class="aside" id="rcCount">3 of 4 ✓</span></h2>
+            <ul class="rc" id="rc"></ul>
+            <p class="meta" style="margin-top:8px">Size 120 sh · worst case 1.0R · from your entry, stop and 1R</p>
+            <div class="ainote">
+              <h2 class="label">Rule check note <span class="aside">AI · Sonnet · $0.01</span></h2>
+              <p style="margin-top:8px" id="rcNote">3 of your 4 rules pass. Correlation is at your limit: NVDA would be your 3rd semi of 3. Earnings are Feb 25, outside your 5-day gate.</p>
+            </div>
+          </div>
+          <div>
+            <h2 class="label">Plan text · not an order <span class="aside" id="lockNote"></span></h2>
+            <div class="plantext mono" id="planText">LONG NVDA LIMIT 141.20-142.00
+STOP 137.80  TARGET 146.50  QTY 120</div>
+            <div class="verbs" id="verbs"></div>
+            <div class="thesis">
+              <h2 class="label">Your thesis</h2>
+              <p style="margin-top:8px">7-week base, 3 contractions, volume dry-up on the last leg. RS line at a new high first.</p>
+            </div>
+          </div>
+        </div>
+        <p class="meta disclaimer">Analysis and education, not financial advice.</p>
+      </section>
+
+      <!-- ============ ANALYSIS ============ -->
+      <section data-view="analysis" hidden>
+        <div class="eyebrow">Analysis</div>
+        <div class="seg tabs" role="tablist" aria-label="Analysis">
+          <button role="tab" id="tab-market" aria-selected="true" aria-controls="tp-market" data-tabbtn="market">Market</button>
+          <button role="tab" id="tab-me" aria-selected="false" aria-controls="tp-me" data-tabbtn="me">Me</button>
+        </div>
+
+        <div data-tab="market" id="tp-market" role="tabpanel" aria-labelledby="tab-market">
+          <h1 class="lede" id="mkLede"></h1>
+          <p class="sub">Market context on one time axis, then sectors, your names and the next two weeks. Every value is precomputed by the core with its source and age.</p>
+          <div class="filters"><span>Range</span><span class="seg" data-ctl="range"><button data-v="63">3M</button><button data-v="126" aria-pressed="true">6M</button><button data-v="252">1Y</button></span><span>As of the Mon 30 Nov close</span><span>Drag across any lane to zoom all five · double-click resets · Esc clears</span></div>
+
+          <div class="fig" id="fig-board" style="margin-top:34px">
+            <h2 class="label">Breadth and regime <span class="aside">one time axis · hover any lane</span></h2>
+            <p class="deck" id="boardDeck"></p>
+            <div class="plot" id="board" tabindex="0" aria-label="Breadth and regime board. Arrow keys move the crosshair."></div>
+            <div class="cap meta"><span>Monty breadth data and uptrend ratios · FMP end-of-day SPY · CoinGecko and funding rates · follow-through state: no data on this stack</span>
+              <span class="acts"><button class="link" data-explain="board">Explain this chart</button><button class="link" data-table="board">Show as table</button></span></div>
+            <div class="explain" id="ex-board"></div>
+            <div class="tbl"></div>
+          </div>
+
+          <div class="fig narrow" id="fig-heat">
+            <h2 class="label">Sector rotation <span class="aside">% of each sector's stocks in an uptrend, by week</span></h2>
+            <p class="deck" id="heatDeck"></p>
+            <div class="plot" id="heat"></div>
+            <div class="legend" id="heatLegend"></div>
+            <div class="cap meta"><span>Monty uptrend ratios · weekly, Friday close · as of Fri 27 Nov</span><span class="acts"><button class="link" data-table="heat">Show as table</button></span></div>
+            <div class="tbl"></div>
+          </div>
+
+          <div class="fig" id="fig-corr">
+            <h2 class="label">Your names together <span class="aside">holdings and watchlist · 60 sessions of daily returns</span></h2>
+            <p class="deck" id="corrDeck"></p>
+            <div class="matrix-wrap">
+              <div class="plot" id="corr"></div>
+              <div class="side-note" id="corrSide"></div>
+            </div>
+            <div class="legend" id="corrLegend"></div>
+            <div class="cap meta"><span>Your tape: last regular-session print per day (Finnhub; Coinbase for BTC-USD) · close · Mon 30 Nov · a pair needs 30 shared sessions</span><span class="acts"><button class="link" data-table="corr">Show as table</button></span></div>
+            <div class="tbl"></div>
+          </div>
+
+          <div class="fig" id="fig-events">
+            <h2 class="label">The next two weeks <span class="aside">○ macro release · ● earnings · which of your names each one touches</span></h2>
+            <p class="deck">3 releases open event mode; AVGO's earnings touch your NVDA plan and AMD through correlation.</p>
+            <div class="plot" id="events"></div>
+            <div class="cap meta"><span>FXMacroData (free tier, 15 min late) · Federal Reserve calendar · Finnhub earnings calendar · fixture dates</span></div>
+          </div>
+          <p class="meta disclaimer">Analysis and education, not financial advice.</p>
+        </div>
+
+        <div data-tab="me" id="tp-me" role="tabpanel" aria-labelledby="tab-me" hidden>
+          <h1 class="lede" id="meLede"></h1>
+          <p class="sub" id="meSub"></p>
+          <div class="filters"><span>2026 · all setups · all regimes</span><span>Drag across the curve to select a stretch; every chart below follows · Esc clears</span></div>
+          <div class="sticky-sel" id="selChip" role="status"></div>
+
+          <div class="fig" id="fig-eq" style="margin-top:34px">
+            <h2 class="label">Equity in R <span class="aside">closed plans, cumulative</span></h2>
+            <p class="deck" id="eqDeck"></p>
+            <div class="plot" id="eq" tabindex="0" aria-label="Equity curve in R. Drag to select a range."></div>
+            <div class="cap meta"><span>Your journal · R from your entry, stop and exit as journalled · frozen at each close</span>
+              <span class="acts"><button class="link" data-explain="eq">Explain this chart</button><button class="link" data-table="eq">Show as table</button></span></div>
+            <div class="explain" id="ex-eq"></div>
+            <div class="tbl"></div>
+          </div>
+
+          <div class="fig narrow" id="fig-hist">
+            <h2 class="label">R-multiples <span class="aside">how each closed plan ended, in 0.5R bins</span></h2>
+            <p class="deck" id="histDeck"></p>
+            <div class="plot" id="hist"></div>
+            <div class="cap meta"><span>Your journal</span><span class="acts"><button class="link" data-table="hist">Show as table</button></span></div>
+            <div class="tbl"></div>
+          </div>
+
+          <div class="fig narrow" id="fig-mae">
+            <h2 class="label">Excursions <span class="aside">worst point (MAE) against best point (MFE), in R</span></h2>
+            <p class="deck" id="maeDeck"></p>
+            <div class="plot" id="mae"></div>
+            <div class="legend"><span><svg width="12" height="12"><circle cx="6" cy="6" r="4" class="pt"/></svg> closed above 0R</span><span><svg width="12" height="12"><circle cx="6" cy="6" r="4" class="pt open"/></svg> closed at or below 0R</span></div>
+            <div class="cap meta"><span>Your journal · excursions from the tape's 1-minute bars while the plan was open</span><span class="acts"><button class="link" data-table="mae">Show as table</button></span></div>
+            <div class="tbl"></div>
+          </div>
+
+          <div class="fig narrow" id="fig-setup">
+            <h2 class="label">By setup <span class="aside">win rate and expectancy · a row needs n 10</span></h2>
+            <p class="deck" id="setupDeck"></p>
+            <div class="filters" style="margin-top:8px"><span class="seg" data-ctl="groupby"><button data-v="setup" aria-pressed="true">Setup</button><button data-v="regime">Regime</button></span></div>
+            <div class="plot" id="setup"></div>
+            <div class="cap meta"><span>Your journal · setup as you labelled it · regime from the verdict at entry</span><span class="acts"><button class="link" data-table="setup">Show as table</button></span></div>
+            <div class="tbl"></div>
+          </div>
+
+          <div class="fig narrow" id="fig-cal">
+            <h2 class="label">Calibration <span class="aside">posture calls only · stated by code, never by the AI</span></h2>
+            <p class="deck">Calls stated at 70% held 66% of the time (n 212).</p>
+            <div class="plot" id="cal"></div>
+            <div class="cap meta"><span>Your journal · stated % from the rules.yaml mapping · a bucket under n 30 is hidden</span><span class="acts"><button class="link" data-table="cal">Show as table</button></span></div>
+            <div class="tbl"></div>
+          </div>
+
+          <div class="fig narrow" id="fig-tod">
+            <h2 class="label">When you enter <span class="aside">average R by weekday and entry time, ET · blank under n 3</span></h2>
+            <p class="deck" id="todDeck"></p>
+            <div class="plot" id="tod"></div>
+            <div class="legend" id="todLegend"></div>
+            <div class="cap meta"><span>Your journal · entry time as stamped by “Took it”</span><span class="acts"><button class="link" data-table="tod">Show as table</button></span></div>
+            <div class="tbl"></div>
+          </div>
+
+          <div class="fig narrow" id="fig-ovr">
+            <h2 class="label">Gate overrides against outcome</h2>
+            <div class="empty-state">
+              <p class="deck" style="margin-top:0">Not enough data yet.</p>
+              <p class="sub">4 overrides in your journal. This chart draws at 10, so a single override never reads as a pattern.</p>
+              <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="10" aria-valuenow="4" aria-label="Overrides journalled, 4 of 10"><i style="width:40%"></i></div>
+              <p class="meta" style="margin-top:6px">4 of 10 · your journal · J-2198 was the last</p>
+            </div>
+          </div>
+
+          <div class="fig narrow" id="fig-j">
+            <h2 class="label" id="jHead">Journal</h2>
+            <div class="plot" id="jlist"></div>
+          </div>
+          <p class="meta disclaimer">Analysis and education, not financial advice.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<aside class="sheet" id="sheet" aria-label="Inspector" tabindex="-1">
+  <header><h2 id="sheetTitle">Inspector</h2><button class="close" id="sheetClose" aria-label="Close inspector">✕</button></header>
+  <div id="sheetBody"></div>
+</aside>
+<div id="tip" role="tooltip" hidden></div>
+
+<section class="notes" aria-label="Design notes">
+  <div><h2>Direction B · Editorial</h2><ul>
+    <li>Each view leads with one sentence written by code (the only large type), then one focal chart, then quieter figures in a narrower measure.</li>
+    <li>Plan detail is focus plus context: the detail chart, a marker lane, and a year-long strip to brush. The vertical rail shares the chart's price scale, so the ladder is the axis.</li>
+    <li>The inspector is an opaque sheet that slides over from the trailing edge on a critically damped spring, with no scrim, so the chart stays usable.</li>
+    <li>Charts are monochrome ink by default. One data palette is proposed: a teal-amber diverging pair (validated in both modes) for signed values only.</li>
+  </ul></div>
+  <div><h2>Rules kept</h2><ul>
+    <li>Values snap; the crosshair, panels, reveals and the rail dot are the only movers. Reduce Motion turns them into fades.</li>
+    <li>Every value carries source and age on hover, on Alt/⌥, and in a Source column in every table view.</li>
+    <li>No green. Red only on the P0 row and a failed gate. Up and down lead with ▲ ▼.</li>
+    <li>Markers are neutral pills in their own lane, never on the price line and never arrows.</li>
+  </ul></div>
+  <div><h2>Where the brief and the spec disagree</h2><ul>
+    <li>A chart on Today: the spec refuses charts on Today. This keeps the brief's one posture band under the verdict, plain code, with a table view.</li>
+    <li>A ninth sidebar item: Analysis between Journal and Review means ⌘7 becomes Analysis and Review and Health move to ⌘8 and ⌘9. The spec stops at ⌘8.</li>
+    <li>Hatched entry zone: the spec keeps the 45° hatch for stale, blind and a blocked entry band. The zone is stippled (the rail's ▒); it hatches only when a gate blocks it.</li>
+    <li>Decorative motion: the spec says nothing loops besides the rail dot. The quiet-day lines are the brief's one exception: under a minute per cycle, paused when hidden, still under Reduce Motion.</li>
+    <li>Colour: the spec's teal and amber are an opt-in direction tint. Here they are proposed as the diverging pair for signed analysis values (R, correlation) only; prices never use them.</li>
+    <li>The awwwards skills reach for smooth-scroll engines, custom cursors and GSAP. None is used: native scroll, the system cursor, CSS, WAAPI and one spring function.</li>
+  </ul></div>
+  <div><h2>Not shown here</h2><ul>
+    <li>The morning curtain, Health (feed heartbeat, spend meter), alerts rated Useful vs Noise per watcher, win rate by skill, and gate overrides once there are 10.</li>
+    <li>Windows chrome is approximated: Mica and Fluent controls need the real app.</li>
+  </ul></div>
+</section>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- helpers
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const MINUS = "−";
+const sg = (v, d = 1) => { const t = Math.abs(v).toFixed(d), z = +t === 0; return (z ? "" : v > 0 ? "+" : MINUS) + t; };
+const fR = (v) => sg(v, 1) + "R";
+const f2 = (v) => (v < 0 ? MINUS : "") + Math.abs(v).toFixed(2);
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dd = (d) => `${DOW[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`;
+const dm = (d) => `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`;
+const iso = (d) => d.toISOString().slice(0, 10);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const N = (t, src, age, label = "") => `<span class="n" data-src="${esc(src)}" data-age="${esc(age)}" data-label="${esc(label)}">${esc(t)}</span>`;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const KEY = (k) => (document.documentElement.dataset.os === "windows" ? "Ctrl+" : "⌘") + k;
+const reduced = () => document.documentElement.dataset.motion === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function gauss(r) { return () => { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); }; }
+function niceStep(span, n = 5) { const raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw))); for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= raw) return m * p; return 10 * p; }
+function ticks(lo, hi, n = 5) { const s = niceStep(hi - lo, n), o = []; for (let v = Math.ceil(lo / s) * s; v <= hi + 1e-9; v += s) o.push(+v.toFixed(6)); return o; }
+const mixDiv = (v) => { const t = Math.round(clamp(Math.abs(v), 0, 1) * 100); return `color-mix(in oklab, ${v >= 0 ? "var(--pos)" : "var(--neg)"} ${t}%, var(--mid))`; };
+const mixSeq = (t) => `color-mix(in oklab, var(--seq-hi) ${Math.round(clamp(t, 0, 1) * 70 + 4)}%, var(--seq-lo))`;
+
+// ---------------------------------------------------------------- sessions (fixture: today is Tue 1 Dec 2026, 09:42 ET)
+const DAY = 864e5;
+const HOL = new Set(["2025-12-25", "2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03", "2026-09-07", "2026-11-26"]);
+const isSess = (d) => { const w = d.getUTCDay(); return w > 0 && w < 6 && !HOL.has(iso(d)); };
+function back(end, n) { const o = []; let d = new Date(end + "T00:00:00Z"); while (o.length < n) { if (isSess(d)) o.unshift(d); d = new Date(+d - DAY); } return o; }
+function fwd(start, n) { const o = []; let d = new Date(Date.parse(start + "T00:00:00Z") + DAY); while (o.length < n) { if (isSess(d)) o.push(d); d = new Date(+d + DAY); } return o; }
+const PAST = back("2026-12-01", 252), FUT = fwd("2026-12-01", 12), ALL = PAST.concat(FUT);
+const idxOf = (s) => ALL.findIndex((d) => iso(d) === s);
+
+// ---------------------------------------------------------------- NVDA daily bars: a walk, then a 7-week base with 3 contractions
+const LV = { target: 146.5, hi: 142.0, lo: 141.2, stop: 137.8, inv: 136.9, last: 140.03 };
+const bars = (() => {
+  const r = rng(11), g = gauss(r), N0 = 217;
+  const w = [0]; for (let i = 1; i < N0; i++) w.push(w[i - 1] + 0.021 * g());
+  const L0 = Math.log(98), L1 = Math.log(141.4);
+  const c = w.map((v, i) => Math.exp(L0 + (L1 - L0) * i / (N0 - 1) + (v - w[0] - (w[N0 - 1] - w[0]) * i / (N0 - 1)) * (1 - 0.7 * clamp((i - 140) / 50, 0, 1))));
+  const K = [[0, 141.4], [5, 133.0], [11, 141.3], [18, 136.4], [24, 141.7], [30, 138.9], [35, 140.03]];
+  let v = 141.4;
+  for (let t = 1; t <= 35; t++) {
+    let k = 0; while (K[k + 1][0] < t) k++;
+    const [t0, v0] = K[k], [t1, v1] = K[k + 1], tgt = v0 + (v1 - v0) * (t - t0) / (t1 - t0);
+    v += 0.6 * (tgt - v) + (t < 11 ? 0.8 : t < 24 ? 0.55 : 0.3) * g();
+    c.push(t === 35 ? LV.last : Math.min(v, 141.85));
+  }
+  c[251] = LV.last;
+  return c.map((cl, i) => {
+    const p = i ? c[i - 1] : cl; let o = p * (1 + 0.005 * g());
+    if (i >= N0) o = Math.min(o, 141.9);
+    let h = Math.max(o, cl) * (1 + Math.abs(g()) * 0.008), l = Math.min(o, cl) * (1 - Math.abs(g()) * 0.008);
+    if (i >= N0) h = Math.min(h, 141.96);
+    return { d: PAST[i], o, h, l, c: cl };
+  });
+})();
+const ATR = (() => { let a = 0; const tr = bars.map((b, i) => i ? Math.max(b.h - b.l, Math.abs(b.h - bars[i - 1].c), Math.abs(b.l - bars[i - 1].c)) : b.h - b.l);
+  for (let i = 1; i <= 14; i++) a += tr[i]; a /= 14; for (let i = 15; i < 251; i++) a = (a * 13 + tr[i]) / 14; return a; })();
+const distATR = (LV.lo - LV.last) / ATR;
+
+// ---------------------------------------------------------------- market fixtures (board sessions end Mon 30 Nov)
+const BS = back("2026-11-30", 252);
+const market = (() => {
+  const r = rng(23), g = gauss(r);
+  const sched = [["2025-12-01", 60], ["2026-03-20", 58], ["2026-04-15", 36], ["2026-05-20", 64], ["2026-08-25", 62], ["2026-09-25", 50], ["2026-10-20", 33], ["2026-11-10", 42], ["2026-11-30", 61]];
+  const target = (d) => { const t = +d; for (let k = 0; k < sched.length - 1; k++) { const a = Date.parse(sched[k][0]), b = Date.parse(sched[k + 1][0]); if (t <= b) { const u = clamp((t - a) / (b - a), 0, 1); return sched[k][1] + (sched[k + 1][1] - sched[k][1]) * u; } } return 60; };
+  let b = 58, up = 30, cr = 62; const breadth = [], uptrend = [], crypto = [], ddEv = [], dist = [];
+  BS.forEach((d, i) => {
+    b += 0.22 * (target(d) - b) + 1.1 * g(); b = clamp(b, 8, 92); breadth.push(Math.round(b));
+    up += 0.3 * (b * 0.55 - 4 - up) + 0.9 * g(); uptrend.push(clamp(Math.round(up), 3, 60));
+    const ct = i < 200 ? 64 : 64 - (i - 200) * 0.5; cr += 0.18 * (ct - cr) + 2.4 * g(); crypto.push(clamp(Math.round(cr), 5, 95));
+    ddEv.push(r() < (target(d) < 45 ? 0.17 : 0.035) ? 1 : 0);
+  });
+  for (let i = 238; i < 252; i++) ddEv[i] = i === 244 ? 1 : 0;
+  BS.forEach((d, i) => { let s = 0; for (let k = Math.max(0, i - 24); k <= i; k++) s += ddEv[k]; dist.push(s); });
+  return { breadth, uptrend, crypto, dist, ddEv };
+})();
+
+const SECTORS = ["Technology", "Communication Services", "Consumer Discretionary", "Financials", "Industrials", "Health Care", "Materials", "Consumer Staples", "Real Estate", "Utilities", "Energy"];
+const WEEKS = back("2026-11-27", 60).filter((d) => d.getUTCDay() === 5).slice(-12);
+const heat = (() => {
+  const r = rng(31), g = gauss(r);
+  const spec = [[30, 22], [34, 10], [28, 12], [40, 4], [38, -4], [30, 8], [33, -10], [36, -8], [26, 6], [44, -14], [46, -26]];
+  return SECTORS.map((s, k) => WEEKS.map((w, j) => clamp(Math.round(spec[k][0] + spec[k][1] * (j / 11) + 3.2 * g() - (j > 3 && j < 8 ? 9 : 0)), 3, 66)));
+})();
+
+const NAMES = [
+  { t: "NVDA", role: "plan", f: [1.0, 1.2, 0.05, 0.7] }, { t: "AMD", role: "held", f: [1.0, 1.05, 0.0, 0.85] },
+  { t: "AVGO", role: "watch", f: [0.95, 0.85, 0.0, 1.05] }, { t: "MSFT", role: "held", f: [0.85, 0.25, 0.0, 0.8] },
+  { t: "AAPL", role: "held", f: [0.85, 0.1, 0.0, 0.9] }, { t: "TSLA", role: "plan", f: [1.1, 0.1, 0.2, 1.9] },
+  { t: "CRWD", role: "watch", f: null }, { t: "BTC-USD", role: "held", f: [0.3, 0.05, 1.5, 0.8] },
+];
+const CORR = (() => {
+  const r = rng(47), g = gauss(r), T = 60; const fac = [0, 1, 2].map(() => Array.from({ length: T }, g));
+  const ret = NAMES.map((n) => n.f ? Array.from({ length: T }, (_, t) => n.f[0] * fac[0][t] + n.f[1] * fac[1][t] + n.f[2] * fac[2][t] + n.f[3] * g()) : null);
+  const pc = (a, b) => { const ma = a.reduce((s, v) => s + v, 0) / T, mb = b.reduce((s, v) => s + v, 0) / T; let n = 0, x = 0, y = 0; for (let t = 0; t < T; t++) { n += (a[t] - ma) * (b[t] - mb); x += (a[t] - ma) ** 2; y += (b[t] - mb) ** 2; } return n / Math.sqrt(x * y); };
+  return NAMES.map((a, i) => NAMES.map((b, j) => (ret[i] && ret[j] ? (i === j ? 1 : pc(ret[i], ret[j])) : null)));
+})();
+
+// ---------------------------------------------------------------- journal fixtures: 64 closed plans in 2026
+const SETUPS = ["breakout", "pullback", "episodic pivot", "other"];
+const TICK = ["NVDA", "AMD", "AVGO", "MSFT", "AAPL", "META", "CRWD", "SMCI", "ANET", "TSLA", "PLTR", "BTC-USD"];
+const SLOTS = ["09:30", "10:00", "11:00", "12:00", "14:00", "15:00"], SLOT_END = ["10:00", "11:00", "12:00", "14:00", "15:00", "16:00"];
+const plans = (() => {
+  const r = rng(59), g = gauss(r); const days = PAST.filter((d) => d.getUTCFullYear() === 2026 && +d < Date.parse("2026-12-01"));
+  const picks = new Set(); while (picks.size < 140) picks.add(Math.floor(r() * days.length));
+  return [...picks].sort((a, b) => a - b).map((di, k) => {
+    const u = r(), setup = u < 0.52 ? 0 : u < 0.88 ? 1 : u < 0.96 ? 2 : 3;
+    const slotW = r(); const slot = slotW < 0.2 ? 0 : slotW < 0.45 ? 1 : slotW < 0.58 ? 2 : slotW < 0.72 ? 3 : slotW < 0.86 ? 4 : 5;
+    const late = slot >= 4; const pWin = late ? 0.27 : setup === 0 ? 0.52 : setup === 1 ? 0.46 : 0.38;
+    const win = r() < pWin; let R, mae, mfe;
+    if (win) { R = +(late ? 0.4 + Math.abs(g()) * 0.5 + r() * 0.7 : 0.3 + Math.abs(g()) * 1.0 + r() * 1.4).toFixed(1); mae = -(0.05 + r() * 0.7); mfe = R + 0.1 + r() * 1.3; }
+    else { const scratch = r() < 0.22; R = scratch ? -(0.1 + r() * 0.4) : -(0.85 + r() * 0.3); R = +R.toFixed(1); mae = scratch ? -(0.3 + r() * 0.5) : R - r() * 0.15; mfe = r() * (late ? 0.5 : 1.3); }
+    const d = days[di]; return { id: "J-" + (1802 + k * 3), d, t: TICK[Math.floor(r() * TICK.length)], setup, slot, dow: d.getUTCDay(), R, mae: +mae.toFixed(2), mfe: +mfe.toFixed(2),
+      regime: (+d > Date.parse("2026-10-09") && +d < Date.parse("2026-11-17")) || (+d > Date.parse("2026-04-08") && +d < Date.parse("2026-04-24")) ? 1 : 0 };
+  });
+})();
+let cum = 0; plans.forEach((p) => { cum += p.R; p.cum = +cum.toFixed(2); });
+const JSRC = "your journal · as of 09:00 ET · 42m";
+const CAL = [{ s: 50, a: 48, n: 140 }, { s: 60, a: 61, n: 118 }, { s: 70, a: 66, n: 212 }, { s: 80, a: null, n: 9 }];
+
+// ---------------------------------------------------------------- state
+const S = { view: "plan", tab: "market", quote: "live", gate: "clear", sel: null, groupby: "setup", boardN: 126, first: true };
+const P = { a: 252 - 66, b: 264 };
+const P_DEF = { a: 252 - 66, b: 264 };
+const B = { a: 252 - 126, b: 252 };
+
+// ---------------------------------------------------------------- tooltip
+const tip = $("#tip");
+function showTip(cx, cy, head, rows) {
+  tip.replaceChildren();
+  if (head) { const h = document.createElement("div"); h.className = "h"; h.textContent = head; tip.append(h); }
+  for (const r of rows) {
+    const row = document.createElement("div"); row.className = "r";
+    const k = document.createElement("i"); if (r.key === false) k.className = "none"; row.append(k);
+    const top = document.createElement("div"); const v = document.createElement("span"); v.className = "v"; v.textContent = r.v;
+    const kk = document.createElement("span"); kk.className = "k"; kk.textContent = r.k ? "  " + r.k : ""; top.append(v, kk); row.append(top);
+    if (r.p) { const p = document.createElement("div"); p.className = "p"; p.textContent = r.p; row.append(p); }
+    tip.append(row);
+  }
+  if (!rows.some((r) => r.p)) console.warn("value shown without source and age:", head);
+  tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight; let x = cx + 16, y = cy + 14;
+  if (x + w > innerWidth - 8) x = cx - w - 16; if (y + h > innerHeight - 8) y = cy - h - 14;
+  tip.style.left = Math.max(8, x) + "px"; tip.style.top = Math.max(8, y) + "px";
+}
+const hideTip = () => { tip.hidden = true; };
+document.addEventListener("pointerover", (e) => { const n = e.target.closest?.(".n"); if (n) { const r = n.getBoundingClientRect(); showTip(r.left, r.bottom - 6, n.dataset.label || "", [{ v: n.textContent, k: "", p: `${n.dataset.src} · ${n.dataset.age}`, key: false }]); } });
+document.addEventListener("pointerout", (e) => { if (e.target.closest?.(".n")) hideTip(); });
+
+// ---------------------------------------------------------------- provenance: hold Alt / Option
+const prov = (on) => document.documentElement.classList.toggle("prov", on);
+addEventListener("keydown", (e) => { if (e.key === "Alt") { e.preventDefault(); prov(true); } });
+addEventListener("keyup", (e) => { if (e.key === "Alt") { e.preventDefault(); prov(false); } });
+addEventListener("blur", () => prov(false));
+const hp = $("#holdProv");
+hp.addEventListener("pointerdown", () => prov(true)); ["pointerup", "pointerleave", "pointercancel"].forEach((t) => hp.addEventListener(t, () => prov(false)));
+
+// ---------------------------------------------------------------- spring: critically damped, no bounce, interruptible from the presented value
+function spring(el, to, onUpdate, response = 0.35, done) {
+  cancelAnimationFrame(el._raf); const w = 2 * Math.PI / response; const x0 = (el._x ?? to) - to, v0 = el._v || 0, t0 = performance.now();
+  const step = (now) => { const t = (now - t0) / 1000, e = Math.exp(-w * t), x = (x0 + (v0 + w * x0) * t) * e, v = ((v0 + w * x0) - w * (x0 + (v0 + w * x0) * t)) * e;
+    el._x = to + x; el._v = v; onUpdate(el._x);
+    if (Math.abs(x) < 0.4 && Math.abs(v) < 8) { el._x = to; el._v = 0; onUpdate(to); done && done(); return; } el._raf = requestAnimationFrame(step); };
+  el._raf = requestAnimationFrame(step);
+}
+
+// ---------------------------------------------------------------- inspector sheet
+const sheet = $("#sheet"); let sheetFrom = null;
+function openSheet(title, html, from) {
+  if (sheetFrom && sheetFrom !== from) sheetFrom.setAttribute("aria-expanded", "false");
+  sheetFrom = from || null; if (from) from.setAttribute("aria-expanded", "true");
+  $("#sheetTitle").textContent = title; $("#sheetBody").innerHTML = html; sheet.classList.add("open");
+  const W = sheet.offsetWidth + 40;
+  if (reduced()) { sheet._x = 0; sheet.style.transform = "none"; sheet.style.opacity = 0; sheet.style.transition = "opacity 160ms ease"; requestAnimationFrame(() => (sheet.style.opacity = 1)); }
+  else { sheet.style.transition = "none"; sheet.style.opacity = 1; if (sheet._x == null) sheet._x = W; spring(sheet, 0, (x) => (sheet.style.transform = `translateX(${x}px)`)); }
+  $("#infoBtn").setAttribute("aria-expanded", String(from === $("#infoBtn")));
+}
+function closeSheet() {
+  if (!sheet.classList.contains("open")) return;
+  if (sheetFrom) { sheetFrom.setAttribute("aria-expanded", "false"); sheetFrom.focus?.({ preventScroll: true }); } sheetFrom = null; $("#infoBtn").setAttribute("aria-expanded", "false");
+  const W = sheet.offsetWidth + 40;
+  if (reduced()) { sheet.style.opacity = 0; setTimeout(() => sheet.classList.remove("open"), 160); }
+  else spring(sheet, W, (x) => (sheet.style.transform = `translateX(${x}px)`), 0.3, () => sheet.classList.remove("open"));
+}
+$("#sheetClose").addEventListener("click", closeSheet);
+const kv = (rows) => `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
+function quoteSheet() {
+  const q = S.quote;
+  const last = q === "live" ? `${N("140.03", "Finnhub ws · feed IEX", "4s", "NVDA last")} ◔ 4s` : q === "stale" ? `<span class="blank">stale 41s</span>` : `<span class="blank">— feed blind</span>`;
+  return `<div class="block"><h2 class="label">Quote</h2>${kv([["Last", last], ["Source", "Finnhub ws · feed IEX"], ["As of", q === "live" ? "09:42:11 ET" : q === "stale" ? "09:41:30 ET" : "09:38:59 ET"], ["Received", q === "live" ? "09:42:11 ET" : "—"], ["Limit", "60s, US regular hours"], ["2nd source", "single source · Alpaca off"], ["Licence", "personal_ok · no_train"]])}</div>
+  <div class="block"><h2 class="label">Snapshot</h2>${kv([["Frozen", "09:41:57 ET"], ["IDs", "S-88f3 · J-2231"]])}</div>
+  <div class="block"><h2 class="label">Your record</h2><p>Breakout plans you took hit target 38% of the time (n 34). Descriptive only, from your journal.</p></div>
+  <p class="meta" style="margin-top:18px">Hold ⌥ (Alt on Windows) to show provenance on every number.</p>`;
+}
+$("#infoBtn").addEventListener("click", (e) => { if (sheet.classList.contains("open") && sheetFrom === e.currentTarget) closeSheet(); else openSheet("NVDA quote", quoteSheet(), e.currentTarget); });
+
+// ---------------------------------------------------------------- markers (the plan chart's lane)
+const MK = [
+  { row: 0, d: "2026-10-14", t: "CPI", title: "CPI · September", rows: [["When", "Wed 14 Oct · 08:30 ET"], ["Actual vs prior", "shown in the Journal row"], ["Source", "FXMacroData · free tier, 15 min late"], ["Publisher", "BLS"], ["Event mode", "08:00–08:45 ET"], ["Row", "J-2088"]] },
+  { row: 0, d: "2026-10-28", t: "FOMC", title: "FOMC decision", rows: [["When", "Wed 28 Oct · 14:00 ET"], ["Source", "Federal Reserve calendar"], ["Event mode", "13:30–14:15 ET · P2 held"], ["Row", "J-2121"]] },
+  { row: 0, d: "2026-11-12", t: "CPI", title: "CPI · October", rows: [["When", "Thu 12 Nov · 08:30 ET"], ["Source", "FXMacroData · free tier, 15 min late"], ["Publisher", "BLS"], ["Event mode", "08:00–08:45 ET"], ["Row", "J-2164"]] },
+  { row: 1, d: "2026-11-17", t: "J", title: "Your note · J-2190", note: "Third contraction tighter than the second. Volume drying up on the pullback.", rows: [["Written", "Tue 17 Nov 21:04 ET, by you"], ["Source", "your journal"]] },
+  { row: 1, d: "2026-11-18", t: "E · 8-K", title: "Earnings and 8-K item 2.02", claimed: "Q3 results and Q4 outlook are in the 8-K exhibit 99.1.", rows: [["When", "Wed 18 Nov · after the close"], ["Earnings date", "Finnhub earnings calendar · as of Tue 17 Nov 06:00 ET"], ["Filing", "SEC EDGAR · 8-K filed 16:21 ET, received 16:22 ET"], ["Licence", "SEC: relay_ok · no_train"], ["Rows", "S-7c21 · J-2201"]] },
+  { row: 1, d: "2026-11-19", t: "Halt", title: "Halt · volatility pause", rows: [["When", "Thu 19 Nov · 09:47:12–09:52:12 ET"], ["Kind", "limit up-limit down pause"], ["Source", "Nasdaq halts list · received 09:47:14 ET"], ["Row", "J-2203"]] },
+  { row: 1, d: "2026-11-24", t: "10-Q", title: "10-Q · quarterly report", rows: [["Filed", "Tue 24 Nov · 16:05 ET"], ["Source", "SEC EDGAR · received 16:06 ET"], ["Row", "J-2214"]] },
+  { row: 1, d: "2026-11-30", t: "J", title: "Plan written · P-0142", note: "Breakout from a 7-week base. Your plan, your levels.", rows: [["Written", "Mon 30 Nov 21:10 ET, by you"], ["Edited", "once, Mon 30 Nov 21:24 ET"], ["Source", "your journal · J-2231"]] },
+  { row: 0, d: "2026-12-09", t: "FOMC", ahead: true, title: "FOMC decision · scheduled", rows: [["When", "Wed 9 Dec · 14:00 ET"], ["Source", "Federal Reserve calendar · as of Mon 30 Nov"], ["Event mode", "will run 13:30–14:15 ET"]] },
+  { row: 0, d: "2026-12-10", t: "CPI", ahead: true, title: "CPI · November · scheduled", rows: [["When", "Thu 10 Dec · 08:30 ET, the day your plan expires"], ["Source", "FXMacroData calendar · as of Tue 1 Dec 06:00 ET"], ["Event mode", "will run 08:00–08:45 ET"]] },
+];
+function markerSheet(m) {
+  return `${m.claimed ? `<p class="claimed">Claimed: ${esc(m.claimed)} <span class="meta">· SEC EDGAR · 13d</span></p>` : ""}${m.note ? `<p class="claimed">“${esc(m.note)}”</p>` : ""}${kv(m.rows.map(([k, v]) => [k, esc(v)]))}
+  <p class="meta">Markers show what happened or is scheduled. They are never a call.</p>`;
+}
+
+// ---------------------------------------------------------------- PLAN: detail chart + rail + lane + overview
+function planY() { let lo = Infinity, hi = -Infinity; for (let i = P.a; i < Math.min(P.b, 252); i++) { lo = Math.min(lo, bars[i].l); hi = Math.max(hi, bars[i].h); } lo = Math.min(lo, LV.inv); hi = Math.max(hi, LV.target); const pad = (hi - lo) * 0.07; return [lo - pad, hi + pad]; }
+let PG = null, OG = null;
+function renderPlan() {
+  const box = $("#pc-box"); const W = box.clientWidth; if (!W) return;
+  const RW = 188, AX = 44, X1 = W - RW - AX, T = 10, Bt = 356, H = 380;
+  const n = P.b - P.a, step = X1 / n, x = (i) => (i - P.a + 0.5) * step;
+  const [y0, y1] = planY(), y = (v) => T + (y1 - v) / (y1 - y0) * (Bt - T);
+  PG = { W, X1, T, Bt, step, x, y, n };
+  const q = S.quote, blocked = S.gate === "blocked", lastIdx = 251;
+  let s = `<svg class="chart" width="${W}" height="${H}" role="img" aria-label="NVDA daily closes from ${dd(ALL[P.a])} with your levels: target 146.50, entry zone 141.20 to 142.00, stop 137.80, invalidation 136.90. Last 140.03.">`;
+  for (const v of ticks(y0, y1, 6)) s += `<line class="grid" x1="0" x2="${X1}" y1="${y(v)}" y2="${y(v)}"/><text x="${X1 + 8}" y="${y(v) + 4}">${v.toFixed(0)}</text>`;
+  const fi = Math.max(252, P.a); if (fi < P.b) { const fx = x(fi) - step / 2; s += `<rect class="future" x="${fx}" y="${T}" width="${X1 - fx}" height="${Bt - T}"/><text x="${fx + 8}" y="${T + 14}">Ahead · nothing drawn</text>`; }
+  // plan written and expiry
+  for (const [d, lab] of [["2026-11-30", "plan written"], ["2026-12-10", "expires"]]) { const i = idxOf(d); if (i >= P.a && i < P.b) s += `<line class="mark-v" x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${Bt}"/><text x="${x(i) + 4}" y="${Bt - 6}">${lab}</text>`; }
+  // your entry zone, stop, target, invalidation
+  s += `<rect class="zone-w" x="0" y="${y(LV.hi)}" width="${X1}" height="${y(LV.lo) - y(LV.hi)}"/><rect class="${blocked ? "zone-h" : "zone-p"}" x="0" y="${y(LV.hi)}" width="${X1}" height="${y(LV.lo) - y(LV.hi)}"/>`;
+  s += `<line class="lv target" x1="0" x2="${X1}" y1="${y(LV.target)}" y2="${y(LV.target)}"/><line class="lv stop" x1="0" x2="${X1}" y1="${y(LV.stop)}" y2="${y(LV.stop)}"/><line class="lv inv" x1="0" x2="${X1}" y1="${y(LV.inv)}" y2="${y(LV.inv)}"/>`;
+  // daily range and closes
+  const end = Math.min(P.b, 252);
+  if (step >= 3) for (let i = P.a; i < end; i++) { if (i === lastIdx && q !== "live") continue; s += `<line class="range" x1="${x(i)}" x2="${x(i)}" y1="${y(bars[i].h)}" y2="${y(bars[i].l)}"/>`; }
+  const pathTo = q === "live" ? end : Math.min(end, lastIdx);
+  let d = ""; for (let i = P.a; i < pathTo; i++) d += (i === P.a ? "M" : "L") + x(i).toFixed(1) + " " + y(bars[i].c).toFixed(1);
+  s += `<path class="line" d="${d}"/>`;
+  if (end > lastIdx && lastIdx >= P.a) {
+    const lx = x(lastIdx);
+    if (q === "live") s += `<circle class="end-dot" cx="${lx}" cy="${y(LV.last)}" r="4"/>`;
+    else if (q === "stale") s += `<rect class="stale-r" x="${lx - Math.max(step, 10) / 2}" y="${T}" width="${Math.max(step, 10)}" height="${Bt - T}"/><text x="${lx - 12}" y="${y(bars[lastIdx - 1].c) - 14}" text-anchor="end" class="tx">stale 41s</text>`;
+    else s += `<g class="fogged"><path class="line" d="M${x(lastIdx - 1)} ${y(bars[lastIdx - 1].c)} L${lx} ${y(LV.last)}"/><rect x="${lx - 14}" y="${T}" width="28" height="${Bt - T}" fill="var(--wash)"/></g><text x="${lx - 12}" y="${y(bars[lastIdx - 1].c) - 14}" text-anchor="end" class="tx">— feed blind</text>`;
+  }
+  // x axis: months
+  let lastM = -1; for (let i = P.a; i < P.b; i++) { const m = ALL[i].getUTCMonth(); if (m !== lastM) { if (i > P.a || n < 40) s += `<line class="base" x1="${x(i)}" x2="${x(i)}" y1="${Bt}" y2="${Bt + 4}"/><text x="${x(i) + 3}" y="${Bt + 16}">${MON[m]}${m === 0 ? " " + ALL[i].getUTCFullYear() : ""}</text>`; lastM = m; } }
+  s += `<line class="base" x1="0" x2="${X1}" y1="${Bt}" y2="${Bt}"/>`;
+  // crosshair and hit area
+  s += `<g id="pcX" visibility="hidden"><line class="xh" y1="${T}" y2="${Bt}"/><circle class="xh-dot" r="4"/></g><rect id="pcSel" class="sel" y="${T}" height="${Bt - T}" width="0" visibility="hidden"/><rect class="hit" id="pcHit" x="0" y="${T}" width="${X1}" height="${Bt - T}"/>`;
+  // the vertical proximity rail, on the same price scale
+  const rx = X1 + AX + 16;
+  s += `<g aria-hidden="true"><line class="track" x1="${rx}" x2="${rx}" y1="${y(LV.target)}" y2="${y(LV.stop)}"/>`;
+  s += `<line class="cap-l" x1="${rx - 6}" x2="${rx + 6}" y1="${y(LV.target)}" y2="${y(LV.target)}"/><line class="cap-l stop" x1="${rx - 6}" x2="${rx + 6}" y1="${y(LV.stop)}" y2="${y(LV.stop)}"/><line class="cap-l inv" x1="${rx - 4}" x2="${rx + 4}" y1="${y(LV.inv)}" y2="${y(LV.inv)}"/>`;
+  s += `<rect class="zone-w" x="${rx - 5}" y="${y(LV.hi)}" width="10" height="${y(LV.lo) - y(LV.hi)}"/><rect class="${blocked ? "zone-h" : "zone-p"}" x="${rx - 5}" y="${y(LV.hi)}" width="10" height="${y(LV.lo) - y(LV.hi)}"/>`;
+  if (q === "live") s += `<g class="rail-dot" style="transform: translateY(${y(LV.last)}px)"><circle cx="${rx}" cy="0" r="5.5"/></g>`;
+  const labs = [
+    { y: y(LV.target), h: `<tspan class="strong">146.50</tspan> target<tspan class="pv"> · your plan P-0142</tspan>` },
+    { y: (y(LV.hi) + y(LV.lo)) / 2, h: `<tspan class="strong">141.20–142.00</tspan> entry<tspan class="pv"> · your plan</tspan>` },
+    { y: y(LV.last), h: q === "live" ? `<tspan class="strong">140.03</tspan> last ◔ 4s<tspan class="pv"> · Finnhub</tspan>` : q === "stale" ? `stale 41s · not shown` : `— feed blind` , sub: q === "live" ? `${distATR.toFixed(1)} ATR below entry` : "distance not shown" },
+    { y: y(LV.stop), h: `<tspan class="strong">137.80</tspan> stop<tspan class="pv"> · your plan</tspan>` },
+    { y: y(LV.inv), h: `<tspan class="strong">136.90</tspan> invalid<tspan class="pv"> · your plan</tspan>` },
+  ].sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labs.length; i++) { const gap = labs[i - 1].sub ? 28 : 15; if (labs[i].y < labs[i - 1].y + gap) labs[i].y = labs[i - 1].y + gap; }
+  for (const l of labs) { s += `<text x="${rx + 14}" y="${l.y + 4}" class="tx">${l.h}</text>`; if (l.sub) s += `<text x="${rx + 14}" y="${l.y + 18}">${l.sub}</text>`; }
+  if (q === "stale") { const ly = labs.find((l) => l.sub).y; s += `<rect class="stale-r" x="${rx + 10}" y="${ly - 9}" width="104" height="17"/>`; }
+  s += `</g></svg>`;
+  box.innerHTML = s;
+  renderLane(); renderOverview(); bindPlan();
+  $("#pcSrc").innerHTML = `Daily bars: FMP end of day to Mon 30 Nov, then your tape · last price ${q === "live" ? "Finnhub ◔ 4s" : q === "stale" ? '<span class="blank">stale 41s</span>' : '<span class="blank">— feed blind</span>'} · levels from your plan P-0142 · ATR(14) ${ATR.toFixed(2)}`;
+}
+function renderLane() {
+  const lane = $("#lane"), g = PG; let h = `<span class="row-l" style="left:${g.X1 + 8}px;top:8px">Macro</span><span class="row-l" style="left:${g.X1 + 8}px;top:33px">NVDA</span>`;
+  // Lay pills out per row: left to right with a 3px gap, then back from the right edge if they overflow.
+  for (const row of [0, 1]) {
+    const items = MK.filter((m) => m.row === row).map((m) => ({ m, i: idxOf(m.d) })).filter((o) => o.i >= P.a && o.i < P.b)
+      .map((o) => ({ ...o, cx: g.x(o.i), w: o.m.t.length * 6.6 + 18 }));
+    let right = -Infinity; for (const o of items) { o.px = Math.max(o.cx, right + o.w / 2 + 3, o.w / 2); right = o.px + o.w / 2; }
+    let limit = g.X1; for (const o of [...items].reverse()) { if (o.px + o.w / 2 > limit) o.px = limit - o.w / 2; limit = o.px - o.w / 2 - 3; }
+    const top = row === 0 ? 7 : 32;
+    for (const { m, i, cx, px } of items) {
+      h += `<span class="lead" style="left:${cx}px;height:4px"></span>`;
+      h += `<button class="pill${m.ahead ? " ahead" : ""}" style="left:${px}px;top:${top}px" data-mk="${MK.indexOf(m)}" aria-expanded="false" aria-label="${esc(m.title)}, ${dd(ALL[i])}. Opens its source.">${esc(m.t)}</button>`;
+    }
+  }
+  lane.innerHTML = h;
+}
+$("#lane").addEventListener("click", (e) => { const b = e.target.closest(".pill"); if (!b) return; const m = MK[+b.dataset.mk]; if (sheetFrom === b) closeSheet(); else openSheet(m.title, markerSheet(m), b); });
+function renderOverview() {
+  const box = $("#ov-box"), W = PG.X1, H = 54, n = ALL.length, sx = W / n, xo = (i) => (i + 0.5) * sx;
+  let lo = Infinity, hi = -Infinity; bars.forEach((b) => { lo = Math.min(lo, b.c); hi = Math.max(hi, b.c); });
+  const yo = (v) => 6 + (hi - v) / (hi - lo) * (H - 18);
+  let d = "", a = ""; bars.forEach((b, i) => { d += (i ? "L" : "M") + xo(i).toFixed(1) + " " + yo(b.c).toFixed(1); }); a = d + `L${xo(251)} ${H - 12}L${xo(0)} ${H - 12}Z`;
+  let s = `<svg class="chart" width="${W}" height="${H}" aria-label="Overview of one year. Drag to choose the range shown above." role="img"><path class="area" d="${a}"/><path class="line thin" d="${d}"/>`;
+  let lm = -1; ALL.forEach((t, i) => { const m = t.getUTCMonth(); if (m !== lm && i) s += `<text x="${xo(i) + 2}" y="${H - 1}" style="font-size:11px">${MON[m]}</text>`; lm = m; });
+  s += `<rect class="sel" id="ovB" x="${P.a * sx}" y="2" width="${(P.b - P.a) * sx}" height="${H - 14}" rx="4" style="pointer-events:all;cursor:grab"/><line id="ovX" class="xh" y1="2" y2="${H - 12}" visibility="hidden"/></svg>`;
+  OG = { sx };
+  box.innerHTML = s; box.style.width = W + "px";
+  const svg = $("svg", box);
+  svg.onpointerdown = (e) => {
+    const r = svg.getBoundingClientRect(), px = e.clientX - r.left, bx0 = P.a * sx, bx1 = P.b * sx, len = P.b - P.a;
+    const mode = Math.abs(px - bx0) < 7 ? "l" : Math.abs(px - bx1) < 7 ? "r" : px > bx0 && px < bx1 ? "pan" : "new";
+    const off = px - bx0; svg.setPointerCapture(e.pointerId);
+    const move = (ev) => { const p = clamp(Math.round((ev.clientX - r.left) / sx), 0, n);
+      if (mode === "l") P.a = clamp(p, 0, P.b - 10); else if (mode === "r") P.b = clamp(p, P.a + 10, n);
+      else { const st = mode === "pan" ? Math.round((ev.clientX - r.left - off) / sx) : p - Math.round(len / 2); P.a = clamp(st, 0, n - len); P.b = P.a + len; }
+      queueRender(renderPlan); };
+    move(e); svg.onpointermove = move; svg.onpointerup = () => { svg.onpointermove = null; };
+  };
+  svg.ondblclick = () => { Object.assign(P, P_DEF); renderPlan(); };
+  svg.addEventListener("pointermove", (e) => { if (svg.onpointermove) return; const r = svg.getBoundingClientRect(), i = clamp(Math.floor((e.clientX - r.left) / sx), 0, bars.length - 1), b = bars[i], live = i === bars.length - 1;
+    showTip(e.clientX, r.top + yo(b.c), dd(b.d), live && S.quote !== "live" ? [{ v: S.quote === "stale" ? "stale 41s" : "— feed blind", k: "last, not shown", p: "Finnhub ws" }]
+      : [{ v: f2(b.c), k: live ? "last" : "close", p: live ? "Finnhub ws · feed IEX · 4s" : `${i >= 235 ? "your tape · daily bar" : "FMP end of day"} · close · ${DOW[b.d.getUTCDay()]} ${dm(b.d)}` }]); });
+  svg.addEventListener("pointerleave", hideTip);
+}
+let rq = 0; function queueRender(fn) { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; fn(); }); }
+let pcHover = null;
+function planTip(i) {
+  const g = PG, b = bars[i], hb = $("#pc-box").getBoundingClientRect(), live = i === 251;
+  $("#pcX").setAttribute("visibility", "visible"); $("#pcX line").setAttribute("x1", g.x(i)); $("#pcX line").setAttribute("x2", g.x(i));
+  const ox = $("#ovX"); if (ox && OG) { ox.setAttribute("x1", (i + 0.5) * OG.sx); ox.setAttribute("x2", (i + 0.5) * OG.sx); ox.setAttribute("visibility", "visible"); }
+  $$("#lane .pill").forEach((p) => p.classList.toggle("hot", idxOf(MK[+p.dataset.mk].d) === i));
+  const dot = $("#pcX circle"); const hideDot = live && S.quote !== "live"; dot.setAttribute("cx", g.x(i)); dot.setAttribute("cy", g.y(b.c)); dot.style.display = hideDot ? "none" : "";
+  const src = live ? "Finnhub ws · feed IEX" : i >= 235 ? "your tape · daily bar" : "FMP end of day", age = live ? "4s" : `close · ${DOW[b.d.getUTCDay()]} ${dm(b.d)}`;
+  const mk = MK.filter((m) => idxOf(m.d) === i).map((m) => m.t).join(" · ");
+  const rows = hideDot ? [{ v: S.quote === "stale" ? "stale 41s" : "— feed blind", k: "last, not shown", p: "Finnhub ws · " + (S.quote === "stale" ? "last tick 41s ago" : "last tick 3m 12s ago") }]
+    : [{ v: f2(b.c), k: live ? "last" : "close", p: `${src} · ${age}` }, { v: `${f2(b.h)} / ${f2(b.l)}`, k: "high / low", key: false }, { v: (b.c >= bars[i - 1].c ? "▲ " : "▼ ") + sg((b.c / bars[i - 1].c - 1) * 100, 2) + "%", k: "vs prior close", key: false }];
+  if (mk) rows.push({ v: mk, k: "marker", key: false, p: "open its pill for the source" });
+  showTip(hb.left + g.x(i), hb.top + g.y(b.c), dd(b.d) + (live ? " · 09:42 ET" : ""), rows);
+}
+function planOff() { $("#pcX")?.setAttribute("visibility", "hidden"); $("#ovX")?.setAttribute("visibility", "hidden"); $$("#lane .pill.hot").forEach((p) => p.classList.remove("hot")); hideTip(); }
+function bindPlan() {
+  const hit = $("#pcHit"), box = $("#pc-box"), g = PG; let drag = null;
+  const idx = (cx) => clamp(Math.floor((cx - box.getBoundingClientRect().left) / g.step) + P.a, P.a, Math.min(P.b, 252) - 1);
+  hit.onpointermove = (e) => {
+    if (drag) { const r = box.getBoundingClientRect(), x0 = Math.min(drag, e.clientX - r.left), x1 = Math.max(drag, e.clientX - r.left); const sel = $("#pcSel"); sel.setAttribute("x", x0); sel.setAttribute("width", x1 - x0); sel.setAttribute("visibility", "visible"); hideTip(); return; }
+    pcHover = idx(e.clientX); planTip(pcHover);
+  };
+  hit.onpointerleave = () => { if (!drag) planOff(); };
+  hit.onpointerdown = (e) => { drag = e.clientX - box.getBoundingClientRect().left; hit.setPointerCapture(e.pointerId); };
+  hit.onpointerup = (e) => { const r = box.getBoundingClientRect(), x1 = e.clientX - r.left; if (drag != null && Math.abs(x1 - drag) > 8) { const a = idx(Math.min(drag, x1) + r.left), b = idx(Math.max(drag, x1) + r.left) + 1; if (b - a >= 8) { P.a = a; P.b = b; } drag = null; renderPlan(); return; } drag = null; };
+  hit.ondblclick = () => { Object.assign(P, P_DEF); renderPlan(); };
+}
+$("#pc-box").addEventListener("keydown", (e) => {
+  const len = P.b - P.a; let used = true;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") { const dir = e.key === "ArrowLeft" ? -1 : 1;
+    if (e.shiftKey) { const st = clamp(P.a + dir * 5, 0, ALL.length - len); P.a = st; P.b = st + len; renderPlan(); }
+    else { pcHover = clamp((pcHover ?? 250) + dir, P.a, Math.min(P.b, 252) - 1); planTip(pcHover); } }
+  else if (e.key === "+" || e.key === "=") { if (len > 16) { P.a += 4; P.b -= 4; renderPlan(); } }
+  else if (e.key === "-" || e.key === "_") { P.a = Math.max(0, P.a - 6); P.b = Math.min(ALL.length, P.b + 6); renderPlan(); }
+  else if (e.key === "Home" || e.key === "0") { Object.assign(P, P_DEF); renderPlan(); }
+  else if (e.key === "Escape") planOff();
+  else used = false;
+  if (used) e.preventDefault();
+});
+$("#pc-box").addEventListener("blur", planOff);
+
+function renderPlanText() {
+  const q = S.quote, blocked = S.gate === "blocked";
+  $("#planLede").textContent = q === "blind" ? "Finnhub is blind, so NVDA's distance to your entry zone isn't shown."
+    : q === "stale" ? "NVDA's last price is stale, so its distance to your entry zone isn't shown."
+    : blocked ? "Your discipline gate blocks new entries in NVDA today." : `NVDA is ${distATR.toFixed(1)} ATR below your entry zone.`;
+  const rows = [
+    ["✓", "Posture", "allowed · up to 60%"], ["✓", "Earnings", "Thu 25 Feb · more than 5 sessions"], ["✓", "Drawdown", `${MINUS}0.8R of ${MINUS}4R`],
+    ["!", "Correlation", "2 of 3 semis held · NVDA would be your 3rd"],
+  ];
+  if (blocked) rows.unshift(["✕", "Discipline", "2 of 2 entries this session · your limit"]);
+  $("#rc").innerHTML = rows.map(([g, k, v]) => `<li class="${g === "✕" ? "fail" : ""}"><span class="${g === "✕" ? "critical" : ""}" role="img" aria-label="${g === "✓" ? "passes" : g === "✕" ? "gate failed" : "attention"}">${g}</span><span>${k}</span><span>${v}</span></li>`).join("");
+  $("#rcCount").textContent = blocked ? "3 of 5 ✓ · 1 ✕" : "3 of 4 ✓";
+  $("#rcNote").textContent = blocked ? "The discipline gate fails: 2 entries are already journalled this session and your limit is 2. The other rules are unchanged from this morning." : "3 of your 4 rules pass. Correlation is at your limit: NVDA would be your 3rd semi of 3. Earnings are Feb 25, outside your 5-day gate.";
+  $("#planText").classList.toggle("locked", blocked);
+  $("#lockNote").textContent = blocked ? "locked · discipline gate" : "";
+  $("#verbs").innerHTML = (blocked ? ["Override discipline gate…", "Edit…", "Skip…"] : [`Copy Plan Text ${KEY("C")}`, "Edit…", "Took It…", "Skip…"]).map((v) => `<button>${v}</button>`).join("");
+  $("#blindBanner").hidden = S.quote !== "blind";
+}
+
+// ---------------------------------------------------------------- TODAY: the posture band
+const POST = (() => {
+  const from = Date.parse("2026-09-02");
+  return PAST.filter((d) => +d >= from).map((d) => { const t = +d; const c = t < Date.parse("2026-10-09") ? 60 : t < Date.parse("2026-10-26") ? 30 : t < Date.parse("2026-11-17") ? 20 : t < Date.parse("2026-12-01") ? 40 : 60; return { d, c, v: c >= 40 ? "allowed" : "cash priority" }; });
+})();
+function renderPosture() {
+  const box = $("#posture"), W = box.clientWidth; if (!W) return;
+  const H = 86, T = 16, Bt = 64, n = POST.length, step = (W - 44) / n, x = (i) => (i + 0.5) * step, y = (v) => Bt - v / 100 * (Bt - T);
+  let d = `M${x(0) - step / 2} ${y(POST[0].c)}`; POST.forEach((p, i) => { if (i && p.c !== POST[i - 1].c) d += `L${x(i) - step / 2} ${y(POST[i - 1].c)}L${x(i) - step / 2} ${y(p.c)}`; }); d += `L${x(n - 1) + step / 2} ${y(POST[n - 1].c)}`;
+  const area = d + `L${x(n - 1) + step / 2} ${Bt}L${x(0) - step / 2} ${Bt}Z`;
+  let s = `<svg class="chart" width="${W}" height="${H}" role="img" aria-label="Exposure ceiling over 90 days, from 60% to 30% on 9 October, 20% from 26 October, 40% from 17 November and 60% today.">`;
+  s += `<line class="grid" x1="0" x2="${W - 44}" y1="${y(100)}" y2="${y(100)}"/><text x="${W - 38}" y="${y(100) + 4}">100%</text><text x="${W - 38}" y="${Bt + 4}">0</text>`;
+  s += `<path class="area" d="${area}"/><path class="line" d="${d}" style="stroke-width:1.5"/><line class="base" x1="0" x2="${W - 44}" y1="${Bt}" y2="${Bt}"/>`;
+  let seg = 0; POST.forEach((p, i) => { if (i && p.v !== POST[i - 1].v) { s += `<line class="mark-v" x1="${x(i) - step / 2}" x2="${x(i) - step / 2}" y1="${T - 6}" y2="${Bt}"/><text x="${x(i) - step / 2 + 4}" y="${Bt + 16}">${dm(p.d)}</text>`; } if (!i || p.v !== POST[i - 1].v) s += `<text x="${x(i) - step / 2 + 4}" y="${T - 4}" class="tx">${p.v}</text>`; });
+  s += `<text x="0" y="${Bt + 16}">${dm(POST[0].d)}</text><circle class="end-dot" cx="${x(n - 1) + step / 2}" cy="${y(60)}" r="4"/>`;
+  s += `<g id="poX" visibility="hidden"><line class="xh" y1="${T}" y2="${Bt}"/></g><rect class="hit" x="0" y="0" width="${W - 44}" height="${Bt}"/></svg>`;
+  box.innerHTML = s;
+  const hit = $(".hit", box);
+  hit.onpointermove = (e) => { const r = box.getBoundingClientRect(), i = clamp(Math.floor((e.clientX - r.left) / step), 0, n - 1), p = POST[i];
+    $("#poX").setAttribute("visibility", "visible"); $("#poX line").setAttribute("x1", x(i)); $("#poX line").setAttribute("x2", x(i));
+    const prev = i ? POST[i - 1] : null, ch = prev && prev.c !== p.c ? `${p.c > prev.c ? "▲" : "▼"} ${prev.c}% → ${p.c}%` : null;
+    showTip(r.left + x(i), r.top + y(p.c), dd(p.d), [{ v: `up to ${p.c}%`, k: p.v, p: `by your posture rule · 5 inputs · ${i === n - 1 ? "◔ 2m" : "computed at the close · " + DOW[p.d.getUTCDay()] + " " + dm(p.d)}` }].concat(ch ? [{ v: ch, k: prev.v !== p.v ? "flip" : "ceiling change", key: false }] : [])); };
+  hit.onpointerleave = () => { $("#poX").setAttribute("visibility", "hidden"); hideTip(); };
+  $("#postureFlips").textContent = "Flips: ▼ Fri 9 Oct to cash priority, 60% → 30% · ▲ Tue 17 Nov to allowed, 20% → 40% · ceiling ▲ 60% today";
+}
+function railText(pos, lo, hi) { const C = 16, cell = (v) => clamp(Math.floor(v * C), 0, C - 1); let s = ""; const a = cell(lo), b = Math.max(a, cell(hi - 1e-9)), d = pos == null ? -1 : cell(pos); for (let i = 0; i < C; i++) s += i === d ? "●" : i >= a && i <= b ? "▒" : "─"; return s; }
+function renderTodayRows() {
+  const span = LV.target - LV.stop, pos = S.quote === "live" ? (LV.last - LV.stop) / span : null;
+  const t = railText(pos, (LV.lo - LV.stop) / span, (LV.hi - LV.stop) / span), [a, b] = t.split("●");
+  $("#nvdaRail").innerHTML = b === undefined ? `├${t}┤` : `├${a}<span class="dot">●</span>${b}┤`;
+  const live = S.quote === "live", blind = S.quote === "blind";
+  $("#nvdaRow").classList.toggle("hatch", !live); $("#nvdaRow").classList.toggle("fogrow", blind);
+  $("#amdRow").classList.toggle("hatch", blind); $("#amdRow").classList.toggle("fogrow", blind);
+  $("#nvdaAtr").textContent = live ? `${distATR.toFixed(1)} ATR` : "—"; $("#amdAtr").textContent = blind ? "—" : "0.9 ATR";
+  $("#nvdaAge").innerHTML = live ? "◔ 4s" : S.quote === "stale" ? '<span class="blank">stale 41s</span>' : "— feed blind";
+  $("#amdAge").innerHTML = blind ? "— feed blind" : "◔ 4s";
+  $("#aaplMeta").textContent = blind ? "Finnhub · alert 3m 40s ago, before the feed went blind · J-2240" : "Finnhub ◔ 4s · single source · J-2240";
+  if (blind) $("#amdRail").textContent = "├────────────▒▒────┤"; else $("#amdRail").innerHTML = '├────<span class="dot">●</span>──────▒▒────┤';
+  $("#qAtr").textContent = live ? `${distATR.toFixed(1)} ATR` : S.quote === "stale" ? "(price stale)" : "(feed blind)";
+  calmField();
+}
+// "Nothing needs you": slow, low-contrast lines on canvas. Paused when hidden or off-screen; a still frame under Reduce Motion.
+let calmRAF = 0, calmVis = true;
+function calmField() {
+  const cv = $("#calmField"); cancelAnimationFrame(calmRAF);
+  if (document.documentElement.dataset.day !== "quiet" || S.view !== "today" || !cv.clientWidth) return;
+  const dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
+  const draw = (t) => {
+    ctx.clearRect(0, 0, W, H); ctx.strokeStyle = ink; ctx.lineWidth = 1;
+    for (let k = 0; k < 9; k++) {
+      ctx.globalAlpha = 0.05 + 0.012 * (k % 3); ctx.beginPath();
+      for (let x = 0; x <= W; x += 6) {
+        const u = x / W, y = H * (0.14 + k * 0.09) + 7 * Math.sin(u * 5.2 + k * 0.7 + t * 0.00011) + 4 * Math.sin(u * 13 - k + t * 0.00007);
+        x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
+  };
+  if (reduced()) { draw(0); return; }
+  if (!calmVis || document.hidden) { draw(performance.now()); return; }
+  const loop = (t) => { draw(t); calmRAF = requestAnimationFrame(loop); };
+  calmRAF = requestAnimationFrame(loop);
+}
+const calmWake = () => (calmVis && !document.hidden ? calmField() : cancelAnimationFrame(calmRAF));
+new IntersectionObserver((es) => { calmVis = es[0].isIntersecting; calmWake(); }).observe($("#calmField"));
+document.addEventListener("visibilitychange", calmWake);
+// The posture flip: the one orchestrated moment. Words cross-dissolve; the number snaps; the delta glyph slides from below (the band moved up).
+function playFlip() {
+  const h = $("#verdict"); h.innerHTML = "";
+  const mk = (txt, cls) => { const s = document.createElement("span"); s.className = "s " + cls; txt.split(" ").forEach((w, i, arr) => { const sp = document.createElement("span"); sp.className = "w"; sp.textContent = w + (i < arr.length - 1 ? " " : ""); s.append(sp); }); h.append(s); return s; };
+  const old = mk("Cash priority.", "old"), neu = mk("New entries allowed.", "new"); neu.setAttribute("aria-hidden", "true"); old.setAttribute("aria-hidden", "true");
+  const sr = document.createElement("span"); sr.className = "sr-only"; sr.textContent = "New entries allowed."; h.append(sr);
+  $("#vCeil").textContent = "40%"; $("#vWas").textContent = "· was: Cash priority";
+  const glyph = $("#vDelta"); const rm = reduced();
+  [...old.children].forEach((w, i) => w.animate([{ opacity: 1 }, { opacity: 0 }], { duration: rm ? 200 : 180, delay: rm ? 0 : i * 40, fill: "forwards", easing: "ease-out" }));
+  [...neu.children].forEach((w, i) => w.animate([{ opacity: 0 }, { opacity: 1 }], { duration: rm ? 200 : 200, delay: rm ? 0 : 90 + i * 45, fill: "backwards", easing: "ease-out" }));
+  glyph.animate(rm ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 280, delay: rm ? 0 : 120, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+  setTimeout(() => { old.remove(); }, 420);
+}
+function playReveal() { const b = $("#todayBody"); b.classList.remove("reveal"); void b.offsetWidth; b.classList.add("reveal"); }
+$("#replayFlip").addEventListener("click", playFlip);
+$("#replayOpen").addEventListener("click", playReveal);
+
+// ---------------------------------------------------------------- MARKET: breadth and regime board
+const LANES = [
+  { k: "breadth", name: "Breadth index", unit: "0–100, 8-day", src: "Monty breadth data", dom: [0, 100], fmt: (v) => String(v) },
+  { k: "uptrend", name: "Uptrend ratio", unit: "% of ~2,800 US stocks in an uptrend", src: "Monty uptrend ratios", dom: [0, 60], fmt: (v) => v + "%" },
+  { k: "dist", name: "Distribution days", unit: "SPY, last 25 sessions · ticks mark each day", src: "FMP end of day · SPY", dom: [0, 8], fmt: (v) => String(v), kind: "step" },
+  { k: "ftd", name: "Follow-through day", unit: "state", kind: "empty" },
+  { k: "crypto", name: "Crypto regime", unit: "0–100, 100 = risk-on", src: "CoinGecko and funding rates", dom: [0, 100], fmt: (v) => String(v), stale: true },
+];
+let BG = null;
+function renderBoard() {
+  const box = $("#board"), W = box.clientWidth; if (!W) return;
+  const EW = 92, X1 = W - EW, LH = 106, PH = 64, TOP = 22, H = LANES.length * LH + 22, n = B.b - B.a, step = X1 / n, x = (i) => (i - B.a + 0.5) * step;
+  BG = { W, X1, LH, PH, TOP, H, step, x, n };
+  let s = `<svg class="chart" width="${W}" height="${H}" role="img" aria-label="Breadth and regime board, ${dd(BS[B.a])} to ${dd(BS[B.b - 1])}. Use Show as table for every value.">`;
+  LANES.forEach((L, k) => {
+    const o = k * LH, y0 = o + TOP, y1 = y0 + PH;
+    // Lanes fit their visible range, rounded to tens and labelled at both ends; distribution days keep a fixed 0–8.
+    let dom = L.dom; if (L.dom && L.kind !== "step") { const w = market[L.k].slice(B.a, B.b); dom = [Math.max(L.dom[0], Math.floor(Math.min(...w) / 10) * 10), Math.min(L.dom[1], Math.ceil(Math.max(...w) / 10) * 10)]; }
+    const y = (v) => y1 - (v - dom[0]) / (dom[1] - dom[0]) * PH;
+    s += `<text x="0" y="${o + 12}" class="tx" style="font-weight:600;font-size:12px">${L.name}</text><text x="${L.name.length * 7 + 10}" y="${o + 12}">${L.unit}</text>`;
+    if (L.kind === "empty") { s += `<line class="base" x1="0" x2="${X1}" y1="${y1}" y2="${y1}"/><text x="0" y="${y0 + 26}" class="tx">No data on the free stack.</text><text x="0" y="${y0 + 42}">It needs S&amp;P 500 and Nasdaq index history with volume, which is on a paid FMP plan. Nothing is drawn rather than a guess.</text>`; s += `<text x="${X1 + 12}" y="${y0 + 30}">no data</text>`; return; }
+    const v = market[L.k];
+    s += `<line class="grid" x1="0" x2="${X1}" y1="${y(dom[1])}" y2="${y(dom[1])}"/><line class="base" x1="0" x2="${X1}" y1="${y1}" y2="${y1}"/><text x="${X1 - 4}" y="${y(dom[1]) + 11}" text-anchor="end">${L.fmt(dom[1])}</text><text x="${X1 - 4}" y="${y1 - 4}" text-anchor="end">${L.fmt(dom[0])}</text>`;
+    const lastI = L.stale ? B.b - 2 : B.b - 1;
+    if (L.kind === "step") { let d = ""; for (let i = B.a; i < B.b; i++) d += (i === B.a ? `M${x(i) - step / 2} ${y(v[i])}` : `L${x(i) - step / 2} ${y(v[i - 1])}L${x(i) - step / 2} ${y(v[i])}`); d += `L${x(B.b - 1) + step / 2} ${y(v[B.b - 1])}`; s += `<path class="area" d="${d}L${x(B.b - 1) + step / 2} ${y1}L${x(B.a) - step / 2} ${y1}Z"/><path class="line" d="${d}" style="stroke-width:1.5"/>`; for (let i = B.a; i < B.b; i++) if (market.ddEv[i]) s += `<line class="base" style="stroke:var(--ink)" x1="${x(i)}" x2="${x(i)}" y1="${y1 + 2}" y2="${y1 + 6}"/>`; }
+    else { let d = ""; for (let i = B.a; i <= Math.min(lastI, B.b - 1); i++) d += (i === B.a ? "M" : "L") + x(i).toFixed(1) + " " + y(v[i]).toFixed(1); s += `<path class="line" d="${d}" style="stroke-width:1.5"/>`; }
+    if (L.stale && B.b === 252) { const sx = x(250) + step / 2; s += `<rect class="stale-r" x="${sx}" y="${y0}" width="${X1 - sx}" height="${PH}"/><text x="${X1 + 12}" y="${y0 + 22}" class="tx">stale 3h</text><text x="${X1 + 12}" y="${y0 + 36}">not shown</text>`; }
+    else { const vi = B.b - 1; if (L.kind !== "step") s += `<circle class="end-dot" cx="${x(vi)}" cy="${y(v[vi])}" r="3.5"/>`; s += `<text x="${X1 + 12}" y="${y(v[vi]) + 5}" class="strong" style="font-size:13px">${L.fmt(v[vi])}<tspan class="pv" style="font-size:11px;font-weight:400"> ${L.src}</tspan></text><text x="${X1 + 12}" y="${y(v[vi]) + 19}">close · ${DOW[BS[vi].getUTCDay()]}</text>`; }
+  });
+  let lm = -1; for (let i = B.a; i < B.b; i++) { const m = BS[i].getUTCMonth(); if (m !== lm) { if (i > B.a) s += `<text x="${x(i) + 3}" y="${H - 4}">${MON[m]}</text><line class="base" x1="${x(i)}" x2="${x(i)}" y1="${H - 18}" y2="${H - 14}"/>`; lm = m; } }
+  s += `<g id="bX" visibility="hidden"><line class="xh" y1="${TOP}" y2="${H - 20}"/></g><rect id="bSel" class="sel" y="${TOP}" height="${H - 20 - TOP}" width="0" visibility="hidden"/><rect class="hit" id="bHit" x="0" y="0" width="${X1}" height="${H - 18}"/></svg>`;
+  box.innerHTML = s; bindBoard();
+  const b = market.breadth, last = 251, wk = b[last] - b[last - 5], dq = market.dist[last];
+  $("#mkLede").textContent = `Breadth index ${b[last]}, ${wk >= 0 ? "▲" : "▼"} ${Math.abs(wk)} in five sessions, with ${dq} distribution days in the last 25.`;
+  $("#boardDeck").textContent = `The uptrend ratio is ${market.uptrend[last]}%; crypto's latest regime value is stale, so it is not shown.`;
+}
+function boardRows(i) {
+  return LANES.map((L) => {
+    if (L.kind === "empty") return { v: "no data", k: L.name, p: "not on the free stack", key: false };
+    if (L.stale && i === 251) return { v: "stale 3h", k: L.name, p: `${L.src} · last pull 06:40 ET`, key: false };
+    return { v: L.fmt(market[L.k][i]), k: L.name, p: `${L.src} · close · ${DOW[BS[i].getUTCDay()]} ${dm(BS[i])}` };
+  });
+}
+let bHover = null;
+function boardTip(i) { const g = BG, r = $("#board").getBoundingClientRect(); $("#bX").setAttribute("visibility", "visible"); $("#bX line").setAttribute("x1", g.x(i)); $("#bX line").setAttribute("x2", g.x(i)); showTip(r.left + g.x(i), r.top + 40, dd(BS[i]), boardRows(i)); }
+function bindBoard() {
+  const hit = $("#bHit"), box = $("#board"), g = BG; let drag = null;
+  const idx = (cx) => clamp(Math.floor((cx - box.getBoundingClientRect().left) / g.step) + B.a, B.a, B.b - 1);
+  hit.onpointermove = (e) => { if (drag != null) { const r = box.getBoundingClientRect(), a = Math.min(drag, e.clientX - r.left), b = Math.max(drag, e.clientX - r.left); const s = $("#bSel"); s.setAttribute("x", a); s.setAttribute("width", b - a); s.setAttribute("visibility", "visible"); hideTip(); return; } bHover = idx(e.clientX); boardTip(bHover); };
+  hit.onpointerleave = () => { if (drag == null) { $("#bX").setAttribute("visibility", "hidden"); hideTip(); } };
+  hit.onpointerdown = (e) => { drag = e.clientX - box.getBoundingClientRect().left; hit.setPointerCapture(e.pointerId); };
+  hit.onpointerup = (e) => { const r = box.getBoundingClientRect(), x1 = e.clientX - r.left; if (drag != null && Math.abs(x1 - drag) > 8) { const a = idx(Math.min(drag, x1) + r.left), b = idx(Math.max(drag, x1) + r.left) + 1; if (b - a >= 8) { B.a = a; B.b = b; } drag = null; renderBoard(); return; } drag = null; };
+  hit.ondblclick = () => { B.a = 252 - S.boardN; B.b = 252; renderBoard(); };
+}
+$("#board").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") { bHover = clamp((bHover ?? B.b - 1) + (e.key === "ArrowLeft" ? -1 : 1), B.a, B.b - 1); boardTip(bHover); e.preventDefault(); }
+  if (e.key === "Escape") { $("#bX")?.setAttribute("visibility", "hidden"); hideTip(); }
+});
+$("#board").addEventListener("blur", () => { $("#bX")?.setAttribute("visibility", "hidden"); hideTip(); });
+
+// sector rotation heatmap
+function renderHeat() {
+  const box = $("#heat"), W = Math.min(box.clientWidth, 780); if (!W) return;
+  const LW = 176, RW = 96, gap = 2, cw = (W - LW - RW) / 12, ch = 24, H = SECTORS.length * (ch + gap) + 24;
+  const order = SECTORS.map((s, k) => k).sort((a, b) => heat[b][11] - heat[a][11]);
+  let s = `<svg class="chart" width="${W}" height="${H}" role="img" aria-label="Sector uptrend ratio by week, 12 weeks to 27 November.">`;
+  WEEKS.forEach((w, j) => { if (j % 2 === 1 || j === 11) s += `<text x="${LW + j * cw + cw / 2}" y="12" text-anchor="middle">${dm(w)}</text>`; });
+  order.forEach((k, r) => { const yy = 20 + r * (ch + gap);
+    s += `<text x="0" y="${yy + 16}" class="tx">${SECTORS[k]}</text>`;
+    heat[k].forEach((v, j) => { s += `<rect class="cell" data-k="${k}" data-j="${j}" x="${LW + j * cw}" y="${yy}" width="${cw - gap}" height="${ch}" rx="3" fill="${mixSeq((v - 10) / 50)}"/>`; });
+    const dv = heat[k][11] - heat[k][10]; s += `<text x="${LW + 12 * cw + 10}" y="${yy + 16}" class="strong">${heat[k][11]}%</text><text x="${LW + 12 * cw + 46}" y="${yy + 16}">${dv > 0 ? "▲" : dv < 0 ? "▼" : "·"} ${Math.abs(dv)}</text>`; });
+  s += `</svg>`; box.innerHTML = s;
+  box.onpointermove = (e) => { const c = e.target.closest?.(".cell"); $$(".cell.hover", box).forEach((x) => x.classList.remove("hover")); if (!c) return hideTip(); c.classList.add("hover"); const k = +c.dataset.k, j = +c.dataset.j, dv = j ? heat[k][j] - heat[k][j - 1] : null;
+    showTip(e.clientX, e.clientY, `${SECTORS[k]} · week to Fri ${dm(WEEKS[j])}`, [{ v: heat[k][j] + "%", k: "in an uptrend", p: `Monty uptrend ratios · close · Fri ${dm(WEEKS[j])}` }].concat(dv != null ? [{ v: `${dv > 0 ? "▲" : dv < 0 ? "▼" : "·"} ${Math.abs(dv)} pts`, k: "vs prior week", key: false }] : [])); };
+  box.onpointerleave = () => { $$(".cell.hover", box).forEach((x) => x.classList.remove("hover")); hideTip(); };
+  $("#heatLegend").innerHTML = `<span>10% or less</span>${[0, .17, .33, .5, .67, .83, 1].map((t) => `<svg width="22" height="10"><rect width="22" height="10" rx="2" fill="${mixSeq(t)}"/></svg>`).join("")}<span>60%</span><span style="margin-left:8px">more contrast = more of the sector in an uptrend</span>`;
+  const top = order[0], bot = order[order.length - 1], riser = SECTORS.map((_, k) => k).sort((a, b) => (heat[b][11] - heat[b][7]) - (heat[a][11] - heat[a][7]))[0];
+  const rise = `▲ ${heat[riser][11] - heat[riser][7]} pts over four weeks`; $("#heatDeck").textContent = riser === top ? `${SECTORS[top]} leads at ${heat[top][11]}%, ${rise}; ${SECTORS[bot]} trails at ${heat[bot][11]}%.` : `${SECTORS[top]} leads at ${heat[top][11]}%; ${SECTORS[riser]} rose most, ${rise}; ${SECTORS[bot]} trails at ${heat[bot][11]}%.`;
+}
+
+// correlation matrix (lower triangle, names on the diagonal)
+function renderCorr() {
+  const box = $("#corr"), n = NAMES.length, c = 50, gap = 2, W = n * c, H = n * c;
+  let s = `<svg class="chart" width="${W}" height="${H}" role="img" aria-label="Correlation of daily returns among your names over 60 sessions. Use Show as table for every value.">`;
+  for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) {
+    const x = j * c, y = i * c;
+    if (i === j) { s += `<text x="${x + c / 2}" y="${y + c / 2 + 4}" text-anchor="middle" class="${NAMES[i].role === "held" ? "strong" : "tx"}" style="font-size:11px">${NAMES[i].t}</text>`; continue; }
+    const r = CORR[i][j];
+    if (r == null) { s += `<rect class="cell empty" data-i="${i}" data-j="${j}" x="${x + 1}" y="${y + 1}" width="${c - gap - 1}" height="${c - gap - 1}" rx="4"/><text x="${x + c / 2}" y="${y + c / 2 + 4}" text-anchor="middle" style="pointer-events:none">—</text>`; continue; }
+    s += `<rect class="cell" data-i="${i}" data-j="${j}" x="${x}" y="${y}" width="${c - gap}" height="${c - gap}" rx="4" fill="${mixDiv(r)}"/>`;
+    { const lbl = (r < 0 ? MINUS : "") + Math.abs(r).toFixed(2), w = lbl.length * 6.6 + 8; s += `<rect x="${x + (c - gap - w) / 2}" y="${y + c / 2 - 8.5}" width="${w}" height="15" rx="4" style="fill:var(--content);pointer-events:none"/><text x="${x + (c - gap) / 2}" y="${y + c / 2 + 3.5}" text-anchor="middle" style="fill:var(--ink);font-weight:${Math.abs(r) >= 0.7 ? 600 : 400};pointer-events:none">${lbl}</text>`; }
+  }
+  s += `</svg>`; box.innerHTML = s;
+  box.onpointermove = (e) => { const el = e.target.closest?.(".cell"); $$(".cell.hover", box).forEach((x) => x.classList.remove("hover")); if (!el) return hideTip(); el.classList.add("hover"); const i = +el.dataset.i, j = +el.dataset.j, r = CORR[i][j];
+    showTip(e.clientX, e.clientY, `${NAMES[i].t} × ${NAMES[j].t}`, [r == null ? { v: "too few sessions", k: "", p: "CRWD: 12 shared sessions since you added it to the watchlist; a pair needs 30", key: false } : { v: (r < 0 ? MINUS : "") + Math.abs(r).toFixed(2), k: "60 sessions of daily returns", p: "your tape · Finnhub" + (i === 7 || j === 7 ? " and Coinbase" : "") + " closes · close · Mon 30 Nov" }]); };
+  box.onpointerleave = () => { $$(".cell.hover", box).forEach((x) => x.classList.remove("hover")); hideTip(); };
+  const pairs = []; for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) if (CORR[i][j] != null && CORR[i][j] >= 0.7) pairs.push([NAMES[i].t, NAMES[j].t, CORR[i][j]]);
+  pairs.sort((a, b) => b[2] - a[2]);
+  $("#corrSide").innerHTML = `<h2 class="label">At or above your 0.7 rule</h2><ul style="margin-top:6px">${pairs.map(([a, b, r]) => `<li><span>${a} · ${b}</span>${N(r.toFixed(2), "your tape · Finnhub closes", "close · Mon 30 Nov", `${a} × ${b}, 60 sessions`)}</li>`).join("")}</ul>
+    <p class="meta" style="margin-top:14px"><b style="color:var(--ink)">Bold</b> names are held. CRWD shows “—”: 12 shared sessions so far, and a pair needs 30. Nothing is estimated.</p>`;
+  $("#corrDeck").textContent = `${pairs.length} pairs sit at or above your 0.7 rule, all among the semis.`;
+  $("#corrLegend").innerHTML = `<span>${MINUS}1 opposite</span>${[-1, -.66, -.33, 0, .33, .66, 1].map((t) => `<svg width="22" height="10"><rect width="22" height="10" rx="2" fill="${mixDiv(t)}"/></svg>`).join("")}<span>+1 together</span><span style="margin-left:8px">every value printed; ±0.7 and beyond in bold</span>`;
+}
+
+// the next two weeks
+const EV = [
+  { d: "2026-12-03", time: "10:00", name: "ISM Services", kind: "macro", src: "FXMacroData", mode: "no event window", touch: "US holdings · no event window" },
+  { d: "2026-12-04", time: "08:30", name: "Nonfarm payrolls", kind: "macro", src: "FXMacroData", mode: "event mode 08:00–08:45", touch: "<span class='held'>AAPL MSFT AMD</span> · plans NVDA TSLA" },
+  { d: "2026-12-08", time: "AMC", name: "ORCL earnings", kind: "earn", src: "Finnhub", touch: "none of yours · nearest MSFT 0.58" },
+  { d: "2026-12-09", time: "14:00", name: "FOMC decision", kind: "macro", src: "Federal Reserve calendar", mode: "event mode 13:30–14:15", touch: "<span class='held'>all 4 holdings</span> · 3 plans" },
+  { d: "2026-12-10", time: "08:30", name: "CPI · November", kind: "macro", src: "FXMacroData", mode: "event mode 08:00–08:45", touch: "<span class='held'>all 4 holdings</span> · 3 plans" },
+  { d: "2026-12-10", time: "AMC", name: "AVGO earnings", kind: "earn", src: "Finnhub", touch: () => `AVGO watch · plan NVDA via ${CORR[2][0].toFixed(2)} · <span class="held">AMD</span> via ${CORR[2][1].toFixed(2)}` },
+  { d: "2026-12-10", time: "AMC", name: "ADBE earnings", kind: "earn", src: "Finnhub", touch: "none of yours" },
+  { d: "2026-12-11", time: "08:30", name: "PPI", kind: "macro", src: "FXMacroData", mode: "no event window", touch: "US holdings · no event window" },
+  { d: "2026-12-15", time: "08:30", name: "Retail sales", kind: "macro", src: "FXMacroData", mode: "no event window", touch: "US holdings · no event window" },
+];
+function renderEvents() {
+  const days = []; for (let t = Date.parse("2026-12-02"); t <= Date.parse("2026-12-15"); t += DAY) days.push(new Date(t));
+  const we = (d) => d.getUTCDay() === 0 || d.getUTCDay() === 6;
+  let h = `<table class="tl"><caption class="sr-only">Scheduled releases and earnings, Wednesday 2 to Tuesday 15 December, and which of your names each touches.</caption><thead><tr><th class="l" style="width:230px">Event</th>`;
+  days.forEach((d) => (h += `<th class="${we(d) ? "we" : ""} ${iso(d) === "2026-12-10" ? "exp" : ""}" style="width:34px">${DOW[d.getUTCDay()][0]}<br>${d.getUTCDate()}</th>`));
+  h += `<th class="l" style="padding-left:16px">Touches</th></tr></thead><tbody>`;
+  EV.forEach((e, k) => { h += `<tr data-ev="${k}"><td class="l"><span class="meta" style="display:inline-block;width:42px">${e.time}</span>${e.name}</td>`;
+    days.forEach((d) => (h += `<td class="${we(d) ? "we" : ""} ${iso(d) === "2026-12-10" ? "exp" : ""}">${iso(d) === e.d ? `<span class="dotm ${e.kind === "macro" ? "macro" : ""}" role="img" aria-label="${e.kind === "macro" ? "macro release" : "earnings"} on ${dd(d)}"></span>` : ""}</td>`));
+    h += `<td class="touch">${typeof e.touch === "function" ? e.touch() : e.touch}</td></tr>`; });
+  h += `</tbody></table><p class="meta" style="margin-top:8px">The column ruled on Thu 10 Dec is the day your NVDA plan expires.</p>`;
+  $("#events").innerHTML = h;
+  $("#events").onpointermove = (ev) => { const tr = ev.target.closest?.("tr[data-ev]"); if (!tr) return hideTip(); const e = EV[+tr.dataset.ev];
+    showTip(ev.clientX, ev.clientY, `${dd(new Date(e.d + "T00:00:00Z"))} · ${e.time}${e.time.includes(":") ? " ET" : ""}`, [{ v: e.name, k: e.mode || "earnings", p: `${e.src} · as of Tue 1 Dec 06:00 ET${e.src === "FXMacroData" ? " · free tier, 15 min late" : ""}`, key: false }]); };
+  $("#events").onpointerleave = hideTip;
+}
+
+// ---------------------------------------------------------------- ME: equity, histogram, excursions, setups, calibration, time of day
+const inSel = (p) => !S.sel || (+p.d >= S.sel[0] && +p.d <= S.sel[1]);
+const selPlans = () => plans.filter(inSel);
+let EG = null, eHover = null;
+function renderEq() {
+  const box = $("#eq"), W = box.clientWidth; if (!W) return;
+  const AX = 44, X1 = W - AX, T = 16, Bt = 250, H = 274, t0 = Date.parse("2026-01-02"), t1 = Date.parse("2026-12-01");
+  const x = (d) => (+d - t0) / (t1 - t0) * X1; let lo = 0, hi = 0; plans.forEach((p) => { lo = Math.min(lo, p.cum); hi = Math.max(hi, p.cum); });
+  lo = Math.floor(lo - 1); hi = Math.ceil(hi + 1); const y = (v) => T + (hi - v) / (hi - lo) * (Bt - T);
+  EG = { x, y, X1, T, Bt, t0, t1 };
+  // deepest fall
+  let peak = 0, pk = -1, dd0 = 0, a = -1, b = -1; plans.forEach((p, i) => { if (p.cum > peak) { peak = p.cum; pk = i; } if (p.cum - peak < dd0) { dd0 = p.cum - peak; a = pk; b = i; } });
+  EG.dd = { v: dd0, a, b };
+  let s = `<svg class="chart" width="${W}" height="${H}" role="img" aria-label="Cumulative R across ${plans.length} closed plans in 2026, ending at ${fR(plans.at(-1).cum)}.">`;
+  for (const v of ticks(lo, hi, 5)) s += `<line class="${v === 0 ? "base" : "grid"}" x1="0" x2="${X1}" y1="${y(v)}" y2="${y(v)}"/><text x="${X1 + 8}" y="${y(v) + 4}">${v === 0 ? "0R" : sg(v, 0)}</text>`;
+  if (a >= 0) { const xa = a >= 0 ? x(plans[a].d) : 0, xb = x(plans[b].d); s += `<rect x="${xa}" y="${T}" width="${xb - xa}" height="${Bt - T}" fill="var(--wash)"/><text x="${xa + 6}" y="${Bt - 8}" style="fill:var(--ink)">deepest fall ${fR(dd0)}</text>`; }
+  let d = `M0 ${y(0)}`; plans.forEach((p) => { d += `L${x(p.d).toFixed(1)} ${y(p.cum - p.R).toFixed(1)}L${x(p.d).toFixed(1)} ${y(p.cum).toFixed(1)}`; }); d += `L${X1} ${y(plans.at(-1).cum)}`;
+  s += `<path class="area" d="${d}L${X1} ${y(0)}L0 ${y(0)}Z" style="opacity:.8"/><path class="line" d="${d}"/>`;
+  // Points only for the brushed stretch; the line alone carries the curve.
+  if (S.sel) plans.filter(inSel).forEach((p) => (s += `<circle class="pt" cx="${x(p.d)}" cy="${y(p.cum)}" r="3"/>`));
+  s += `<circle class="end-dot" cx="${x(plans.at(-1).d)}" cy="${y(plans.at(-1).cum)}" r="4"/>`;
+  let lm = -1; for (let t = t0; t < t1; t += DAY) { const dt = new Date(t), m = dt.getUTCMonth(); if (m !== lm) { s += `<text x="${x(dt) + 3}" y="${H - 6}">${MON[m]}</text><line class="base" x1="${x(dt)}" x2="${x(dt)}" y1="${Bt}" y2="${Bt + 4}"/>`; lm = m; } }
+  const sx0 = S.sel ? x(S.sel[0]) : 0, sx1 = S.sel ? x(S.sel[1]) : 0;
+  s += `<rect id="eSel" class="sel" y="${T}" height="${Bt - T}" x="${sx0}" width="${sx1 - sx0}" visibility="${S.sel ? "visible" : "hidden"}"/>`;
+  s += `<text x="${X1 + 8}" y="${y(plans.at(-1).cum) - 8}" class="strong">${fR(plans.at(-1).cum)}<tspan class="pv" style="font-weight:400"> your journal</tspan></text>`;
+  s += `<g id="eX" visibility="hidden"><line class="xh" y1="${T}" y2="${Bt}"/><circle class="xh-dot" r="5"/></g><rect class="hit" id="eHit" x="0" y="0" width="${X1}" height="${Bt}"/></svg>`;
+  box.innerHTML = s;
+  const hit = $("#eHit"); let drag = null;
+  const near = (cx) => { const r = box.getBoundingClientRect(), px = cx - r.left; let bi = 0, bd = Infinity; plans.forEach((p, i) => { const dx = Math.abs(x(p.d) - px); if (dx < bd) { bd = dx; bi = i; } }); return bi; };
+  hit.onpointermove = (e) => { const r = box.getBoundingClientRect();
+    if (drag != null) { const a = Math.min(drag, e.clientX - r.left), b = Math.max(drag, e.clientX - r.left), sel = $("#eSel"); sel.setAttribute("x", a); sel.setAttribute("width", b - a); sel.setAttribute("visibility", "visible"); hideTip(); return; }
+    eqAt(near(e.clientX)); };
+  const eqAt = (i) => { const r = box.getBoundingClientRect(), p = plans[i]; eHover = i; $("#eX").setAttribute("visibility", "visible"); $("#eX line").setAttribute("x1", x(p.d)); $("#eX line").setAttribute("x2", x(p.d)); $("#eX circle").setAttribute("cx", x(p.d)); $("#eX circle").setAttribute("cy", y(p.cum));
+    showTip(r.left + x(p.d), r.top + y(p.cum), `${p.id} · closed ${dd(p.d)}`, [{ v: fR(p.R), k: `${p.t} · ${SETUPS[p.setup]}`, p: `your journal · frozen at the close · ${dd(p.d)}` }, { v: fR(p.cum), k: "cumulative", key: false }]); };
+  box.onkeydown = (e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { eqAt(clamp((eHover ?? plans.length) + (e.key === "ArrowLeft" ? -1 : 1), 0, plans.length - 1)); e.preventDefault(); } };
+  box.onblur = () => { $("#eX")?.setAttribute("visibility", "hidden"); hideTip(); };
+  hit.onpointerleave = () => { if (drag == null) { $("#eX").setAttribute("visibility", "hidden"); hideTip(); } };
+  hit.onpointerdown = (e) => { drag = e.clientX - box.getBoundingClientRect().left; hit.setPointerCapture(e.pointerId); };
+  hit.onpointerup = (e) => { const r = box.getBoundingClientRect(), x1 = e.clientX - r.left;
+    if (drag != null && Math.abs(x1 - drag) > 8) { const inv = (px) => EG.t0 + px / X1 * (EG.t1 - EG.t0); S.sel = [inv(Math.min(drag, x1)), inv(Math.max(drag, x1))]; if (!selPlans().length) S.sel = null; }
+    else if (S.sel) S.sel = null;
+    drag = null; renderMe(); };
+}
+function renderHist() {
+  const box = $("#hist"), W = Math.min(box.clientWidth, 780); if (!W) return;
+  const AX = 40, X1 = W - AX, T = 18, Bt = 190, H = 214, lo = -1.5, hi = 4.5, nb = 12, bw = X1 / nb, x = (v) => (v - lo) / (hi - lo) * X1;
+  const cnt = (arr) => { const c = new Array(nb).fill(0); arr.forEach((p) => c[clamp(Math.floor((p.R - lo) / 0.5), 0, nb - 1)]++); return c; };
+  const all = cnt(plans), sel = cnt(selPlans()), mx = Math.max(...all), y = (v) => Bt - v / (mx + 1) * (Bt - T);
+  let s = `<svg class="chart" width="${W}" height="${H}" role="img" aria-label="Histogram of R-multiples for ${plans.length} closed plans.">`;
+  for (const v of ticks(0, mx + 1, 4)) s += `<line class="grid" x1="0" x2="${X1}" y1="${y(v)}" y2="${y(v)}"/><text x="${X1 + 8}" y="${y(v) + 4}">${v}</text>`;
+  const w = Math.min(24, bw - 2);
+  all.forEach((c, k) => { const cx = k * bw + bw / 2; if (c) s += `<path class="bar ${S.sel ? "ctx" : ""}" data-k="${k}" d="${barPath(cx - w / 2, y(c), w, Bt - y(c))}"/>`; if (S.sel && sel[k]) s += `<path class="bar" data-k="${k}" d="${barPath(cx - w / 2, y(sel[k]), w, Bt - y(sel[k]))}"/>`; });
+  const mean = selPlans().reduce((a, p) => a + p.R, 0) / Math.max(1, selPlans().length);
+  s += `<line class="base" x1="0" x2="${X1}" y1="${Bt}" y2="${Bt}"/><line class="mark-v" x1="${x(0)}" x2="${x(0)}" y1="${T - 8}" y2="${Bt}"/><line class="xh" x1="${x(mean)}" x2="${x(mean)}" y1="${T - 8}" y2="${Bt}" style="stroke:var(--ink)"/><text x="${x(mean) + 4}" y="${T - 2}" class="tx">mean ${fR(mean)}</text>`;
+  for (let v = -1; v <= 4; v++) s += `<text x="${x(v)}" y="${H - 4}" text-anchor="middle">${v === 0 ? "0R" : sg(v, 0)}</text>`;
+  const mk = all.indexOf(mx); s += `<text x="${mk * bw + bw / 2}" y="${y(mx) - 5}" text-anchor="middle" class="tx">${mx}</text>`;
+  s += `</svg>`; box.innerHTML = s;
+  box.onpointermove = (e) => { const r = box.getBoundingClientRect(), k = clamp(Math.floor((e.clientX - r.left) / bw), 0, nb - 1); if (e.clientX - r.left > X1) return hideTip(); const a = lo + k * 0.5;
+    showTip(e.clientX, e.clientY, `${sg(a, 1)}R to ${sg(a + 0.5, 1)}R`, [{ v: String(all[k]), k: "closed plans", p: JSRC }].concat(S.sel ? [{ v: String(sel[k]), k: "in selection", key: false }] : [])); };
+  box.onpointerleave = hideTip;
+  const sp = selPlans(), wins = sp.filter((p) => p.R > 0).length;
+  $("#histDeck").textContent = `${wins} of ${sp.length} closed above 0R; the average close was ${fR(mean)}.`;
+}
+const barPath = (x, y, w, h) => { const r = Math.min(4, h, w / 2); return `M${x} ${y + h}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h}Z`; };
+function renderMae() {
+  const box = $("#mae"), W = Math.min(box.clientWidth, 780); if (!W) return;
+  const AX = 40, X1 = W - AX, T = 12, Bt = 276, H = 300, x = (v) => (v + 1.6) / 1.6 * X1, y = (v) => Bt - v / 5.5 * (Bt - T);
+  let s = `<svg class="chart" width="${W}" height="${H}" role="img" aria-label="Maximum adverse against maximum favourable excursion for each closed plan, in R.">`;
+  for (const v of [0, 1, 2, 3, 4, 5]) s += `<line class="${v ? "grid" : "base"}" x1="0" x2="${X1}" y1="${y(v)}" y2="${y(v)}"/><text x="${X1 + 8}" y="${y(v) + 4}">${v ? "+" + v : "0R"}</text>`;
+  for (const v of [-1.5, -1, -0.5, 0]) s += `<text x="${x(v)}" y="${H - 4}" text-anchor="middle">${v ? MINUS + Math.abs(v) : "0R"}</text>`;
+  s += `<line class="lv inv" x1="${x(-1)}" x2="${x(-1)}" y1="${T}" y2="${Bt}" style="stroke:var(--ink-2)"/><text x="${x(-1) + 5}" y="${T + 10}">1R against: your stop</text>`;
+  s += `<text x="${X1 - 4}" y="${T + 10}" text-anchor="end">up: best point · left: worst point</text>`;
+  plans.forEach((p, i) => (s += `<circle class="pt ${p.R > 0 ? "" : "open"} ${S.sel && !inSel(p) ? "dim" : ""}" cx="${x(clamp(p.mae, -1.6, 0))}" cy="${y(clamp(p.mfe, 0, 5.5))}" r="4.5"/>`));
+  s += `<circle id="mH" r="8" fill="none" stroke="var(--ink)" stroke-width="1.5" visibility="hidden"/></svg>`;
+  box.innerHTML = s;
+  box.onpointermove = (e) => { const r = box.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top; let bi = -1, bd = 24 * 24;
+    plans.forEach((p, i) => { const d = (x(clamp(p.mae, -1.6, 0)) - px) ** 2 + (y(clamp(p.mfe, 0, 5.5)) - py) ** 2; if (d < bd) { bd = d; bi = i; } });
+    const h = $("#mH"); if (bi < 0) { h.setAttribute("visibility", "hidden"); return hideTip(); } const p = plans[bi];
+    h.setAttribute("cx", x(clamp(p.mae, -1.6, 0))); h.setAttribute("cy", y(clamp(p.mfe, 0, 5.5))); h.setAttribute("visibility", "visible");
+    showTip(e.clientX, e.clientY, `${p.id} · ${p.t} · ${SETUPS[p.setup]}`, [{ v: fR(p.mae), k: "worst point (MAE)", p: `your tape · 1-minute bars · frozen ${dd(p.d)}` }, { v: fR(p.mfe), k: "best point (MFE)", key: false }, { v: fR(p.R), k: "closed at", key: false, p: JSRC }]); };
+  box.onpointerleave = () => { $("#mH")?.setAttribute("visibility", "hidden"); hideTip(); };
+  const sp = selPlans(), gave = sp.filter((p) => p.R <= 0 && p.mfe >= 1).length;
+  $("#maeDeck").textContent = `${gave} of ${sp.length} closed at or below 0R after being ${fR(1)} or more in favour at some point.`;
+}
+function groupStats() {
+  const sp = selPlans(), keys = S.groupby === "setup" ? SETUPS : ["allowed", "cash priority"];
+  return keys.map((name, k) => { const g = sp.filter((p) => (S.groupby === "setup" ? p.setup : p.regime) === k); const n = g.length, w = g.filter((p) => p.R > 0).length; return { name, n, win: n ? w / n * 100 : 0, exp: n ? g.reduce((a, p) => a + p.R, 0) / n : 0 }; });
+}
+function renderSetup() {
+  const box = $("#setup"), W = Math.min(box.clientWidth, 780); if (!W) return;
+  const rows = groupStats(), LW = 150, CW = (W - LW - 70) / 2, RH = 40, H = rows.length * RH + 28;
+  const xw = (v) => LW + v / 100 * (CW - 30), x0 = LW + CW + 10, xe = (v) => x0 + (v + 1) / 2 * (CW - 30);
+  let s = `<svg class="chart" width="${W}" height="${H}" role="img" aria-label="Win rate and expectancy by ${S.groupby}.">`;
+  s += `<text x="${LW}" y="12">Win rate</text><text x="${x0}" y="12">Expectancy, R a plan</text><line class="base" x1="${xe(0)}" x2="${xe(0)}" y1="18" y2="${H - 4}"/><text x="${xe(0)}" y="${H}" text-anchor="middle">0R</text>`;
+  rows.forEach((r, k) => { const yy = 24 + k * RH;
+    s += `<text x="0" y="${yy + 15}" class="tx">${r.name}</text><text x="0" y="${yy + 29}">n ${r.n}</text>`;
+    if (r.n < 10) { s += `<text x="${LW}" y="${yy + 15}">n ${r.n} · shown at 10</text>`; return; }
+    s += `<rect x="${LW}" y="${yy + 6}" width="${CW - 30}" height="12" rx="3" fill="var(--grid)"/><rect class="bar" x="${LW}" y="${yy + 6}" width="${xw(r.win) - LW}" height="12" rx="3"/><text x="${xw(r.win) + 6}" y="${yy + 16}" class="tx">${Math.round(r.win)}%</text>`;
+    const a = Math.min(xe(0), xe(clamp(r.exp, -1, 1))), b = Math.max(xe(0), xe(clamp(r.exp, -1, 1)));
+    s += `<rect class="bar" x="${a}" y="${yy + 6}" width="${Math.max(1, b - a)}" height="12" rx="3" style="fill:${r.exp >= 0 ? "var(--ink)" : "var(--ink-2)"}"/><text x="${r.exp >= 0 ? b + 6 : a - 6}" y="${yy + 16}" text-anchor="${r.exp >= 0 ? "start" : "end"}" class="tx">${fR(r.exp)}</text>`; });
+  s += `</svg>`; box.innerHTML = s;
+  box.onpointermove = (e) => { const k = Math.floor((e.clientY - box.getBoundingClientRect().top - 24) / RH), r = rows[k]; if (!r) return hideTip();
+    showTip(e.clientX, e.clientY, `${r.name} · n ${r.n}`, r.n < 10 ? [{ v: "hidden", k: "a row needs n 10", p: JSRC, key: false }] : [{ v: `${Math.round(r.win)}%`, k: "closed above 0R", p: JSRC }, { v: fR(r.exp), k: "average R a plan", key: false }]); };
+  box.onpointerleave = hideTip;
+  const shown = rows.filter((r) => r.n >= 10).sort((a, b) => b.exp - a.exp);
+  $("#setupDeck").textContent = shown.length ? `${shown[0].name[0].toUpperCase() + shown[0].name.slice(1)} has the highest expectancy here: ${fR(shown[0].exp)} a plan over ${shown[0].n} closed plans.` : "No group has 10 closed plans in this selection.";
+}
+function renderCal() {
+  const box = $("#cal"), Wp = 270, H = 300, L = 36, T = 10, x = (v) => L + (v - 40) / 50 * Wp, y = (v) => T + (90 - v) / 50 * Wp;
+  let s = `<svg class="chart" width="${L + Wp + 220}" height="${H + 20}" role="img" aria-label="Reliability diagram: stated 50% held 48%, n 140; stated 60% held 61%, n 118; stated 70% held 66%, n 212; 80% hidden, n 9.">`;
+  for (const v of [40, 50, 60, 70, 80, 90]) s += `<line class="grid" x1="${x(40)}" x2="${x(90)}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}%</text><text x="${x(v)}" y="${y(40) + 16}" text-anchor="middle">${v}%</text>`;
+  s += `<line class="lv target" x1="${x(40)}" y1="${y(40)}" x2="${x(90)}" y2="${y(90)}"/><text x="${x(78)}" y="${y(81) - 4}" transform="rotate(-45 ${x(78)} ${y(81) - 4})">stated = held</text>`;
+  s += `<text x="${x(90)}" y="${y(40) + 32}" text-anchor="end">stated by code</text><text x="${L}" y="${T - 0}" dy="-2">held</text>`;
+  CAL.forEach((c) => { if (c.a == null) return; const p = c.a / 100, half = 1.96 * Math.sqrt(p * (1 - p) / c.n) * 100;
+    s += `<line class="ci" x1="${x(c.s)}" x2="${x(c.s)}" y1="${y(c.a + half)}" y2="${y(c.a - half)}"/><circle class="pt" cx="${x(c.s)}" cy="${y(c.a)}" r="5"/><text x="${x(c.s) + 9}" y="${y(c.a) + 4}" class="tx">${c.a}%</text><text x="${x(c.s) + 9}" y="${y(c.a) + 17}">n ${c.n}</text>`; });
+  const tx = L + Wp + 40; s += `<text x="${tx}" y="${T + 16}" class="tx" style="font-weight:600">Buckets</text>`;
+  CAL.forEach((c, k) => { s += `<text x="${tx}" y="${T + 40 + k * 22}" class="tx">${c.s}%</text><text x="${tx + 40}" y="${T + 40 + k * 22}" class="${c.a == null ? "" : "tx"}">${c.a == null ? `n ${c.n} · hidden until n 30` : `held ${c.a}% · n ${c.n}`}</text>`; });
+  s += `<text x="${tx}" y="${T + 150}">Whiskers: 95% interval.</text><text x="${tx}" y="${T + 166}">The AI never states a %.</text></svg>`;
+  box.innerHTML = s;
+  box.onpointermove = (e) => { const px = e.clientX - box.getBoundingClientRect().left; if (px > L + Wp + 10) return hideTip(); const c = CAL.reduce((b, c) => (Math.abs(x(c.s) - px) < Math.abs(x(b.s) - px) ? c : b));
+    showTip(e.clientX, e.clientY, `Stated ${c.s}% · posture calls`, c.a == null ? [{ v: "hidden", k: `n ${c.n}, a bucket needs 30`, p: JSRC, key: false }] : [{ v: `held ${c.a}%`, k: `n ${c.n}`, p: `${JSRC} · stated by your posture rule` }]); };
+  box.onpointerleave = hideTip;
+}
+function renderTod() {
+  const box = $("#tod"), W = Math.min(box.clientWidth, 780); if (!W) return;
+  const LW = 44, cw = (W - LW) / 6, ch = 34, gap = 2, H = 5 * (ch + gap) + 24, sp = selPlans();
+  const cell = (dw, sl) => { const g = sp.filter((p) => p.dow === dw && p.slot === sl); return { n: g.length, v: g.length ? g.reduce((a, p) => a + p.R, 0) / g.length : 0 }; };
+  let s = `<svg class="chart" width="${W}" height="${H}" role="img" aria-label="Average R by weekday and half hour of entry. Use Show as table for every value.">`;
+  SLOTS.forEach((t, j) => { s += `<text x="${LW + j * cw}" y="12">${t}–${SLOT_END[j]}</text>`; });
+  let ext = []; for (let dw = 1; dw <= 5; dw++) SLOTS.forEach((t, j) => { const c = cell(dw, j); if (c.n >= 3) ext.push({ dw, j, v: c.v }); }); ext.sort((a, b) => a.v - b.v); ext = ext.length ? [ext[0], ext.at(-1)] : [];
+  for (let dw = 1; dw <= 5; dw++) { const yy = 18 + (dw - 1) * (ch + gap); s += `<text x="0" y="${yy + 21}" class="tx">${DOW[dw]}</text>`;
+    SLOTS.forEach((t, j) => { const c = cell(dw, j); s += c.n < 3 ? `<rect class="cell empty" data-d="${dw}" data-s="${j}" x="${LW + j * cw + 0.5}" y="${yy + 0.5}" width="${cw - gap - 1}" height="${ch - 1}" rx="3"/>` : `<rect class="cell" data-d="${dw}" data-s="${j}" x="${LW + j * cw}" y="${yy}" width="${cw - gap}" height="${ch}" rx="3" fill="${mixDiv(c.v / 1.5)}"/>` + (() => { const hot = ext.some((e) => e.dw === dw && e.j === j), lbl = (c.v > 0 ? "▲ " : c.v < 0 ? "▼ " : "") + fR(c.v) + (hot ? ` · n ${c.n}` : ""), w = lbl.length * 6.4 + 10; return `<rect x="${LW + j * cw + 6}" y="${yy + 9.5}" width="${w}" height="15" rx="4" style="fill:var(--content);pointer-events:none"/><text x="${LW + j * cw + 11}" y="${yy + 21}" style="fill:var(--ink);font-weight:${hot ? 600 : 400};pointer-events:none">${lbl}</text>`; })(); }); }
+  s += `</svg>`; box.innerHTML = s;
+  box.onpointermove = (e) => { const el = e.target.closest?.(".cell"); $$(".cell.hover", box).forEach((x) => x.classList.remove("hover")); if (!el) return hideTip(); el.classList.add("hover"); const dw = +el.dataset.d, j = +el.dataset.s, c = cell(dw, j);
+    showTip(e.clientX, e.clientY, `${DOW[dw]} · ${SLOTS[j]}–${SLOT_END[j]} ET`, [c.n < 3 ? { v: `n ${c.n}`, k: "blank under n 3", p: JSRC, key: false } : { v: fR(c.v), k: `average of ${c.n} entries`, p: JSRC }]); };
+  box.onpointerleave = () => { $$(".cell.hover", box).forEach((x) => x.classList.remove("hover")); hideTip(); };
+  $("#todLegend").innerHTML = `<span>${MINUS}1.5R</span>${[-1, -.66, -.33, 0, .33, .66, 1].map((t) => `<svg width="22" height="10"><rect width="22" height="10" rx="2" fill="${mixDiv(t)}"/></svg>`).join("")}<span>+1.5R</span><span style="margin-left:8px"><svg width="22" height="10"><rect x=".5" y=".5" width="21" height="9" rx="2" class="cell empty"/></svg> fewer than 3 entries</span>`;
+  const late = sp.filter((p) => p.slot >= 4), early = sp.filter((p) => p.slot < 2), avg = (g) => g.reduce((a, p) => a + p.R, 0) / Math.max(1, g.length);
+  $("#todDeck").textContent = `Entries from 14:00 average ${fR(avg(late))} (n ${late.length}); entries before 11:00 average ${fR(avg(early))} (n ${early.length}).`;
+}
+function renderJ() {
+  const sp = selPlans(); $("#jHead").innerHTML = `Journal <span class="aside">${S.sel ? `${sp.length} of ${plans.length} in the selection · Esc clears` : `latest of ${plans.length} closed plans`}</span>`;
+  const rows = (S.sel ? sp : plans.slice(-8)).slice(-10).reverse();
+  $("#jlist").innerHTML = `<table class="data jlist"><thead><tr><th>Row</th><th>Closed</th><th>Name</th><th>Setup</th><th class="num">R</th><th>Source</th></tr></thead><tbody>${rows.map((p) => `<tr><td>${p.id}</td><td>${dd(p.d)}</td><td>${p.t}</td><td>${SETUPS[p.setup]}</td><td class="num">${p.R > 0 ? "▲ " : p.R < 0 ? "▼ " : ""}${fR(p.R)}</td><td class="meta">your journal · frozen at close</td></tr>`).join("")}</tbody></table>`;
+}
+function renderMe() {
+  const sp = selPlans(), avg = (g) => g.reduce((a, p) => a + p.R, 0) / Math.max(1, g.length), late = plans.filter((p) => p.slot >= 4);
+  $("#meLede").textContent = `Your weakest window: entries from 14:00 average ${fR(avg(late))} across ${late.length} closed plans.`;
+  $("#meSub").textContent = `From your journal: ${plans.length} closed plans in 2026, ${dd(plans[0].d)} to ${dd(plans.at(-1).d)}. Totals stay in normal type on purpose.`;
+  renderEq(); $("#eqDeck").textContent = `${plans.length} closed plans, ${plans.filter((p) => p.R > 0).length} above 0R; the deepest fall from a high was ${EG ? fR(EG.dd.v) : "—"}.`;
+  renderHist(); renderMae(); renderSetup(); renderCal(); renderTod(); renderJ();
+  const chip = $("#selChip"); chip.classList.toggle("on", !!S.sel);
+  chip.textContent = S.sel ? `Selection · ${dm(new Date(S.sel[0]))} to ${dm(new Date(S.sel[1]))} · ${sp.length} of ${plans.length} closed plans · Esc clears` : "";
+}
+
+// ---------------------------------------------------------------- table views (every chart): Source and Age columns always present
+const TABLES = {
+  posture: () => [["Session", "Ceiling", "Verdict", "Source", "Age"], POST.map((p, i) => [dd(p.d), p.c + "%", p.v, "your posture rule · 5 inputs", i === POST.length - 1 ? "2m" : "close · " + DOW[p.d.getUTCDay()]])],
+  price: () => [["Session", "Close", "High", "Low", "Source", "Age"], bars.slice(P.a, Math.min(P.b, 252)).map((b, k) => { const i = P.a + k, live = i === 251; return [dd(b.d), live && S.quote !== "live" ? (S.quote === "stale" ? "stale 41s" : "feed blind") : f2(b.c), f2(b.h), f2(b.l), live ? "Finnhub ws" : i >= 235 ? "your tape" : "FMP end of day", live ? (S.quote === "live" ? "4s" : "—") : "close · " + DOW[b.d.getUTCDay()]]; }).reverse()],
+  board: () => [["Session", "Breadth index", "Uptrend ratio", "Distribution days", "Follow-through", "Crypto regime", "Source", "Age"], BS.slice(B.a, B.b).map((d, k) => { const i = B.a + k; return [dd(d), market.breadth[i], market.uptrend[i] + "%", market.dist[i], "no data", i === 251 ? "stale 3h" : market.crypto[i], "Monty · FMP · CoinGecko", "close · " + DOW[d.getUTCDay()]]; }).reverse()],
+  heat: () => [["Sector"].concat(WEEKS.map((w) => "wk " + dm(w)), ["Source", "Age"]), SECTORS.map((s, k) => [s].concat(heat[k].map((v) => v + "%"), ["Monty uptrend ratios", "close · Fri 27 Nov"]))],
+  corr: () => { const out = []; NAMES.forEach((a, i) => NAMES.forEach((b, j) => { if (j < i) out.push([a.t, b.t, CORR[i][j] == null ? "too few sessions (12 of 30)" : (CORR[i][j] < 0 ? MINUS : "") + Math.abs(CORR[i][j]).toFixed(2), CORR[i][j] == null ? "your tape · 12 sessions" : "your tape · Finnhub closes", "close · Mon 30 Nov"]); })); return [["Name", "With", "Correlation", "Source", "Age"], out]; },
+  eq: () => [["Row", "Closed", "Name", "Setup", "R", "Cumulative", "Source"], plans.filter(inSel).map((p) => [p.id, dd(p.d), p.t, SETUPS[p.setup], fR(p.R), fR(p.cum), "your journal"]).reverse()],
+  hist: () => { const rows = []; for (let k = 0; k < 12; k++) { const a = -1.5 + k * 0.5; rows.push([`${sg(a, 1)}R to ${sg(a + 0.5, 1)}R`, plans.filter((p) => p.R >= a && p.R < a + 0.5 && inSel(p)).length, "your journal"]); } return [["Bin", "Closed plans", "Source"], rows]; },
+  mae: () => [["Row", "Name", "MAE", "MFE", "Closed at", "Source"], plans.filter(inSel).map((p) => [p.id, p.t, fR(p.mae), fR(p.mfe), fR(p.R), "your tape · your journal"])],
+  setup: () => [[S.groupby === "setup" ? "Setup" : "Regime", "n", "Win rate", "Expectancy", "Source"], groupStats().map((r) => [r.name, r.n, r.n < 10 ? "hidden, n under 10" : Math.round(r.win) + "%", r.n < 10 ? "hidden" : fR(r.exp), "your journal"])],
+  cal: () => [["Stated", "Held", "n", "Source"], CAL.map((c) => [c.s + "%", c.a == null ? "hidden, n under 30" : c.a + "%", c.n, "your journal · rules.yaml mapping"])],
+  tod: () => { const out = []; for (let dw = 1; dw <= 5; dw++) SLOTS.forEach((t, j) => { const g = selPlans().filter((p) => p.dow === dw && p.slot === j); if (g.length) out.push([DOW[dw], t, g.length, g.length < 3 ? "blank, n under 3" : fR(g.reduce((a, p) => a + p.R, 0) / g.length), "your journal"]); }); return [["Day", "From", "Entries", "Average", "Source"], out]; },
+};
+function fillTable(key, fig) {
+  const [cols, rows] = TABLES[key](); const isNum = (v) => typeof v === "number" || /^[+−]?\d/.test(String(v));
+  fig.querySelector(".tbl").innerHTML = `<table class="data"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v, i) => `<td class="${isNum(v) && i ? "num" : ""}">${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+document.addEventListener("click", (e) => {
+  const tb = e.target.closest("[data-table]"); if (tb) { const fig = tb.closest(".fig"); const on = !fig.classList.contains("as-table"); fig.classList.toggle("as-table", on); tb.textContent = on ? "Show as chart" : "Show as table"; if (on) fillTable(tb.dataset.table, fig); return; }
+  const ex = e.target.closest("[data-explain]"); if (ex) { const k = ex.dataset.explain, box = $("#ex-" + k); const on = !box.classList.contains("open"); box.classList.toggle("open", on); ex.textContent = on ? "Hide explanation" : "Explain this chart"; if (on) box.innerHTML = explain(k); }
+});
+function explain(k) {
+  if (k === "board") { const b = market.breadth.slice(B.a, B.b), mn = Math.min(...b), mx = Math.max(...b), di = market.dist.slice(B.a, B.b), dmx = Math.max(...di), dAt = BS[B.a + di.indexOf(dmx)];
+    return `<p>From ${dd(BS[B.a])} to ${dd(BS[B.b - 1])} the breadth index ranged from ${mn} to ${mx} and stands at ${market.breadth[251]}. The uptrend ratio moved with it and is ${market.uptrend[251]}%. Distribution days peaked at ${dmx} on ${dd(dAt)} and number ${market.dist[251]} now. The follow-through-day lane has no data on this stack, and the latest crypto regime value is stale, so neither is described.</p>
+    <p class="meta" style="margin-top:8px">AI · Sonnet · $0.01 · describes the chart only · sources: Monty breadth data, Monty uptrend ratios, FMP end of day SPY, CoinGecko · as of Mon 30 Nov close</p>`; }
+  const dd0 = EG.dd, a = plans[dd0.a], b = plans[dd0.b];
+  return `<p>The curve runs from 0R to ${fR(plans.at(-1).cum)} across ${plans.length} closed plans between ${dd(plans[0].d)} and ${dd(plans.at(-1).d)}. The deepest fall from a high was ${fR(dd0.v)}, from ${a ? dd(a.d) : "the start"} to ${dd(b.d)}, over ${dd0.b - dd0.a} closed plans. ${plans.filter((p) => p.R > 0).length} plans closed above 0R and ${plans.filter((p) => p.R <= 0).length} at or below it.</p>
+  <p class="meta" style="margin-top:8px">AI · Sonnet · $0.01 · describes the chart only · source: your journal, ${plans[0].id} to ${plans.at(-1).id}</p>`;
+}
+
+// ---------------------------------------------------------------- views, tabs and controls
+const CRUMB = { today: `Today <span class="meta">Tue 1 Dec · 09:42 ET</span>`, plan: `<span class="meta">‹ Your plans</span> NVDA`, analysis: `Analysis <span class="meta" id="crumbTab"></span>` };
+function renderView() {
+  if (S.view === "today") { renderPosture(); renderTodayRows(); }
+  if (S.view === "plan") { renderPlanText(); renderPlan(); }
+  if (S.view === "analysis") { if (S.tab === "market") { renderBoard(); renderHeat(); renderCorr(); renderEvents(); } else renderMe(); }
+  $("#blindBanner").hidden = S.quote !== "blind" || S.view === "analysis";
+}
+function applyRoute() {
+  const h = location.hash.slice(1) || "plan"; const view = h === "market" || h === "me" ? "analysis" : h === "today" ? "today" : "plan";
+  const swap = () => {
+    S.view = view; if (view === "analysis") S.tab = h === "me" ? "me" : "market";
+    $$("section[data-view]").forEach((s) => (s.hidden = s.dataset.view !== view));
+    $$("[data-tab]").forEach((t) => (t.hidden = t.dataset.tab !== S.tab));
+    $$("[data-tabbtn]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tabbtn === S.tab)));
+    $$("[data-nav]").forEach((a) => (a.dataset.nav === view ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+    $("#crumb").innerHTML = CRUMB[view]; if (view === "analysis") $("#crumbTab").textContent = S.tab === "me" ? "· Me" : "· Market";
+    hideTip(); closeSheet(); renderView();
+    if (view === "today" && S.first) { S.first = false; playReveal(); }
+  };
+  if (document.startViewTransition && S.started) document.startViewTransition(swap).ready.catch(() => {}); else swap();
+  S.started = true;
+}
+addEventListener("hashchange", applyRoute);
+$$("[data-tabbtn]").forEach((b) => b.addEventListener("click", () => { location.hash = b.dataset.tabbtn; }));
+$(".tabs").addEventListener("keydown", (e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { const next = S.tab === "market" ? "me" : "market"; location.hash = next; setTimeout(() => $(`[data-tabbtn="${next}"]`).focus(), 0); } });
+$$(".seg[data-ctl]").forEach((seg) => seg.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return; $$("button", seg).forEach((x) => x.setAttribute("aria-pressed", String(x === b))); const v = b.dataset.v, root = document.documentElement;
+  switch (seg.dataset.ctl) {
+    case "theme": v === "auto" ? root.removeAttribute("data-theme") : root.setAttribute("data-theme", v); renderView(); break;
+    case "motion": v === "reduce" ? root.setAttribute("data-motion", "reduce") : root.removeAttribute("data-motion"); calmField(); break;
+    case "day": v === "quiet" ? root.setAttribute("data-day", "quiet") : root.removeAttribute("data-day"); if (S.view !== "today") location.hash = "today"; else renderView(); break;
+    case "os": root.setAttribute("data-os", v); $("#askBtn").textContent = KEY("K"); renderView(); break;
+    case "quote": S.quote = v; renderView(); if (sheetFrom === $("#infoBtn")) $("#sheetBody").innerHTML = quoteSheet(); break;
+    case "gate": S.gate = v; renderView(); break;
+    case "range": S.boardN = +v; B.a = 252 - S.boardN; B.b = 252; renderBoard(); break;
+    case "groupby": S.groupby = v; renderSetup(); break;
+  }
+}));
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (sheet.classList.contains("open")) { closeSheet(); return; }
+  if (S.sel) { S.sel = null; renderMe(); }
+  if (S.view === "analysis" && S.tab === "market" && (B.b - B.a) !== S.boardN) { B.a = 252 - S.boardN; B.b = 252; renderBoard(); }
+});
+// Feedback on pointer-down for every control.
+document.addEventListener("pointerdown", (e) => { const b = e.target.closest("button"); if (b) b.dataset.pressed = ""; });
+document.addEventListener("pointerup", () => $$("[data-pressed]").forEach((b) => delete b.dataset.pressed));
+let rz = 0; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(renderView, 120); });
+// Deep links for review: ?theme=light&quote=blind&gate=blocked&motion=reduce&os=windows#market
+// Also: ?inspect=4 (a marker's source) or ?inspect=quote, ?table=board, ?sel=2026-08-03,2026-10-30 (a brushed range on Me).
+const QP = new URLSearchParams(location.search);
+for (const [k, v] of QP) { const b = $(`.seg[data-ctl="${k}"] button[data-v="${CSS.escape(v)}"]`); if (b) b.click(); }
+if (QP.has("sel")) { const [a, b] = QP.get("sel").split(",").map((d) => Date.parse(d + "T00:00:00Z")); if (a < b) S.sel = [a, b]; }
+applyRoute();
+if (QP.has("inspect")) { const v = QP.get("inspect"), b = v === "quote" ? $("#infoBtn") : $(`#lane .pill[data-mk="${+v}"]`); b?.click(); }
+if (QP.has("table")) $(`[data-table="${CSS.escape(QP.get("table"))}"]`)?.click();
+</script>
+</body>
+</html>
