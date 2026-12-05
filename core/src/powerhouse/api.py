@@ -10,10 +10,16 @@ stops the phone's Pushover repeats; POST /mode/safer {"to": PAUSE_ALERTS | PAUSE
 FULL_STOP} adds a pause or stops, never lifts one (re-arm is the app's re-arm sheet). A
 write takes application/json only, and a browser Origin other than the app's own is
 refused, so no web page can make one.
+
+GET /analysis/{view}?from=&to= (New York dates) serves an analysis view (analysis.py),
+computed off the event loop and cached until its input files or the minute change, with an
+ETag (If-None-Match gets a 304). Like the writes, it refuses a browser Origin other than
+the app's own. Views not built yet answer 404.
 """
 
 import asyncio
 import contextlib
+import hashlib
 import hmac
 import json
 import logging
@@ -21,12 +27,13 @@ import os
 import re
 import secrets
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from aiohttp import WSCloseCode, web
 
-from powerhouse import render
+from powerhouse import analysis, render
+from powerhouse.clock import NEW_YORK
 from powerhouse.mode import read_mode, trip
 
 log = logging.getLogger(__name__)
@@ -35,6 +42,7 @@ PORT = 47821
 PUSH_S = 1.0  # at most one push a second
 DATA, TOKEN, PRICES = web.AppKey("data", Path), web.AppKey("token", str), web.AppKey("prices", dict)
 CLIENTS, TAPE = web.AppKey("clients", set), web.AppKey("tape", object)
+CACHE = web.AppKey("cache", dict)
 TAURI = frozenset({"tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"})
 SAFER = ("PAUSE_ALERTS", "PAUSE_LLM", "FULL_STOP")
 
@@ -62,20 +70,22 @@ def _match(given: str, token: str) -> bool:
 
 @web.middleware
 async def _origin(request: web.Request, handler):
-    """Writes (every POST): a request with an Origin must come from the app's webview, and
-    its CORS preflight (which carries no token) is answered here. No Origin: not a browser."""
-    if request.method not in ("POST", "OPTIONS"):
+    """Writes (every POST) and /analysis reads: a request with an Origin must come from the
+    app's webview, and its CORS preflight (which carries no token) is answered here. No
+    Origin: not a browser."""
+    if request.method not in ("POST", "OPTIONS") and not request.path.startswith("/analysis/"):
         return await handler(request)
     origin = request.headers.get("Origin")
     if (origin is not None and origin not in TAURI) or (request.method == "OPTIONS" and not origin):
         log.warning("app API: refused %s %r from origin %r", request.method, request.path[:40],
                     origin and origin[:80])
         raise web.HTTPForbidden()
-    cors = {"Access-Control-Allow-Origin": origin, "Vary": "Origin"} if origin else {}
+    cors = {"Access-Control-Allow-Origin": origin, "Vary": "Origin",
+            "Access-Control-Expose-Headers": "ETag"} if origin else {}
     if request.method == "OPTIONS":
         return web.Response(status=204, headers={
-            **cors, "Access-Control-Allow-Methods": "POST",
-            "Access-Control-Allow-Headers": "Authorization, Content-Type"})
+            **cors, "Access-Control-Allow-Methods": "GET, POST",
+            "Access-Control-Allow-Headers": "Authorization, Content-Type, If-None-Match"})
     try:
         response = await handler(request)
     except web.HTTPException as e:  # e.g. 401: the app still reads why
@@ -122,6 +132,43 @@ async def _ws(request: web.Request) -> web.WebSocketResponse:
 
 def _no(status: int, reason: str) -> web.Response:
     return web.json_response({"error": reason}, status=status)
+
+
+def _answer(app: web.Application, view: str, frm, to, now: datetime) -> tuple[bytes, str]:
+    """(JSON body, ETag) of a view, recomputed only when its inputs or the minute change. The
+    view sees the minute too, so its ages agree with as_of and a recompute keeps the ETag."""
+    now = now.replace(second=0, microsecond=0)
+    key = (frm, to, now, analysis.stamp(app[DATA]))
+    hit = app[CACHE].get(view)
+    if hit and hit[0] == key:
+        return hit[1], hit[2]
+    model = analysis.VIEWS[view](app[DATA], now, frm, to)
+    body = json.dumps(model, ensure_ascii=False).encode("utf-8")
+    etag = f'"{hashlib.sha256(body).hexdigest()[:32]}"'
+    app[CACHE][view] = (key, body, etag)
+    return body, etag
+
+
+async def _analysis(request: web.Request) -> web.Response:
+    view = request.match_info["view"]
+    if view not in analysis.VIEWS:
+        return _no(404, "Not built yet.")
+    now = datetime.now(UTC)
+    try:
+        frm, to = (date.fromisoformat(request.query[k]) if k in request.query else None
+                   for k in ("from", "to"))
+    except ValueError:
+        return _no(400, "from and to are dates, YYYY-MM-DD.")
+    if any(d and not date(1990, 1, 1) <= d <= date(2100, 12, 31) for d in (frm, to)):
+        return _no(400, "from and to must fall between 1990 and 2100.")
+    if frm and frm > (to or now.astimezone(NEW_YORK).date()):
+        return _no(400, "from is after to.")
+    body, etag = await asyncio.to_thread(_answer, request.app, view, frm, to, now)
+    asked = request.headers.get("If-None-Match", "").split(",")
+    if etag in (a.strip().removeprefix("W/") for a in asked):
+        return web.Response(status=304, headers={"ETag": etag})
+    return web.Response(body=body, content_type="application/json", charset="utf-8",
+                        headers={"ETag": etag})
 
 
 def ack(data_dir: Path, rid: int, now: datetime) -> int:
@@ -219,9 +266,10 @@ async def start(data_dir: Path, prices: dict | None = None, port: int | None = N
     """Writes a new token and serves; returns the runner (runner.cleanup() stops it)."""
     app = web.Application(middlewares=[_origin, _auth])
     app[DATA], app[TOKEN], app[PRICES] = Path(data_dir), write_token(data_dir), prices
-    app[CLIENTS], app[TAPE] = set(), tape
+    app[CLIENTS], app[TAPE], app[CACHE] = set(), tape, {}
     app.router.add_get("/today", _today)
     app.router.add_get("/ws", _ws)
+    app.router.add_get("/analysis/{view:.+}", _analysis)
     app.router.add_post("/ack/{id}", _ack)
     app.router.add_post("/mode/safer", _safer)
     app.cleanup_ctx.append(_pusher)

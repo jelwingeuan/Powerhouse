@@ -1,0 +1,1734 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Powerhouse Instrument Mockup</title>
+<meta name="description" content="UI v2, direction A (Instrument): plan detail, the posture timeline, Analysis Market and Analysis Me, drawn from deterministic fixture data.">
+<style>
+/* Quiet Tape tokens, copied from app/src/today.css. The additions below them are v2 chart tokens. */
+:root {
+  --content: #ffffff;
+  --raised: #f5f5f7;
+  --ink: #1d1d1f;
+  --ink-2: #6e6e73;
+  --ink-off: #aeaeb2;
+  --hairline: #d2d2d7;
+  --accent: #007aff;
+  --critical: #d70015;
+  --caution: #c93400;
+  --paused: #5856d6;
+  --hatch: color-mix(in srgb, var(--ink-2) 18%, transparent);
+  --body: 13px;
+  --meta: 11px;
+  --row: 28px;
+  /* v2 additions: chart chrome, selection, opt-in direction tint, window chrome */
+  --trow: 24px;
+  --grid: color-mix(in srgb, var(--hairline) 55%, var(--content));
+  --wash: color-mix(in srgb, var(--ink) 6%, transparent);
+  --sel: color-mix(in srgb, var(--accent) 11%, transparent);
+  --up: var(--ink);
+  --down: var(--ink);
+  --desk-1: #dfe2e8;
+  --desk-2: #ecebe7;
+  --chrome: rgba(240, 240, 243, 0.72);
+  --chrome-line: rgba(0, 0, 0, 0.09);
+  --shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.2), 0 30px 70px -20px rgba(0, 0, 0, 0.3), 0 10px 24px -12px rgba(0, 0, 0, 0.2);
+  --spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --font: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  --display: system-ui, -apple-system, "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --content: #1c1c1e; --raised: #2c2c2e; --ink: #f5f5f7; --ink-2: #a1a1a6; --ink-off: #636366;
+    --hairline: #38383a; --accent: #0a84ff; --critical: #ff6961; --caution: #ffb340; --paused: #7d7aff;
+    --desk-1: #0d0e10; --desk-2: #18191c; --chrome: rgba(46, 46, 50, 0.62); --chrome-line: rgba(255, 255, 255, 0.08);
+    --shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 30px 70px -20px rgba(0, 0, 0, 0.8);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --content: #1c1c1e; --raised: #2c2c2e; --ink: #f5f5f7; --ink-2: #a1a1a6; --ink-off: #636366;
+  --hairline: #38383a; --accent: #0a84ff; --critical: #ff6961; --caution: #ffb340; --paused: #7d7aff;
+  --desk-1: #0d0e10; --desk-2: #18191c; --chrome: rgba(46, 46, 50, 0.62); --chrome-line: rgba(255, 255, 255, 0.08);
+  --shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 30px 70px -20px rgba(0, 0, 0, 0.8);
+  color-scheme: dark;
+}
+/* The direction tint is the spec's opt-in teal/amber, off by default. ▲/▼ always come first. */
+:root[data-tint="on"] { --up: #0e7c86; --down: #9a5b00; }
+@media (prefers-color-scheme: dark) { :root[data-tint="on"]:not([data-theme="light"]) { --up: #5ac8c8; --down: #e0a458; } }
+:root[data-tint="on"][data-theme="dark"] { --up: #5ac8c8; --down: #e0a458; }
+:root[data-os="windows"] {
+  --body: 14px; --meta: 12px; --row: 32px; --trow: 28px;
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--desk-2); }
+body {
+  margin: 0; min-height: 100vh; padding: 0 24px 56px;
+  background: linear-gradient(170deg, var(--desk-1), var(--desk-2) 55%);
+  color: var(--ink); font: var(--body) / 1.4 var(--font);
+  font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; }
+p { margin: 0; }
+ul { list-style: none; margin: 0; padding: 0; }
+h1, h2, h3 { margin: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
+.meta { font-size: var(--meta); color: var(--ink-2); }
+.mono { font-family: var(--mono); font-size: 12px; }
+:root[data-os="windows"] .mono { font-size: 13px; }
+.up { color: var(--up); }
+.dn { color: var(--down); }
+.crit { color: var(--critical); }
+
+/* ---- mockup bar: outside the app window, not part of the product ---- */
+.mock { max-width: 1400px; margin: 0 auto; padding: 14px 2px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 12px; color: var(--ink-2); }
+.mock b { color: var(--ink); font-weight: 600; }
+.mock .tag { border: 1px solid var(--hairline); border-radius: 4px; padding: 1px 6px; color: var(--ink); background: var(--content); }
+.mock label { display: inline-flex; align-items: center; gap: 6px; }
+.mock .grp { display: inline-flex; align-items: center; gap: 6px; }
+#err { color: var(--critical); font-weight: 600; }
+.seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 7px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.seg button { border: 0; background: none; padding: 2px 10px; border-radius: 5px; font-size: 12px; color: var(--ink); min-height: 22px; }
+.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--content); box-shadow: 0 0 0 0.5px var(--chrome-line), 0 1px 2px rgba(0, 0, 0, 0.12); font-weight: 600; }
+.btn { border: 1px solid var(--hairline); background: var(--raised); color: var(--ink); border-radius: 5px; padding: 2px 9px; font-size: var(--meta); min-height: 22px; transition: transform 100ms ease-out, background-color 100ms; }
+.btn:active, .seg button:active, .loc:active, .mk button:active { transform: scale(0.97); transition-duration: 0ms; }
+.btn[aria-pressed="true"] { background: var(--content); border-color: var(--ink-2); }
+.lnk { border: 0; background: none; padding: 0; color: color-mix(in srgb, var(--accent) 82%, var(--ink)); font-size: var(--meta); }
+
+/* ---- the window ---- */
+.win {
+  max-width: 1400px; margin: 0 auto; border-radius: 12px; box-shadow: var(--shadow); overflow: clip;
+  display: grid; grid-template-columns: 204px minmax(0, 1fr) 300px; grid-template-rows: auto 1fr;
+  transition: grid-template-columns 500ms var(--spring);
+}
+.win.no-insp { grid-template-columns: 204px minmax(0, 1fr) 0; }
+.tb {
+  grid-column: 1 / -1; position: sticky; top: 0; z-index: 6; height: 46px;
+  display: flex; align-items: center; gap: 14px; padding: 0 12px 0 16px;
+  background: var(--chrome); -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
+  border-bottom: 1px solid var(--chrome-line);
+}
+.lights { display: flex; gap: 8px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: color-mix(in srgb, var(--ink-off) 70%, transparent); }
+.caption { display: none; gap: 2px; margin-left: 4px; }
+.caption i { width: 40px; text-align: center; font-style: normal; color: var(--ink-2); }
+:root[data-os="windows"] .lights { display: none; }
+:root[data-os="windows"] .caption { display: flex; }
+.tb .ttl { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb .sp { flex: 1; }
+.tb .tool { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink); white-space: nowrap; }
+.tb .tool .meta { font-size: 12px; }
+.tb .tbtn { border: 0; background: none; border-radius: 6px; padding: 3px 7px; color: var(--ink); font-size: 12px; min-height: 26px; }
+.tb .tbtn[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.sb { grid-row: 2; background: var(--chrome); -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%); border-right: 1px solid var(--chrome-line); }
+:root[data-os="windows"] .sb, :root[data-os="windows"] .tb { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--raised) 88%, var(--desk-1)); } /* Mica reads as a tinted solid */
+.sb nav { position: sticky; top: 46px; padding: 8px 8px 16px; }
+.sb h3 { font-size: var(--meta); font-weight: 600; color: var(--ink-2); margin: 14px 8px 2px; letter-spacing: 0.06em; text-transform: uppercase; }
+.loc { display: flex; width: 100%; align-items: center; gap: 8px; min-height: var(--row); padding: 0 8px; border: 0; border-radius: 6px; background: none; text-align: left; }
+.loc:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.loc[aria-current="page"] { background: color-mix(in srgb, var(--ink) 10%, transparent); font-weight: 600; }
+.loc .n { margin-left: auto; font-size: var(--meta); color: var(--ink-2); font-weight: 400; }
+.loc .new { margin-left: auto; font-size: var(--meta); letter-spacing: 0.04em; border: 1px solid var(--hairline); border-radius: 4px; padding: 0 4px; color: var(--ink-2); font-weight: 400; }
+.main { grid-row: 2; min-width: 0; background: var(--content); padding: 18px 24px 36px; }
+.insp { grid-row: 2; min-width: 0; overflow: clip; background: var(--content); border-left: 1px solid var(--hairline); }
+.insp .in { position: sticky; top: 46px; max-height: calc(100vh - 46px); overflow: auto; padding: 14px 16px 24px; width: 300px; }
+.ib + .ib { margin-top: 18px; }
+
+/* ---- shared content parts ---- */
+.label {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0; padding-bottom: 4px;
+  border-bottom: 1px solid var(--hairline); font-size: var(--meta); font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.06em; color: var(--ink-2);
+}
+.label .aside { text-transform: none; letter-spacing: 0; font-weight: 400; display: inline-flex; gap: 8px; align-items: baseline; flex-wrap: wrap; justify-content: flex-end; }
+.blk { margin-top: 22px; }
+.vh { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; }
+.vh h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.2px; }
+.crumb { color: var(--ink-2); font-weight: 400; }
+.frow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: var(--meta); border: 1px solid var(--hairline); border-radius: 12px; padding: 1px 4px 1px 9px; min-height: 22px; color: var(--ink-2); }
+.chip.on { border-color: var(--accent); color: var(--ink); background: var(--sel); }
+.chip button { border: 0; background: none; color: var(--ink-2); padding: 0 4px; }
+.disclaimer { margin-top: 22px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 6px 0 0; font-size: 12px; }
+.kv dt { color: var(--ink-2); }
+.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ring { width: 10px; height: 10px; flex: none; vertical-align: -1px; }
+.ring circle { fill: none; stroke-width: 1.5; }
+.ring .track { stroke: var(--hairline); }
+.ring .fill { stroke: var(--ink-2); }
+.ring.ageing .fill { stroke: var(--caution); }
+.ring.dashed .track { stroke: var(--ink-2); stroke-dasharray: 1.6 1.6; }
+.hatch { background: repeating-linear-gradient(45deg, var(--hatch) 0 1px, transparent 1px 4px); }
+.fogv { color: var(--ink-2); background: repeating-linear-gradient(45deg, var(--hatch) 0 1px, transparent 1px 4px); opacity: 0.8; }
+.banner { margin: -18px -24px 14px; padding: 5px 24px; font-size: 12px; border-bottom: 1px solid var(--hairline); }
+.pending { color: var(--ink-2); letter-spacing: 0.1em; }
+.cols2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; }
+.cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 24px; }
+.row { display: flex; align-items: center; gap: 10px; min-height: var(--trow); border-bottom: 1px solid var(--grid); }
+.row:last-child { border-bottom: 0; }
+.row .grow { flex: 1; min-width: 0; }
+.g { width: 1.2em; text-align: center; flex: none; }
+.ticker { font-weight: 600; letter-spacing: 0.04em; }
+.plantext.locked { color: var(--ink-2); }
+.row.blocked { box-shadow: inset 2px 0 0 var(--critical); }
+.struck { text-decoration: line-through; color: var(--ink-2); }
+.plantext { margin-top: 8px; padding: 8px 10px; background: var(--raised); border-radius: 6px; white-space: pre; overflow-x: auto; }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.empty { padding: 18px 0 8px; }
+.empty p + p { margin-top: 4px; }
+.ai-foot { margin-top: 6px; }
+
+/* provenance: hold Option (Alt) and every number shows where it came from */
+:root.prov .pv::after {
+  content: " " attr(data-src) " · " attr(data-age); font-size: var(--meta); font-weight: 400; color: var(--ink-2);
+  letter-spacing: 0; background: var(--raised); border-radius: 3px; padding: 0 3px; margin-left: 3px; white-space: nowrap;
+}
+
+/* ---- the chart kit ---- */
+.tg { position: relative; user-select: none; -webkit-user-select: none; }
+.lane + .lane { margin-top: 6px; }
+.lh { display: flex; align-items: baseline; gap: 8px; min-height: 18px; font-size: var(--meta); color: var(--ink-2); }
+.lh .t { font-size: 12px; font-weight: 600; color: var(--ink); }
+.lh .now { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.lh .nv { font-size: var(--body); font-weight: 600; color: var(--ink); }
+.lh .nv.hatch, .lh .nv.fogv { font-weight: 400; font-size: var(--meta); color: var(--ink-2); padding: 0 6px; }
+.plot { position: relative; touch-action: pan-y; cursor: crosshair; border-radius: 2px; }
+.plot svg, .chart svg { display: block; overflow: visible; }
+svg text { font-family: var(--font); font-variant-numeric: tabular-nums; }
+.gl { stroke: var(--grid); stroke-width: 1; shape-rendering: crispEdges; }
+.base { stroke: var(--hairline); stroke-width: 1; shape-rendering: crispEdges; }
+.ax { font-size: 11px; fill: var(--ink-2); }
+.axs { font-size: 11px; fill: var(--ink-2); }
+.ln { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ln.thin { stroke-width: 1.5; }
+.area { fill: var(--wash); }
+.ohlc { fill: none; stroke: var(--ink); stroke-width: 1; }
+.ohlc.live { stroke: var(--ink-2); }
+.lv { stroke: var(--ink-2); stroke-width: 1; fill: none; shape-rendering: crispEdges; }
+.lv.stop { stroke: var(--ink); }
+.lv.target { stroke-dasharray: 5 3; }
+.lv.invalid { stroke-dasharray: 1 3; }
+.lv.entry-e { stroke: color-mix(in srgb, var(--ink-2) 60%, transparent); }
+.lt { font-size: 11px; fill: var(--ink-2); }
+.lt.last { fill: var(--ink); font-weight: 600; }
+.lt.stop { fill: var(--ink); }
+.lead { stroke: var(--hairline); fill: none; }
+.rail .rt { stroke: var(--ink-2); stroke-width: 1.5; }
+.rail .rtrack { stroke: var(--hairline); stroke-width: 3; stroke-linecap: round; }
+.rail .stopcap { stroke: var(--ink); stroke-width: 2; }
+.rail .rdot { fill: var(--accent); stroke: var(--content); stroke-width: 2.5; }
+.ov .xh { stroke: var(--ink-2); stroke-width: 1; shape-rendering: crispEdges; }
+.ov .cd { fill: var(--ink); stroke: var(--content); stroke-width: 2; }
+.ov .br, .ov .selr { fill: var(--sel); stroke: var(--accent); stroke-width: 1; shape-rendering: crispEdges; }
+.ov .mkl { stroke: var(--accent); stroke-width: 1; shape-rendering: crispEdges; }
+.stale-r { fill: var(--hatch); }
+.st { font-size: 11px; fill: var(--ink-2); }
+.fogline { opacity: 0.35; }
+.tick { stroke: var(--ink); stroke-width: 1.5; }
+.mk { position: relative; height: 62px; border-top: 1px solid var(--grid); }
+.mk button {
+  position: absolute; width: 18px; height: 18px; padding: 0; border-radius: 4px; border: 1px solid var(--hairline);
+  background: var(--content); font: 600 11px/16px var(--mono); color: var(--ink); text-align: center;
+}
+.mk button::before { content: ''; position: absolute; inset: -5px; }
+.mk button:hover { border-color: var(--ink-2); }
+.mk button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.mk .fut { position: absolute; right: 0; top: 2px; font-size: var(--meta); color: var(--ink-2); }
+.xa { height: 18px; }
+.tip {
+  position: absolute; z-index: 4; pointer-events: none; min-width: 200px; max-width: 290px;
+  background: var(--content); border: 1px solid var(--hairline); border-radius: 8px;
+  box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.3); padding: 6px 9px 7px; font-size: var(--meta);
+}
+.tip .d { color: var(--ink-2); padding-bottom: 3px; }
+.tip .r { padding: 3px 0; border-top: 1px solid var(--grid); }
+.tip .r .k { color: var(--ink-2); }
+.tip .r .v { display: block; font-size: var(--body); font-weight: 600; color: var(--ink); }
+.tip .r .v.hatch, .tip .r .v.fogv { font-size: var(--meta); font-weight: 400; color: var(--ink-2); padding: 0 4px; }
+.tip .r .x { display: block; color: var(--ink); }
+.tip .r .s { display: flex; align-items: center; gap: 4px; color: var(--ink-2); }
+.chart { position: relative; }
+.chart .hit { cursor: pointer; }
+.cell { shape-rendering: crispEdges; }
+.cellt { font-size: 11px; text-anchor: middle; pointer-events: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-top: 6px; font-size: var(--meta); color: var(--ink-2); }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+.tbl { max-height: 320px; overflow: auto; margin-top: 6px; border-top: 1px solid var(--hairline); }
+.tbl table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tbl caption { text-align: left; font-size: var(--meta); color: var(--ink-2); padding: 4px 0; }
+.tbl th { position: sticky; top: 0; background: var(--content); text-align: left; font-weight: 600; font-size: var(--meta); color: var(--ink-2); padding: 4px 8px 4px 0; border-bottom: 1px solid var(--hairline); }
+.tbl td { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+.tbl td small { display: block; color: var(--ink-2); font-size: var(--meta); }
+.num { text-align: right; }
+.stats { display: flex; flex-wrap: wrap; gap: 4px 0; margin-top: 12px; border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
+.stat { padding: 6px 18px 6px 0; margin-right: 18px; border-right: 1px solid var(--grid); }
+.stat:last-child { border-right: 0; }
+.stat .k { font-size: var(--meta); color: var(--ink-2); display: block; }
+.stat .v { font-size: 15px; font-weight: 600; } /* tabular, per the brief (dataviz prefers proportional on tiles) */
+.selstats { min-height: 18px; margin-top: 4px; }
+.setrow { display: grid; grid-template-columns: 1fr 36px 92px 112px; align-items: center; gap: 8px; min-height: var(--trow); border-bottom: 1px solid var(--grid); width: 100%; border-left: 0; border-right: 0; border-top: 0; background: none; text-align: left; padding: 0; }
+.setrow.hd { font-size: var(--meta); color: var(--ink-2); }
+.setrow[aria-pressed="true"] { background: var(--sel); }
+.setrow svg { display: block; }
+.wrow { display: grid; grid-template-columns: 1fr 104px max-content; gap: 8px; align-items: center; min-height: var(--trow); border-bottom: 1px solid var(--grid); }
+.evrow { display: grid; grid-template-columns: 78px 1fr; gap: 2px 10px; padding: 5px 0; border-bottom: 1px solid var(--grid); }
+.evrow:hover, .evrow.hl { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.evrow .when { font-size: 12px; }
+.evrow .what { font-weight: 600; }
+.evrow .touch { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.tkc { font-size: var(--meta); font-weight: 600; letter-spacing: 0.04em; border: 1px solid var(--hairline); border-radius: 4px; padding: 0 5px; line-height: 16px; }
+.tkc.held { border-color: var(--ink-2); }
+.evrow .src { grid-column: 2; }
+
+/* the ? sheet and the held-⌘ digit hints */
+dialog#keys { width: min(560px, 92vw); border: 0; border-radius: 12px; padding: 16px 18px 14px; background: var(--raised); color: var(--ink); box-shadow: var(--shadow); }
+dialog#keys::backdrop { background: rgba(0, 0, 0, 0.28); }
+dialog#keys[open] { animation: fade 140ms ease-out; }
+.keyt { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12px; }
+.keyt th { text-align: left; font-weight: 600; white-space: nowrap; padding: 4px 14px 4px 0; vertical-align: top; font-variant-numeric: tabular-nums; }
+.keyt td { padding: 4px 0; color: var(--ink); border-bottom: 1px solid var(--grid); }
+.keyt th { border-bottom: 1px solid var(--grid); }
+.sb h3, .loc .n, .loc .new, .loc .kd { color: color-mix(in srgb, var(--ink-2) 80%, var(--ink)); }
+.loc .kd { display: none; margin-left: auto; font-size: var(--meta); color: var(--ink-2); font-weight: 400; }
+:root.cmd .loc .kd { display: inline; }
+:root.cmd .loc .n, :root.cmd .loc .new { display: none; }
+
+/* Today */
+.today-w { max-width: 72ch; }
+.verdict { padding-top: 2px; }
+.verdict h1 { font: 600 28px/1.15 var(--display); letter-spacing: -0.4px; font-variant-numeric: proportional-nums; margin: 0 0 4px; }
+:root[data-os="windows"] .verdict h1 { letter-spacing: 0; }
+.verdict h1 .w { display: inline-block; }
+.verdict .chg { display: flex; align-items: baseline; gap: 6px; }
+.verdict .delta { display: inline-block; }
+.rail-t { font-family: var(--mono); color: var(--ink-2); white-space: pre; font-size: 12px; }
+.rail-t .dot { color: var(--accent); }
+.rowbtn { all: unset; display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--row); border-bottom: 1px solid var(--grid); cursor: default; }
+.rowbtn:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.rowbtn:focus-visible { outline: 2px solid var(--accent); }
+.today-w .row { min-height: var(--row); }
+
+/* first open of the day: sections settle in once, under 400 ms */
+.revealing .rv { animation: rv 220ms cubic-bezier(0.2, 0, 0, 1) both; }
+.revealing .rv:nth-child(2) { animation-delay: 40ms; } .revealing .rv:nth-child(3) { animation-delay: 80ms; }
+.revealing .rv:nth-child(4) { animation-delay: 120ms; } .revealing .rv:nth-child(5) { animation-delay: 160ms; }
+.revealing .rv:nth-child(n+6) { animation-delay: 160ms; }
+@keyframes rv { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* view transitions: a quick cross-fade between views; the plan ticker travels from its row */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
+::view-transition-group(plan-ticker) { animation-duration: 340ms; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .revealing .rv { animation-name: fade; }
+  ::view-transition-group(*) { animation: none !important; }
+  .win { transition: none; }
+}
+:root[data-motion="reduce"] .revealing .rv { animation-name: fade; }
+:root[data-motion="reduce"]::view-transition-group(plan-ticker) { animation: none; }
+:root[data-motion="reduce"] .win { transition: none; }
+@media (prefers-reduced-transparency: reduce) {
+  .tb, .sb { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--raised); }
+}
+@media (prefers-contrast: more) {
+  :root { --grid: var(--hairline); --hairline: var(--ink-2); }
+  .mk button, .tkc, .chip { border-color: var(--ink); }
+}
+@media (forced-colors: active) {
+  .hatch, .fogv, .stale-r { border: 1px solid CanvasText; stroke: CanvasText; }
+  .ov .br, .ov .selr { fill: none; stroke: Highlight; }
+  .rail .rdot { fill: Highlight; }
+}
+
+/* narrow: the inspector collapses first, then the sidebar */
+@media (max-width: 1180px) {
+  .win, .win.no-insp { grid-template-columns: 190px minmax(0, 1fr); }
+  .insp { grid-column: 1 / -1; grid-row: 3; border-left: 0; border-top: 1px solid var(--hairline); }
+  .insp .in { position: static; max-height: none; width: auto; }
+  .cols3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  body { padding: 0 0 32px; }
+  .mock { padding: 12px 16px; }
+  .win, .win.no-insp { grid-template-columns: minmax(0, 1fr); border-radius: 0; }
+  .sb { grid-row: auto; }
+  .sb nav { position: static; display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 12px; }
+  .sb h3 { display: none; }
+  .loc { width: auto; }
+  .loc .n, .loc .new { display: none; }
+  .main { padding: 16px 16px 28px; }
+  .banner { margin: -16px -16px 12px; padding: 5px 16px; }
+  .cols2, .cols3 { grid-template-columns: minmax(0, 1fr); }
+  .tb .tool.opt { display: none; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1" height="4" style="fill:var(--ink-2);fill-opacity:.32"/></pattern>
+    <pattern id="stip" width="3" height="3" patternUnits="userSpaceOnUse"><rect width="1" height="1" style="fill:var(--ink-2);fill-opacity:.55"/></pattern>
+    <linearGradient id="fogfade" x1="0" x2="1" y1="0" y2="0"><stop offset="0" style="stop-color:var(--content);stop-opacity:0"/><stop offset="1" style="stop-color:var(--content);stop-opacity:.9"/></linearGradient>
+  </defs>
+</svg>
+
+<div class="mock" role="region" aria-label="Mockup controls (not part of the product)">
+  <b>Powerhouse UI v2 · Direction A · Instrument</b>
+  <span class="tag">Mockup · fixture data</span>
+  <span class="grp">Theme <span class="seg" id="m-theme"><button data-v="auto" aria-pressed="true">Auto</button><button data-v="light" aria-pressed="false">Light</button><button data-v="dark" aria-pressed="false">Dark</button></span></span>
+  <span class="grp">Chrome <span class="seg" id="m-os"><button data-v="mac" aria-pressed="true">Mac</button><button data-v="windows" aria-pressed="false">Windows</button></span></span>
+  <label><input type="checkbox" id="m-tint"> Direction tint (opt-in)</label>
+  <label><input type="checkbox" id="m-motion"> Simulate Reduce Motion</label>
+  <label><input type="checkbox" id="m-block"> Blocked plan (gate ✕)</label>
+  <span class="grp">Replay <button class="btn" id="m-reveal">First open of the day</button><button class="btn" id="m-flip">Posture flip</button></span>
+  <output id="err" hidden></output>
+</div>
+
+<div class="win" id="win">
+  <header class="tb">
+    <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+    <button class="tbtn" aria-label="Toggle sidebar" title="Sidebar">◧</button>
+    <span class="ttl" id="ttl">Your plans › NVDA</span>
+    <span class="sp"></span>
+    <span class="tool" title="Mode and feeds"><span aria-hidden="true">●</span> Run · 5/6 ▾</span>
+    <span class="tool opt" title="AI spend today"><svg class="ring" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" class="track"/><circle cx="5" cy="5" r="4" class="fill" stroke-dasharray="9.4 25.1" transform="rotate(-90 5 5)"/></svg> <span class="pv" data-src="AI spend meter · your caps" data-age="2m">$1.12/$3</span></span>
+    <span class="tool opt"><span class="k" data-mac="⌘K" data-win="Ctrl+K">⌘K</span></span>
+    <button class="tbtn" id="prov-btn" aria-pressed="false" title="Show provenance on every number (or hold the key)"><span class="k" data-mac="⌥" data-win="Alt">⌥</span> Provenance</button>
+    <button class="tbtn" id="keys-btn" aria-haspopup="dialog" title="Keyboard (?)">?</button>
+    <button class="tbtn" id="insp-btn" aria-pressed="true" aria-controls="insp" title="Inspector">ⓘ</button>
+    <span class="caption" aria-hidden="true"><i>─</i><i>☐</i><i>✕</i></span>
+  </header>
+
+  <aside class="sb" aria-label="Sidebar">
+    <nav>
+      <h3>Watch</h3>
+      <button class="loc" data-go="today">Today<span class="n">1</span></button>
+      <button class="loc" data-go="plan">Your plans<span class="n">7</span></button>
+      <button class="loc" data-go="none">Ideas<span class="n">12</span></button>
+      <button class="loc" data-go="none">Holdings<span class="n">4</span></button>
+      <button class="loc" data-go="none">Events<span class="n">2</span></button>
+      <h3>Learn</h3>
+      <button class="loc" data-go="none">Journal</button>
+      <button class="loc" data-go="market">Analysis<span class="new">NEW</span></button>
+      <button class="loc" data-go="none">Review</button>
+      <h3>System</h3>
+      <button class="loc" data-go="none">Health</button>
+    </nav>
+  </aside>
+
+  <main class="main" id="main">
+
+    <!-- ============ TODAY ============ -->
+    <section data-view="today" hidden aria-label="Today">
+      <div class="today-w" id="today-w">
+        <header class="verdict rv">
+          <h1 id="vd" aria-live="polite">New entries allowed.</h1>
+          <p class="chg"><span class="delta" id="vd-g" aria-hidden="true">▲</span><span id="vd-chg"></span></p>
+          <p class="meta" id="vd-meta"></p>
+          <p class="meta" id="vd-was" hidden></p>
+        </header>
+        <section class="blk rv">
+          <h2 class="label">Posture · 90 sessions <span class="aside" id="posture-aside">your ceiling, by your posture rule · ▲▼ marks a flip</span></h2>
+          <div id="posture" style="margin-top:6px"></div>
+        </section>
+        <section class="blk rv">
+          <h2 class="label">Needs you · 1</h2>
+          <div class="row" style="min-height:var(--row)"><span class="g crit" role="img" aria-label="P0">◉</span><span class="ticker">AAPL</span><span class="grow">stop breached at <span class="pv" data-src="Finnhub ws · feed IEX" data-age="4s">189.40</span> · held</span><span class="meta">Finnhub ◔ 4s · single source · J-2240</span><button class="btn">Acknowledge</button></div>
+        </section>
+        <section class="blk rv">
+          <h2 class="label">Since you last looked · 14h · 3</h2>
+          <div class="row"><span class="ticker" style="min-width:6ch">MSFT</span><span class="grow">Claimed: 8-K 2.02 results</span><span class="meta">SEC EDGAR ◔ 6m</span></div>
+          <div class="row"><span class="ticker" style="min-width:6ch">BTC</span><span class="grow">crypto regime not shown · CoinGecko blind</span><span class="meta">since Fri 27 Nov</span></div>
+          <div class="row"><span class="ticker" style="min-width:6ch">TSLA</span><span class="grow">gap <span class="dn">▼</span> <span class="pv" data-src="Finnhub ws · feed IEX" data-age="9m">−4.1%</span> · Claimed: guide cut</span><span class="meta">Finnhub ◔ 9m</span></div>
+          <p class="meta" style="padding-top:4px">You're caught up.</p>
+        </section>
+        <section class="blk rv">
+          <h2 class="label">Closest to trigger <span class="aside">stop ├ entry ▒ ┤ target</span></h2>
+          <button class="rowbtn" data-go="plan" data-vt="1" aria-label="Open your plan for NVDA"><span class="ticker" id="today-tk" style="min-width:6ch">NVDA</span><span class="meta" style="min-width:8ch" id="today-atr"></span><span class="rail-t" id="today-rail"></span><span class="meta" style="margin-left:auto">expires 7d · <span class="pv" data-src="Finnhub ws · feed IEX" data-age="4s">140.88</span> ◔ 4s</span></button>
+          <div class="row" style="min-height:var(--row)"><span class="ticker" style="min-width:6ch">AMD</span><span class="meta" style="min-width:8ch">0.9 ATR</span><span class="rail-t">├────<span class="dot">●</span>──────▒▒──────┤</span><span class="meta" style="margin-left:auto">expires 9d · ◔ 4s</span></div>
+          <div class="row" style="min-height:var(--row)"><span class="ticker" style="min-width:6ch">TSLA</span><span class="g crit" role="img" aria-label="gate failed">✕</span><span class="grow">earnings gate · reports Thu 3 Dec, 2 sessions</span><span class="meta">rule check</span></div>
+        </section>
+        <section class="blk rv">
+          <h2 class="label">Today</h2>
+          <div class="row"><span style="min-width:6ch">10:00</span><span class="grow">ISM Manufacturing</span><span class="meta">FXMacroData · in 18m</span></div>
+          <div class="row"><span style="min-width:6ch">14:00</span><span class="grow">FOMC minutes · event mode from 13:30</span><span class="meta">Fed calendar</span></div>
+          <p class="meta" style="margin-top:14px">Guards clear · 1 entry · 0 losses · today <span class="pv" data-src="your journal" data-age="2m">+0.4R</span></p>
+          <p class="meta disclaimer" style="margin-top:6px">Analysis and education, not financial advice.</p>
+        </section>
+      </div>
+    </section>
+
+    <!-- ============ PLAN DETAIL ============ -->
+    <section data-view="plan" hidden aria-label="Your plan for NVDA">
+      <header class="vh">
+        <h1><span class="crumb">Your plans ›</span> <span class="ticker" id="plan-tk">NVDA</span></h1>
+        <span class="meta">breakout · <b style="color:var(--ink)">NEAR</b> · P-0142 · written by you Mon 30 Nov 21:10 · edited once · expires Thu 10 Dec, then scored as “not taken”</span>
+      </header>
+      <div class="frow">
+        <span class="seg" id="plan-range" aria-label="Range"><button data-n="63" aria-pressed="false">3M</button><button data-n="126" aria-pressed="true">6M</button><button data-n="all" aria-pressed="false">1Y</button></span>
+        <button class="btn" id="plan-tbl" aria-pressed="false">Show as table</button>
+        <button class="btn" data-explain="plan">Explain this chart</button>
+        <span class="meta">Drag to zoom · double-click resets · on the chart: ← → move, + − zoom, T table</span>
+      </div>
+      <p class="meta" id="plan-dist" style="margin-top:8px"></p>
+      <div id="plan-chart" style="margin-top:6px"></div>
+      <div id="plan-table" class="tbl" hidden></div>
+      <p class="legend"><span><b class="mono">E</b> earnings</span><span><b class="mono">M</b> macro · CPI, FOMC</span><span><b class="mono">F</b> filing</span><span><b class="mono">H</b> halt</span><span><b class="mono">J</b> your journal</span><span>· select a marker to open its source in the inspector</span><span>· levels and the entry band are yours; nothing on this chart is generated</span></p>
+
+      <div class="cols2">
+        <section class="blk">
+          <h2 class="label">Rule check <span class="aside" id="rc-head">4 of 5 ✓ · code only, runs with AI off</span></h2>
+          <div class="row"><span class="g">✓</span><span class="grow">Posture</span><span class="meta">allowed · ≤ 60%</span></div>
+          <div class="row"><span class="g">✓</span><span class="grow">Earnings</span><span class="meta">Thu 25 Feb · &gt; 5 sessions</span></div>
+          <div class="row"><span class="g">✓</span><span class="grow">Drawdown</span><span class="meta">−0.8R of −4R</span></div>
+          <div class="row"><span class="g">!</span><span class="grow">Correlated</span><span class="meta" id="rc-corr">2 of 3 semis</span></div>
+          <div class="row" id="rc-disc"><span class="g">✓</span><span class="grow">Discipline</span><span class="meta">1 of 2 entries this session</span></div>
+          <div class="row"><span class="g"></span><span class="grow">Size</span><span class="meta">120 sh · worst case 1.0R · your inputs</span></div>
+        </section>
+        <section class="blk">
+          <h2 class="label">Plan text · not an order <span class="aside">yours, as written</span></h2>
+          <div class="plantext mono" id="ptext">LONG NVDA LIMIT 141.20-142.00
+STOP 137.80  TARGET 146.50  QTY 120</div>
+          <div class="acts"><button class="btn" id="copy-btn">Copy Plan Text <span class="k" data-mac="⌘C" data-win="Ctrl+C">⌘C</span></button><button class="btn">Edit…</button><button class="btn">Took It…</button><button class="btn">Skip…</button><span class="meta">copied 10:42</span></div>
+        </section>
+      </div>
+      <div class="cols2">
+        <section class="blk">
+          <h2 class="label">Your thesis</h2>
+          <p style="margin-top:6px">7-week base, 3 contractions, volume dry-up on the last leg. RS line at a new high first.</p>
+        </section>
+        <section class="blk">
+          <h2 class="label">Rule check note <span class="aside">AI · Sonnet · $0.01</span></h2>
+          <p style="margin-top:6px" id="rc-note">4 of your 5 rules pass. Correlation is at your limit: NVDA would be your 3rd semi of 3. Earnings are Thu 25 Feb, outside your 5-session gate.</p>
+        </section>
+      </div>
+      <p class="meta disclaimer">Analysis and education, not financial advice.</p>
+    </section>
+
+    <!-- ============ ANALYSIS ============ -->
+    <section data-view="analysis" hidden aria-label="Analysis">
+      <div class="banner hatch" id="mk-banner" role="status">◌ Blind · CoinGecko · no response since Fri 27 Nov 09:10 ET · crypto regime not shown · crypto prices OK (Coinbase)</div>
+      <header class="vh">
+        <h1>Analysis</h1>
+        <span class="seg" role="tablist" aria-label="Analysis"><button role="tab" id="t-market" aria-controls="p-market" aria-selected="true" data-tab="market">Market</button><button role="tab" id="t-me" aria-controls="p-me" aria-selected="false" data-tab="me">Me</button></span>
+        <span class="meta">Precomputed by the core: every series arrives with its source and as-of time. Nothing here is a signal.</span>
+      </header>
+
+      <div role="tabpanel" id="p-market" aria-labelledby="t-market">
+        <div class="frow">
+          <span class="seg" id="mk-range" aria-label="Range"><button data-n="63" aria-pressed="false">3M</button><button data-n="126" aria-pressed="true">6M</button><button data-n="all" aria-pressed="false">1Y</button></span>
+          <span class="chip" id="mk-sel">No selection · drag across any lane</span>
+        </div>
+        <section class="blk">
+          <h2 class="label">Breadth and regime <span class="aside"><span>one time axis · crosshair is shared</span><button class="btn" id="board-tbl" aria-pressed="false">Show as table</button><button class="btn" data-explain="board">Explain this chart</button></span></h2>
+          <div id="board" style="margin-top:8px"></div>
+          <div id="board-table" class="tbl" hidden></div>
+        </section>
+        <section class="blk">
+          <h2 class="label">Sector rotation <span class="aside"><span>uptrend ratio by sector and week · Monty uptrend CSV · free</span><button class="btn" data-tbl="sector" aria-pressed="false">Show as table</button></span></h2>
+          <div class="chart" id="sector" style="margin-top:8px"></div>
+          <div class="tbl" id="sector-table" hidden></div>
+        </section>
+        <div class="cols2">
+          <section class="blk">
+            <h2 class="label">Correlation <span class="aside"><span id="corr-sub">daily returns · 60 sessions</span><button class="btn" data-tbl="corr" aria-pressed="false">Show as table</button></span></h2>
+            <div class="chart" id="corr" style="margin-top:8px"></div>
+            <div class="tbl" id="corr-table" hidden></div>
+          </section>
+          <section class="blk">
+            <h2 class="label">Next 2 weeks <span class="aside">earnings and macro · what each touches</span></h2>
+            <div class="chart" id="evstrip" style="margin-top:8px"></div>
+            <div id="events"></div>
+          </section>
+        </div>
+        <p class="meta disclaimer">Analysis and education, not financial advice.</p>
+      </div>
+
+      <div role="tabpanel" id="p-me" aria-labelledby="t-me" hidden>
+        <div class="frow">
+          <span class="meta">Closed entries from your journal · 12 months · as of Mon 30 Nov 16:15 ET</span>
+          <span class="chip" id="me-sel">No selection · drag a range or a cluster, or pick a bar, setup or cell</span>
+        </div>
+        <div class="stats" id="me-stats"></div>
+        <p class="meta selstats" id="me-selstats"></p>
+        <section class="blk">
+          <h2 class="label">Equity in R <span class="aside"><span>cumulative R and drawdown · one time axis</span><button class="btn" id="eq-tbl" aria-pressed="false">Show as table</button><button class="btn" data-explain="equity">Explain this chart</button></span></h2>
+          <div id="eq" style="margin-top:8px"></div>
+          <div id="eq-table" class="tbl" hidden></div>
+        </section>
+        <div class="cols3">
+          <section class="blk">
+            <h2 class="label">R-multiples <span class="aside"><button class="btn" data-tbl="hist" aria-pressed="false">Table</button></span></h2>
+            <div class="chart" id="hist" style="margin-top:8px"></div>
+            <div class="tbl" id="hist-table" hidden></div>
+          </section>
+          <section class="blk">
+            <h2 class="label">MAE / MFE <span class="aside"><button class="btn" data-tbl="mfe" aria-pressed="false">Table</button></span></h2>
+            <div class="chart" id="mfe" style="margin-top:8px"></div>
+            <div class="tbl" id="mfe-table" hidden></div>
+          </section>
+          <section class="blk">
+            <h2 class="label">Calibration <span class="aside"><button class="btn" data-tbl="calib" aria-pressed="false">Table</button></span></h2>
+            <div class="chart" id="calib" style="margin-top:8px"></div>
+            <div class="tbl" id="calib-table" hidden></div>
+          </section>
+        </div>
+        <div class="cols2">
+          <section class="blk">
+            <h2 class="label">Win rate and expectancy <span class="aside"><span class="seg" id="by-seg" aria-label="Group by"><button data-v="setup" aria-pressed="true">Setup</button><button data-v="regime" aria-pressed="false">Regime</button></span></span></h2>
+            <div id="setups" style="margin-top:4px"></div>
+          </section>
+          <section class="blk">
+            <h2 class="label">Entry time <span class="aside"><span>day × hour, ET · count</span><button class="btn" data-tbl="tod" aria-pressed="false">Table</button></span></h2>
+            <div class="chart" id="tod" style="margin-top:8px"></div>
+            <div class="tbl" id="tod-table" hidden></div>
+          </section>
+        </div>
+        <div class="cols2">
+          <section class="blk">
+            <h2 class="label">Alerts you rated <span class="aside">Useful vs Noise · per watcher · 12 weeks</span></h2>
+            <div id="alerts" style="margin-top:4px"></div>
+          </section>
+          <section class="blk">
+            <h2 class="label">Gate overrides vs outcome</h2>
+            <div class="empty">
+              <p>Not enough data yet.</p>
+              <p class="meta" id="ovr-line"></p>
+              <p class="meta">This view needs 10 overrides. Until then, each one is in the journal with its reason.</p>
+            </div>
+          </section>
+        </div>
+        <section class="blk">
+          <h2 class="label">Journal <span class="aside" id="jl-sub">latest 12 · filtered by any selection</span></h2>
+          <div class="tbl" id="jlist" style="max-height:none;border-top:0"></div>
+        </section>
+        <p class="meta disclaimer">Analysis and education, not financial advice.</p>
+      </div>
+    </section>
+
+    <section data-view="none" hidden aria-label="Not in this mockup">
+      <p class="meta">This view isn't part of mockup A. Today, Your plans › NVDA and Analysis are.</p>
+    </section>
+  </main>
+
+  <aside class="insp" id="insp" aria-label="Inspector">
+    <div class="in">
+      <div id="i-ctx"></div>
+      <section class="ib" id="i-pt" hidden><h2 class="label" id="i-pt-h">Point</h2><dl class="kv" id="i-pt-kv"></dl><p class="meta" id="i-pt-note" style="margin-top:6px"></p></section>
+      <section class="ib" id="i-ai" hidden><h2 class="label">Explain this chart <span class="aside">AI · Sonnet · $0.01</span></h2><p id="i-ai-t" style="margin-top:6px"></p><dl class="kv" id="i-ai-src"></dl><p class="meta ai-foot">AI-written (fixture text). It describes what the chart shows and doesn't advise.</p><p class="meta ai-foot">Analysis and education, not financial advice.</p></section>
+      <p class="meta" style="margin-top:20px">Hold <span class="k" data-mac="⌥" data-win="Alt">⌥</span> to show source and age beside every number.</p>
+    </div>
+  </aside>
+</div>
+<div id="live" class="sr-only" aria-live="polite"></div>
+<dialog id="keys" aria-labelledby="keys-h">
+  <h2 class="label" id="keys-h">Keyboard <span class="aside">every action works without a pointer</span></h2>
+  <table class="keyt">
+    <tbody>
+      <tr><th scope="row"><span class="k" data-mac="⌘1–⌘9" data-win="Ctrl+1–9">⌘1–⌘9</span></th><td>Today, Your plans, Ideas, Holdings, Events, Journal, Analysis, Review, Health. Hold <span class="k" data-mac="⌘" data-win="Ctrl">⌘</span> to see the digits.</td></tr>
+      <tr><th scope="row"><span class="k" data-mac="⌘K" data-win="Ctrl+K">⌘K</span></th><td>Ask: tickers, commands, questions</td></tr>
+      <tr><th scope="row">Hold <span class="k" data-mac="⌥" data-win="Alt">⌥</span></th><td>Source and age beside every number</td></tr>
+      <tr><th scope="row">Tab</th><td>Into a chart. The crosshair starts on the newest session and reads value, source and age aloud.</td></tr>
+      <tr><th scope="row">← →</th><td>Move the crosshair one session · with ⇧, five · Home, End</td></tr>
+      <tr><th scope="row">+ − 0</th><td>Zoom in, out, reset (price charts)</td></tr>
+      <tr><th scope="row">Return</th><td>Start, then end, a range (Analysis charts). It filters the linked charts and the journal.</td></tr>
+      <tr><th scope="row">Esc</th><td>Clear the selection</td></tr>
+      <tr><th scope="row">T</th><td>Show as table, and back</td></tr>
+      <tr><th scope="row">?</th><td>This list</td></tr>
+    </tbody>
+  </table>
+  <p class="meta" style="margin-top:8px">In a browser tab, ⌘1–9 may switch browser tabs; in the app they are Powerhouse’s. No Ctrl+Alt defaults on Windows (AltGr).</p>
+  <form method="dialog" style="margin-top:12px;text-align:right"><button class="btn" autofocus>Close</button></form>
+</dialog>
+
+<script>
+(function () {
+'use strict';
+const root = document.documentElement;
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const errBox = $('#err');
+window.addEventListener('error', (e) => { errBox.hidden = false; errBox.textContent = 'Script error: ' + e.message + ' (line ' + e.lineno + ')'; });
+
+/* ---------------- formatting ---------------- */
+const MINUS = '−';
+const nfs = {};
+function n(v, d) {
+  if (v == null || !isFinite(v)) return '—';
+  const f = nfs[d] || (nfs[d] = new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
+  const s = f.format(Math.abs(v));
+  return (v < 0 && Number(s.split(',').join('')) !== 0 ? MINUS : '') + s;
+}
+function sg(v, d) {
+  const s = n(Math.abs(v), d);
+  return Number(s.split(',').join('')) === 0 ? s : (v > 0 ? '+' : MINUS) + s;
+}
+const gl = (v) => (v > 0 ? '▲' : v < 0 ? '▼' : '·');
+const glc = (v) => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
+const Rf = (v) => sg(v, 1) + 'R';
+function esc(s) {
+  let o = '';
+  for (const ch of String(s)) o += ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : ch === '"' ? '&quot;' : ch;
+  return o;
+}
+const f1 = (v) => (Math.round(v * 10) / 10).toString();
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function ring(fill, blind) {
+  const c = 2 * Math.PI * 4;
+  return '<svg class="ring' + (blind ? ' dashed' : '') + (fill > 0.5 ? ' ageing' : '') + '" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" class="track"/>' +
+    (blind ? '' : '<circle cx="5" cy="5" r="4" class="fill" stroke-dasharray="' + (Math.min(fill, 1) * c).toFixed(2) + ' ' + c.toFixed(2) + '" transform="rotate(-90 5 5)"/>') + '</svg>';
+}
+function say(t) { const l = $('#live'); l.textContent = ''; requestAnimationFrame(() => { l.textContent = t; }); }
+const reduced = () => root.dataset.motion === 'reduce' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------------- sessions (US, fixture) ---------------- */
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const HOL = new Set(['2025-12-25', '2026-01-01', '2026-01-19', '2026-02-16', '2026-04-03', '2026-05-25', '2026-06-19', '2026-07-03', '2026-09-07', '2026-11-26']);
+const iso = (d) => d.toISOString().slice(0, 10);
+const S = [];
+for (let t = Date.UTC(2025, 11, 1); t <= Date.UTC(2026, 11, 1); t += 864e5) {
+  const d = new Date(t), w = d.getUTCDay();
+  if (w !== 0 && w !== 6 && !HOL.has(iso(d))) S.push(d);
+}
+const N = S.length, LAST = N - 1;
+const fd = (d) => DOW[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MON[d.getUTCMonth()];
+const fds = (d) => d.getUTCDate() + ' ' + MON[d.getUTCMonth()];
+function idx(m, d) { const t = Date.UTC(2026, m - 1, d); let b = 0; for (let i = 0; i < N; i++) if (S[i].getTime() <= t) b = i; return b; }
+function closeAge(i) { return i === LAST - 1 ? 'close · Mon' : 'close · ' + fds(S[i]); }
+
+/* ---------------- deterministic fixture ---------------- */
+function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const rnd = mulberry(20261201);
+function gauss() { let u = 0, v = 0; while (u === 0) u = rnd(); while (v === 0) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+function shape(anch) {
+  const p = anch.map(([k, v]) => [LAST - k, v]);
+  const out = new Array(N);
+  for (let i = 0; i < N; i++) {
+    let j = 0; while (j < p.length - 2 && p[j + 1][0] <= i) j++;
+    const [x0, y0] = p[j], [x1, y1] = p[j + 1];
+    const t = clamp((i - x0) / ((x1 - x0) || 1), 0, 1);
+    out[i] = y0 + (y1 - y0) * (0.5 - 0.5 * Math.cos(Math.PI * t));
+  }
+  return out;
+}
+function noisy(base, amp, rho) { let e = 0; return base.map((b, i) => { e = (rho == null ? 0.6 : rho) * e + gauss() * amp; return b + e * Math.min(1, (LAST - i) / 3); }); }
+function hex(k) { let s = ''; for (let i = 0; i < k; i++) s += Math.floor(rnd() * 16).toString(16); return s; }
+
+// NVDA daily bars: a base with three contractions (fixture, not real prices)
+const nvC = noisy(shape([[260, 104], [220, 112], [190, 121], [160, 116], [125, 133], [95, 128], [62, 147.2], [50, 134], [38, 145.3], [28, 137.6], [18, 143.9], [10, 139.2], [5, 142.4], [0, 140.88]]), 0.9);
+nvC[LAST] = 140.88;
+const nv = nvC.map((c, i) => {
+  const p = i ? nvC[i - 1] : c - 0.4, o = p + gauss() * 0.4;
+  return { o, c, h: Math.max(o, c) + Math.abs(gauss()) * 0.7 + 0.15, l: Math.min(o, c) - Math.abs(gauss()) * 0.7 - 0.15 };
+});
+const spy = noisy(shape([[260, 598], [200, 622], [150, 640], [110, 668], [60, 684], [45, 652], [35, 641], [22, 668], [0, 688]]), 1.5);
+let atr = 0;
+for (let i = LAST - 14; i < LAST; i++) { const b = nv[i], pc = nv[i - 1].c; atr += Math.max(b.h - b.l, Math.abs(b.h - pc), Math.abs(b.l - pc)); }
+atr /= 14;
+const PLAN = { stop: 137.80, lo: 141.20, hi: 142.00, target: 146.50, invalid: 136.90, last: 140.88 };
+
+const MARKERS = [
+  { k: 'E', i: idx(2, 25), t: 'NVDA earnings · Q4 FY26', when: 'after the close', src: 'Finnhub earnings calendar', tags: 'personal_ok · no_train' },
+  { k: 'E', i: idx(5, 27), t: 'NVDA earnings · Q1 FY27', when: 'after the close', src: 'Finnhub earnings calendar', tags: 'personal_ok · no_train' },
+  { k: 'E', i: idx(8, 26), t: 'NVDA earnings · Q2 FY27', when: 'after the close', src: 'Finnhub earnings calendar', tags: 'personal_ok · no_train' },
+  { k: 'E', i: idx(11, 19), t: 'NVDA earnings · Q3 FY27', when: 'after the close', src: 'Finnhub earnings calendar', tags: 'personal_ok · no_train' },
+  { k: 'M', i: idx(9, 16), t: 'FOMC decision', when: '14:00 ET · event mode 13:30–14:15', src: 'Fed calendar', tags: 'public' },
+  { k: 'M', i: idx(10, 15), t: 'CPI · September', when: '08:30 ET · event mode 08:00–08:45', src: 'FXMacroData · 15 min late', tags: 'personal_ok' },
+  { k: 'M', i: idx(10, 28), t: 'FOMC decision', when: '14:00 ET · event mode 13:30–14:15', src: 'Fed calendar', tags: 'public' },
+  { k: 'M', i: idx(11, 12), t: 'CPI · October', when: '08:30 ET · event mode 08:00–08:45', src: 'FXMacroData · 15 min late', tags: 'personal_ok' },
+  { k: 'F', i: idx(11, 23), t: 'Form 4 · insider sale (Form 4 S)', when: 'filed 17:02 ET', src: 'SEC EDGAR', tags: 'relay_ok · no_train', claim: 'Filing on record. Two officers, routine 10b5-1 plan per the filing text.' },
+  { k: 'F', i: idx(11, 25), t: '10-Q · quarterly report', when: 'filed 16:31 ET', src: 'SEC EDGAR', tags: 'relay_ok · no_train', claim: 'Filing on record. No summary is generated from it on this surface.' },
+  { k: 'H', i: idx(11, 20), t: 'Halt · LULD pause, 5 min', when: '10:02–10:07 ET', src: 'Nasdaq halts feed', tags: 'public' },
+  { k: 'J', i: idx(11, 12), t: 'J-2198 · your note', when: '21:40 ET', src: 'your journal', tags: 'local only', claim: '“Skipped the breakout: earnings 5 sessions out, my gate.”' },
+  { k: 'J', i: idx(11, 19), t: 'J-2210 · your note', when: '22:05 ET', src: 'your journal', tags: 'local only', claim: '“Watching the base after the report.”' },
+  { k: 'J', i: idx(11, 30), t: 'J-2231 · plan written', when: '21:10 ET', src: 'your journal', tags: 'local only', claim: 'P-0142 written by you. Edited once.' },
+].map((m) => Object.assign(m, { id: 'EV-' + hex(4), sha: hex(12) }));
+
+// breadth and regime board
+const brd = noisy(shape([[260, 52], [210, 61], [170, 47], [130, 66], [90, 61], [60, 55], [50, 44], [40, 31], [34, 29], [26, 40], [18, 50], [8, 55], [0, 58]]), 1.4).map((v) => clamp(v, 0, 100));
+const upr = noisy(shape([[260, 34], [210, 41], [170, 27], [130, 47], [90, 43], [60, 37], [50, 26], [40, 18], [34, 16], [26, 24], [18, 33], [8, 38], [0, 41]]), 1.1).map((v) => clamp(v, 0, 100));
+const UPR_LAST = LAST - 2; // the uptrend CSV was last updated Fri 27 Nov
+const ddSet = new Set([66, 61, 57, 53, 49, 46, 42, 38, 21, 12, 4].map((k) => LAST - k));
+const ddCount = S.map((_, i) => { let c = 0; for (let j = Math.max(0, i - 24); j <= i; j++) if (ddSet.has(j)) c++; return c; });
+const FTD = { up: 'uptrend', corr: 'correction', rally: 'rally attempt', win: 'FTD window', conf: 'FTD confirmed' };
+const ftdAt = (i) => { const k = LAST - i; return k >= 50 ? 'up' : k >= 40 ? 'corr' : k >= 37 ? 'rally' : k >= 35 ? 'win' : 'conf'; };
+const cry = noisy(shape([[260, 58], [200, 71], [150, 52], [110, 64], [70, 49], [45, 38], [30, 47], [15, 61], [0, 55]]), 2).map((v) => clamp(v, 0, 100));
+const CRY_LAST = LAST - 3; // CoinGecko blind since Fri 27 Nov
+const cryWord = (v) => (v >= 60 ? 'risk-on' : v >= 40 ? 'neutral' : 'risk-off');
+
+// posture ceiling (code, by your posture rule)
+let FLIP = false; // the Posture flip replay moves today's ceiling to 40%
+const ceilAt = (i) => { if (FLIP && i === LAST) return 40; const k = LAST - i; return k >= 140 ? 60 : k >= 110 ? 80 : k >= 50 ? 60 : k >= 37 ? 40 : k >= 23 ? 20 : k >= 2 ? 40 : 60; };
+const ceilWord = (c) => (c >= 60 ? 'New entries allowed' : c >= 40 ? 'Selective entries' : 'Cash priority');
+
+// sectors: uptrend ratio by week
+const SECT = ['Technology', 'Communication', 'Discretionary', 'Staples', 'Health care', 'Financials', 'Industrials', 'Energy', 'Materials', 'Utilities', 'Real estate'];
+const wkEnd = []; for (let i = 0; i < N; i++) { const nx = S[i + 1]; if (!nx || nx.getUTCDay() <= S[i].getUTCDay() || nx - S[i] > 3 * 864e5) wkEnd.push(i); }
+wkEnd.pop(); // the current week isn't complete
+const SOFF = [8, 3, -2, -9, -4, 5, 4, -6, -1, -10, -12], SPH = SECT.map(() => rnd() * 6.28);
+const SEC = SECT.map((_, s) => wkEnd.map((i, w) => clamp(Math.round(upr[i] + SOFF[s] + 8 * Math.sin(w / 4.2 + SPH[s]) + gauss() * 3), 2, 95)));
+
+// returns for the correlation matrix
+const F = { m: S.map(gauss), s: S.map(gauss), w: S.map(gauss), c: S.map(gauss) };
+const TK = [
+  { t: 'NVDA', role: 'plan P-0142', b: [0.9, 1, 0, 0], e: 0.6 },
+  { t: 'AMD', role: 'held', held: true, b: [0.9, 0.9, 0, 0], e: 0.7 },
+  { t: 'AAPL', role: 'held', held: true, b: [0.8, 0.2, 0.1, 0], e: 0.8 },
+  { t: 'MSFT', role: 'held', held: true, b: [0.8, 0.1, 0.5, 0], e: 0.6 },
+  { t: 'TSLA', role: 'plan P-14', b: [1, 0, 0, 0.1], e: 1.4 },
+  { t: 'CRM', role: 'watchlist', b: [0.7, 0, 0.7, 0], e: 0.8 },
+  { t: 'BTC', role: 'held', held: true, b: [0.25, 0, 0, 1], e: 0.5 },
+  { t: 'ETH', role: 'plan P-11', b: [0.25, 0, 0, 1.1], e: 0.6 },
+  { t: 'SMCI', role: 'watchlist', nofeed: true },
+  { t: 'CRWD', role: 'watchlist', nofeed: true },
+];
+TK.forEach((k) => { if (!k.nofeed) k.r = S.map((_, i) => k.b[0] * F.m[i] + k.b[1] * F.s[i] + k.b[2] * F.w[i] + k.b[3] * F.c[i] + k.e * gauss()); });
+function corr(a, b, i0, i1) {
+  let sa = 0, sb = 0, nn = 0; for (let i = i0; i <= i1; i++) { sa += a[i]; sb += b[i]; nn++; }
+  const ma = sa / nn, mb = sb / nn; let c = 0, va = 0, vb = 0;
+  for (let i = i0; i <= i1; i++) { const x = a[i] - ma, y = b[i] - mb; c += x * y; va += x * x; vb += y * y; }
+  return c / Math.sqrt(va * vb);
+}
+
+// journal: 64 closed entries (fixture)
+const SETUPS = [{ k: 'breakout', p: 0.36, w: 0.42 }, { k: 'pullback', p: 0.36, w: 0.53 }, { k: 'earnings drift', p: 0.2, w: 0.36 }, { k: 'VCP', p: 0.08, w: 0.5 }];
+const NAMES = ['NVDA', 'AMD', 'AAPL', 'MSFT', 'TSLA', 'CRM', 'META', 'AMZN', 'AVGO', 'PANW'];
+const HOURS = ['09:30', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00'];
+const HW = [0.26, 0.24, 0.13, 0.08, 0.09, 0.1, 0.1];
+function pick(ws) { let r = rnd(), a = 0; for (let i = 0; i < ws.length; i++) { a += ws[i]; if (r <= a) return i; } return ws.length - 1; }
+const J = [];
+for (let j = 0; j < 64; j++) {
+  const exit = clamp(Math.round(14 + (j + rnd() * 0.8) * (LAST - 17) / 64), 3, LAST - 1);
+  const entry = Math.max(0, exit - 1 - Math.floor(rnd() * 9));
+  const st = SETUPS[pick(SETUPS.map((s) => s.p))];
+  const win = rnd() < st.w;
+  let r, mae, mfe;
+  if (win) { r = Math.min(4.4, 0.3 + Math.exp(gauss() * 0.6) * 0.9); mae = -rnd() * 0.75; mfe = r + rnd() * 0.9; }
+  else { r = rnd() < 0.55 ? -1.0 - rnd() * 0.12 : -(0.25 + rnd() * 0.65); mae = Math.min(r, -(0.55 + rnd() * 0.5)); mfe = rnd() * 1.3; }
+  J.push({ id: 'J-' + (1980 + j * 4), entry, exit, t: NAMES[Math.floor(rnd() * NAMES.length)], setup: st.k, hour: pick(HW), dow: S[entry].getUTCDay(), r, mae, mfe, ovr: false });
+}
+[[13, -1.0], [29, 0.6], [41, -0.9], [55, -0.8]].forEach(([j, r]) => { const e = J[j]; e.ovr = true; e.r = r; e.mae = Math.min(e.mae, r < 0 ? r : -0.3); e.mfe = Math.max(r, 0.2); });
+J.forEach((e) => { const c = ceilAt(e.entry); e.regime = c >= 60 ? 'allowed' : c >= 40 ? 'selective' : 'cash priority'; });
+const eqR = S.map(() => 0); { let cum = 0, j = 0; const byExit = J.slice().sort((a, b) => a.exit - b.exit); for (let i = 0; i < N; i++) { while (j < byExit.length && byExit[j].exit <= i) { cum += byExit[j].r; j++; } eqR[i] = cum; } }
+const ddR = []; { let pk = 0; for (let i = 0; i < N; i++) { pk = Math.max(pk, eqR[i]); ddR.push(eqR[i] - pk); } }
+const CAL = [{ p: 50, a: 48, n: 140 }, { p: 60, a: 61, n: 118 }, { p: 70, a: 66, n: 212 }, { p: 80, a: null, n: 9 }];
+const WATCH = [['near your entry', 18, 6], ['stop breached', 9, 0], ['material news', 11, 14], ['regime flip', 5, 2], ['gap over 3%', 7, 9], ['insider filing', 3, 8]];
+
+/* ---------------- inspector ---------------- */
+function kv(el, rows) { el.innerHTML = rows.map(([k, v, mono]) => '<dt>' + esc(k) + '</dt><dd' + (mono ? ' class="mono"' : '') + '>' + esc(v) + '</dd>').join(''); }
+function setPoint(title, rows, note) {
+  $('#i-pt').hidden = false; $('#i-pt-h').textContent = title; kv($('#i-pt-kv'), rows); $('#i-pt-note').textContent = note || '';
+}
+const CTX = {
+  plan: () => '<section class="ib"><h2 class="label">Quote</h2><dl class="kv">' +
+    '<dt>Last</dt><dd><b>140.88</b> ' + ring(0.067) + ' 4s</dd><dt>Source</dt><dd>Finnhub ws · feed IEX</dd><dt>as of</dt><dd>09:42:11 ET</dd><dt>received</dt><dd>09:42:11 ET</dd>' +
+    '<dt>limit</dt><dd>60s</dd><dt>2nd</dt><dd>single source</dd><dt>licence</dt><dd>personal_ok · no_train</dd></dl></section>' +
+    '<section class="ib"><h2 class="label">Snapshot</h2><dl class="kv"><dt>Frozen</dt><dd>09:41:57 ET</dd><dt>Record</dt><dd class="mono">S-88f3 · J-2231</dd></dl></section>' +
+    '<section class="ib"><h2 class="label">Your record</h2><p style="margin-top:6px">Breakout plans you took hit target <span class="pv" data-src="your journal" data-age="close · Mon">38%</span> (n 34).</p><p class="meta">Descriptive only. A plan you wrote carries no AI confidence.</p></section>',
+  today: () => '<section class="ib"><h2 class="label">Why the verdict</h2><dl class="kv"><dt>Rule</dt><dd>your posture rule · exposure coach</dd><dt>Inputs</dt><dd>5 of 5 · all fresh</dd><dt>Breadth</dt><dd>' + Math.round(brd[LAST - 1]) + ' · Monty CSV · close · Mon</dd><dt>FTD</dt><dd>confirmed · FMP · close · Mon</dd><dt>Dist. days</dt><dd>' + ddCount[LAST - 1] + ' in 25 · FMP · close · Mon</dd><dt>Record</dt><dd>held 66% at this level (n 212)</dd></dl><p class="meta" style="margin-top:6px">Plain code. The AI only explains it, behind Why ›.</p></section>',
+  market: () => '<section class="ib"><h2 class="label">Sources on the $0 stack</h2><dl class="kv"><dt>Breadth</dt><dd>Monty breadth CSV · free</dd><dt>Uptrend</dt><dd>Monty uptrend CSV · free · <b>stale 2 sessions</b></dd><dt>Dist. days, FTD</dt><dd>FMP end of day · free tier</dd><dt>Crypto</dt><dd>CoinGecko keyless · <b>blind</b></dd><dt>Sectors</dt><dd>Monty uptrend CSV · free</dd><dt>Correlation</dt><dd>FMP EOD (sample symbols), Coinbase daily</dd><dt>Events</dt><dd>Finnhub calendar, Fed calendar, FXMacroData</dd></dl><p class="meta" style="margin-top:6px">SMCI and CRWD are outside FMP’s free sample of about 87 symbols. FMP Starter ($29/mo) would cover them.</p></section>',
+  me: () => '<section class="ib"><h2 class="label">Your journal</h2><dl class="kv"><dt>Entries</dt><dd>64 closed · 12 months</dd><dt>Source</dt><dd>journal on this computer</dd><dt>as of</dt><dd>Mon 30 Nov 16:15 ET</dd><dt>Pending</dt><dd>3 open · outcomes ···</dd></dl><p class="meta" style="margin-top:6px">R uses the stop you wrote. MAE and MFE come from daily highs and lows (FMP end of day), so intraday extremes are approximate.</p></section>',
+};
+
+/* ---------------- the chart kit: time lanes on one shared axis ---------------- */
+function nice(a, b, cnt) {
+  const raw = (b - a) / cnt, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const m = [1, 2, 2.5, 5, 10].find((x) => x * p >= raw) * p, out = [];
+  for (let v = Math.ceil(a / m) * m; v <= b + 1e-9; v += m) out.push(+v.toFixed(6));
+  return out;
+}
+function xticks(i0, i1, px) {
+  const span = i1 - i0, out = [];
+  for (let i = i0; i <= i1; i++) {
+    const d = S[i], p = i > 0 ? S[i - 1] : null;
+    if (span > 70) { if (!p || d.getUTCMonth() !== p.getUTCMonth()) out.push({ i, t: MON[d.getUTCMonth()] + (d.getUTCMonth() === 0 ? ' ' + d.getUTCFullYear() : '') }); }
+    else if (!p || d.getUTCDay() < p.getUTCDay()) out.push({ i, t: fds(d) });
+  }
+  const res = []; let lx = -1e9;
+  out.forEach((o) => { const x = px(o.i); if (x - lx >= 46) { res.push(o); lx = x; } });
+  return res;
+}
+function linePath(get, i0, i1, sx, sy) {
+  let d = '', pen = false;
+  for (let i = i0; i <= i1; i++) { const v = get(i); if (v == null) { pen = false; continue; } d += (pen ? 'L' : 'M') + f1(sx(i)) + ' ' + f1(sy(v)); pen = true; }
+  return d;
+}
+
+function TimeGroup(host, o) {
+  const G = Object.assign({ cur: null, sel: null, drag: null, anchor: null, padL: 40, padR: 12 }, o);
+  G.home = o.dom.slice(); G.dom = o.dom.slice();
+  host.classList.add('tg'); host.textContent = '';
+  G.lanes.forEach((L, li) => {
+    L.li = li; L.wrap = document.createElement('div'); L.wrap.className = 'lane';
+    if (L.head) { L.hd = document.createElement('div'); L.hd.className = 'lh'; L.wrap.appendChild(L.hd); }
+    L.plot = document.createElement('div'); L.plot.className = 'plot'; L.plot.tabIndex = 0;
+    L.plot.setAttribute('role', 'group'); L.plot.setAttribute('aria-roledescription', 'chart'); L.plot.setAttribute('aria-label', L.aria);
+    L.plot.style.height = L.h + 'px';
+    L.wrap.appendChild(L.plot); host.appendChild(L.wrap); bind(L);
+  });
+  if (G.extra) { G.ex = document.createElement('div'); G.ex.className = G.extra.cls; host.appendChild(G.ex); }
+  G.xa = document.createElement('div'); G.xa.className = 'xa'; host.appendChild(G.xa);
+  G.tip = document.createElement('div'); G.tip.className = 'tip'; G.tip.hidden = true; G.tip.setAttribute('aria-hidden', 'true'); host.appendChild(G.tip);
+
+  G.geo = function () {
+    const W = host.clientWidth, x0 = G.padL, x1 = W - G.padR, [i0, i1] = G.dom;
+    return { W, x0, x1, i0, i1, step: (x1 - x0) / Math.max(1, i1 - i0), sx: (i) => x0 + (i - i0) / Math.max(1, i1 - i0) * (x1 - x0) };
+  };
+  G.render = function () {
+    const g = G.geo(); if (g.W < 60) return;
+    G.g = g;
+    const xt = xticks(g.i0, g.i1, g.sx);
+    G.lanes.forEach((L) => {
+      const h = L.h, y0 = 6, y1 = h - 4, [a, b] = L.yd(g.i0, g.i1);
+      const sy = (v) => y1 - (v - a) / (b - a) * (y1 - y0);
+      const c = Object.assign({ h, y0, y1, a, b, sy }, g); L.c = c;
+      let s = '<svg width="' + g.W + '" height="' + h + '" aria-hidden="true">';
+      xt.forEach((t) => { s += '<line class="gl" x1="' + f1(g.sx(t.i)) + '" x2="' + f1(g.sx(t.i)) + '" y1="' + y0 + '" y2="' + y1 + '"/>'; });
+      (L.yt ? L.yt(a, b) : nice(a, b, 3)).forEach((v) => {
+        const y = f1(sy(v));
+        s += '<line class="gl" x1="' + g.x0 + '" x2="' + g.x1 + '" y1="' + y + '" y2="' + y + '"/><text class="ax" x="' + (g.x0 - 6) + '" y="' + (+y + 4) + '" text-anchor="end">' + esc(L.yf ? L.yf(v) : n(v, 0)) + '</text>';
+      });
+      s += L.draw(c);
+      s += '<g class="ov"><rect class="selr" visibility="hidden" y="' + y0 + '" height="' + (y1 - y0) + '"/><rect class="br" visibility="hidden" y="' + y0 + '" height="' + (y1 - y0) + '"/><line class="mkl" visibility="hidden" y1="' + y0 + '" y2="' + y1 + '"/><line class="xh" visibility="hidden" y1="' + y0 + '" y2="' + y1 + '"/><circle class="cd" r="4" visibility="hidden"/></g></svg>';
+      L.plot.innerHTML = s;
+      L.ov = { sel: $('.selr', L.plot), br: $('.br', L.plot), mk: $('.mkl', L.plot), xh: $('.xh', L.plot), cd: $('.cd', L.plot) };
+      if (L.head) L.hd.innerHTML = L.head();
+    });
+    let xs = '<svg width="' + g.W + '" height="18" aria-hidden="true">';
+    xt.forEach((t) => { xs += '<text class="ax" x="' + f1(g.sx(t.i)) + '" y="13" text-anchor="middle">' + esc(t.t) + '</text>'; });
+    G.xa.innerHTML = xs + '</svg>';
+    if (G.extra) G.extra.render(G, g);
+    drawSel(); if (G.mark != null) G.showMark(G.mark);
+    if (G.cur != null && (G.cur < g.i0 || G.cur > g.i1)) G.cur = null;
+    if (G.table && !G.table.hidden) G.fillTable();
+  };
+  function idxAt(e, L) { const r = L.plot.getBoundingClientRect(), g = G.g; return clamp(Math.round(g.i0 + (e.clientX - r.left - g.x0) / (g.x1 - g.x0) * (g.i1 - g.i0)), g.i0, g.i1); }
+  function band(rect, a, b) { const g = G.g, xa = g.sx(a) - g.step / 2, xb = g.sx(b) + g.step / 2; rect.setAttribute('x', f1(Math.max(g.x0, xa))); rect.setAttribute('width', f1(Math.min(g.x1, xb) - Math.max(g.x0, xa))); rect.setAttribute('visibility', 'visible'); }
+  function drawSel() { G.lanes.forEach((L) => { if (!L.ov) return; if (G.sel && G.sel[1] >= G.g.i0 && G.sel[0] <= G.g.i1) band(L.ov.sel, Math.max(G.sel[0], G.g.i0), Math.min(G.sel[1], G.g.i1)); else L.ov.sel.setAttribute('visibility', 'hidden'); }); }
+  G.showMark = function (i) {
+    G.mark = i; G.lanes.forEach((L) => { if (!L.ov) return; if (i == null || i < G.g.i0 || i > G.g.i1) { L.ov.mk.setAttribute('visibility', 'hidden'); return; } const x = f1(G.g.sx(i)); L.ov.mk.setAttribute('x1', x); L.ov.mk.setAttribute('x2', x); L.ov.mk.setAttribute('visibility', 'visible'); });
+  };
+  G.setCur = function (i, li, fromKey) {
+    G.cur = i; const g = G.g, x = f1(g.sx(i));
+    G.lanes.forEach((L) => {
+      L.ov.xh.setAttribute('x1', x); L.ov.xh.setAttribute('x2', x); L.ov.xh.setAttribute('visibility', 'visible');
+      const r = L.read(i);
+      if (r.v != null && r.state !== 'stale' && r.state !== 'blind') { L.ov.cd.setAttribute('cx', x); L.ov.cd.setAttribute('cy', f1(L.c.sy(r.v))); L.ov.cd.setAttribute('visibility', 'visible'); }
+      else L.ov.cd.setAttribute('visibility', 'hidden');
+    });
+    tipAt(i, li);
+    if (G.onPoint) G.onPoint(i, li);
+    if (fromKey) say(fd(S[i]) + '. ' + G.lanes.map((L) => { const r = L.read(i); return L.short + ' ' + (r.spoken || r.text) + ', ' + r.src + ', ' + (r.age || ''); }).join('. '));
+  };
+  G.clearCur = function () { G.cur = null; G.tip.hidden = true; G.lanes.forEach((L) => { if (!L.ov) return; L.ov.xh.setAttribute('visibility', 'hidden'); L.ov.cd.setAttribute('visibility', 'hidden'); }); };
+  function tipAt(i, li) {
+    const t = G.tip; let h = '<div class="d">' + esc(fd(S[i])) + (i === LAST ? ' · today, in progress' : '') + '</div>';
+    G.lanes.forEach((L) => {
+      const r = L.read(i), cls = r.state === 'stale' ? ' hatch' : r.state === 'blind' ? ' fogv' : r.state === 'pending' ? ' pending' : '';
+      h += '<div class="r"><span class="k">' + esc(L.short) + '</span><span class="v' + cls + '">' + esc(r.text) + '</span>' + (r.sub ? '<span class="x">' + esc(r.sub) + '</span>' : '') +
+        '<span class="s">' + (r.ring != null ? ring(r.ring, r.state === 'blind') : '') + esc(r.src) + (r.age ? ' · ' + esc(r.age) : '') + '</span></div>';
+    });
+    t.innerHTML = h; t.hidden = false;
+    const L = G.lanes[li], x = G.g.sx(i), tw = t.offsetWidth;
+    let left = x + 14; if (left + tw > G.g.W - 4) left = x - 14 - tw;
+    t.style.left = Math.max(0, left) + 'px'; t.style.top = (L.wrap.offsetTop + (L.hd ? L.hd.offsetHeight : 0) + 4) + 'px';
+  }
+  function finish(a, b) {
+    if (b - a < 2) return;
+    if (G.mode === 'zoom') { G.dom = [a, b]; G.render(); say('Zoomed to ' + fd(S[a]) + ' to ' + fd(S[b])); if (G.onZoom) G.onZoom(); }
+    else { G.sel = [a, b]; drawSel(); if (G.onSel) G.onSel(G.sel); say('Selected ' + fd(S[a]) + ' to ' + fd(S[b]) + '. Escape clears.'); }
+  }
+  G.reset = function () {
+    if (G.mode === 'zoom') { G.dom = G.home.slice(); G.render(); if (G.onZoom) G.onZoom(); }
+    else if (G.sel) { G.sel = null; drawSel(); if (G.onSel) G.onSel(null); }
+  };
+  G.setHome = function (dom) { G.home = dom.slice(); G.dom = dom.slice(); G.render(); };
+  function bind(L) {
+    const p = L.plot;
+    p.addEventListener('pointermove', (e) => {
+      if (G.drag) {
+        if (Math.abs(e.clientX - G.drag.x) > 4) G.drag.moved = true;
+        if (G.drag.moved && G.mode) { const i = idxAt(e, L); G.tip.hidden = true; G.lanes.forEach((K) => band(K.ov.br, Math.min(G.drag.a, i), Math.max(G.drag.a, i))); }
+        return;
+      }
+      G.setCur(idxAt(e, L), L.li);
+    });
+    p.addEventListener('pointerleave', () => { if (!G.drag && document.activeElement !== p) G.clearCur(); });
+    p.addEventListener('pointerdown', (e) => { if (e.button !== 0 || !G.mode) return; p.setPointerCapture(e.pointerId); G.drag = { a: idxAt(e, L), x: e.clientX, moved: false }; });
+    p.addEventListener('pointerup', (e) => {
+      const d = G.drag; G.drag = null; if (!d) return;
+      G.lanes.forEach((K) => K.ov.br.setAttribute('visibility', 'hidden'));
+      if (d.moved) { const b = idxAt(e, L); finish(Math.min(d.a, b), Math.max(d.a, b)); }
+    });
+    p.addEventListener('dblclick', () => G.reset());
+    p.addEventListener('focus', () => { if (G.cur == null) G.setCur(G.dom[1], L.li, true); });
+    p.addEventListener('blur', () => G.clearCur());
+    p.addEventListener('keydown', (e) => {
+      let c = G.cur == null ? G.dom[1] : G.cur; const k = e.key;
+      if (k === 'ArrowLeft') c -= e.shiftKey ? 5 : 1;
+      else if (k === 'ArrowRight') c += e.shiftKey ? 5 : 1;
+      else if (k === 'Home') c = G.dom[0];
+      else if (k === 'End') c = G.dom[1];
+      else if ((k === '+' || k === '=') && G.mode === 'zoom') { zoom(c, 0.5); return e.preventDefault(); }
+      else if (k === '-' && G.mode === 'zoom') { zoom(c, 2); return e.preventDefault(); }
+      else if (k === '0') { G.reset(); return e.preventDefault(); }
+      else if ((k === 't' || k === 'T') && G.toggleTable) { G.toggleTable(); return e.preventDefault(); }
+      else if (k === 'Enter' && G.mode === 'select') {
+        if (G.anchor == null) { G.anchor = c; say('Range starts ' + fd(S[c]) + '. Move, then press Enter to end it.'); }
+        else { finish(Math.min(G.anchor, c), Math.max(G.anchor, c)); G.anchor = null; }
+        return e.preventDefault();
+      } else return;
+      e.preventDefault(); G.setCur(clamp(c, G.dom[0], G.dom[1]), L.li, true);
+    });
+  }
+  function zoom(c, f) {
+    const [a, b] = G.dom, span = clamp(Math.round((b - a) * f), 10, G.home[1] - G.home[0] > 0 ? LAST : LAST);
+    let na = Math.round(c - (c - a) * f); na = clamp(na, 0, LAST - span);
+    G.dom = [na, Math.min(LAST, na + span)]; G.render(); if (G.onZoom) G.onZoom();
+  }
+  G.fillTable = function () {
+    if (!G.table) return; const [i0, i1] = G.dom;
+    let h = '<table><caption>' + esc(G.caption) + ' · ' + esc(fd(S[i0])) + ' to ' + esc(fd(S[i1])) + ' · newest first</caption><thead><tr><th>Session</th>' + G.lanes.map((L) => '<th>' + esc(L.short) + '</th>').join('') + '</tr></thead><tbody>';
+    for (let i = i1; i >= i0; i--) {
+      h += '<tr><td>' + esc(fd(S[i])) + '</td>' + G.lanes.map((L) => { const r = L.read(i); return '<td>' + esc(r.text) + (r.sub ? ' · ' + esc(r.sub) : '') + '<small>' + esc(r.src) + (r.age ? ' · ' + esc(r.age) : '') + '</small></td>'; }).join('') + '</tr>';
+    }
+    G.table.innerHTML = h + '</tbody></table>';
+  };
+  G.bindTable = function (btn, tbl) {
+    G.table = tbl;
+    G.toggleTable = function () { const on = tbl.hidden; tbl.hidden = !on; btn.setAttribute('aria-pressed', String(on)); host.hidden = on; if (G.ex) G.ex.hidden = on; if (on) G.fillTable(); else G.render(); };
+    btn.addEventListener('click', G.toggleTable);
+  };
+  return G;
+}
+
+/* ---------------- views ---------------- */
+const built = {};
+const groups = { today: [], plan: [], market: [], me: [] };
+let planG, boardG, eqG, postureG;
+
+/* ---- Plan detail ---- */
+function buildPlan() {
+  const priceLane = {
+    short: 'NVDA', h: 300, aria: 'NVDA daily bars with your levels: stop 137.80, entry zone 141.20 to 142.00, target 146.50. Last 140.88, 0.32 below your entry zone.',
+    yd: (i0, i1) => { let lo = PLAN.invalid, hi = PLAN.target; for (let i = i0; i <= i1; i++) { lo = Math.min(lo, nv[i].l); hi = Math.max(hi, nv[i].h); } const p = (hi - lo) * 0.06; return [lo - p, hi + p]; },
+    yt: (a, b) => nice(a, b, 5),
+    read: (i) => {
+      const b = nv[i], live = i === LAST;
+      return { v: b.c, text: (live ? 'last ' : 'close ') + n(b.c, 2), sub: 'O ' + n(b.o, 2) + '  H ' + n(b.h, 2) + '  L ' + n(b.l, 2), src: live ? 'Finnhub ws · feed IEX · single source' : 'FMP · end of day', age: live ? '4s' : closeAge(i), ring: live ? 0.067 : 0.3 };
+    },
+    draw: (c) => {
+      let s = '';
+      const yH = c.sy(PLAN.hi), yL = c.sy(PLAN.lo), lv = (v, cls) => '<line class="lv ' + cls + '" x1="' + c.x0 + '" x2="' + c.x1 + '" y1="' + f1(c.sy(v)) + '" y2="' + f1(c.sy(v)) + '"/>';
+      s += '<rect x="' + c.x0 + '" y="' + f1(yH) + '" width="' + f1(c.x1 - c.x0) + '" height="' + f1(yL - yH) + '" style="fill:var(--wash)"/><rect x="' + c.x0 + '" y="' + f1(yH) + '" width="' + f1(c.x1 - c.x0) + '" height="' + f1(yL - yH) + '" fill="url(#' + (PLAN.blocked ? 'hatch' : 'stip') + ')"/>';
+      s += lv(PLAN.hi, 'entry-e') + lv(PLAN.lo, 'entry-e') + lv(PLAN.target, 'target') + lv(PLAN.stop, 'stop') + lv(PLAN.invalid, 'invalid');
+      const bw = clamp(c.step * 0.35, 1, 4); let p = '';
+      for (let i = c.i0; i <= c.i1; i++) {
+        if (i === LAST) continue; const b = nv[i], x = c.sx(i);
+        p += 'M' + f1(x) + ' ' + f1(c.sy(b.h)) + 'V' + f1(c.sy(b.l)) + 'M' + f1(x - bw) + ' ' + f1(c.sy(b.o)) + 'H' + f1(x) + 'M' + f1(x) + ' ' + f1(c.sy(b.c)) + 'H' + f1(x + bw);
+      }
+      s += '<path class="ohlc" d="' + p + '"/>';
+      if (c.i1 === LAST) { const b = nv[LAST], x = c.sx(LAST); s += '<path class="ohlc live" d="M' + f1(x) + ' ' + f1(c.sy(b.h)) + 'V' + f1(c.sy(b.l)) + 'M' + f1(x - bw) + ' ' + f1(c.sy(b.o)) + 'H' + f1(x) + 'M' + f1(x) + ' ' + f1(c.sy(b.c)) + 'H' + f1(x + bw) + '"/>'; }
+      // your levels, labelled at the right edge (pushed apart, with leaders)
+      const labs = [
+        { v: PLAN.target, t: 'target ' + n(PLAN.target, 2), cls: '' },
+        { v: (PLAN.lo + PLAN.hi) / 2, t: 'entry ' + n(PLAN.lo, 2) + '–' + n(PLAN.hi, 2), cls: '' },
+        { v: PLAN.last, t: 'last ' + n(PLAN.last, 2) + ' · 4s', cls: 'last' },
+        { v: PLAN.stop, t: 'stop ' + n(PLAN.stop, 2), cls: 'stop' },
+        { v: PLAN.invalid, t: 'invalid ' + n(PLAN.invalid, 2), cls: '' },
+      ].map((o) => Object.assign(o, { y: c.sy(o.v), ly: c.sy(o.v) })).sort((a, b) => a.y - b.y);
+      for (let k = 1; k < labs.length; k++) if (labs[k].ly < labs[k - 1].ly + 13) labs[k].ly = labs[k - 1].ly + 13;
+      const over = labs[labs.length - 1].ly - (c.h - 6); if (over > 0) labs.forEach((o) => { o.ly -= over; });
+      labs.forEach((o) => { s += '<path class="lead" d="M' + c.x1 + ' ' + f1(o.y) + 'H' + (c.x1 + 5) + 'L' + (c.x1 + 9) + ' ' + f1(o.ly) + 'H' + (c.x1 + 11) + '"/><text class="lt ' + o.cls + '" x="' + (c.x1 + 13) + '" y="' + f1(o.ly + 4) + '">' + esc(o.t) + '</text>'; });
+      // the proximity rail, vertical, on the same price scale
+      const rx = c.x1 + 154, yT = c.sy(PLAN.target), yS = c.sy(PLAN.stop), yN = c.sy(PLAN.last), atrTo = (PLAN.lo - PLAN.last) / atr;
+      s += '<g class="rail"><line class="rtrack" x1="' + rx + '" x2="' + rx + '" y1="' + f1(yT) + '" y2="' + f1(yS) + '"/><line class="rt" x1="' + (rx - 6) + '" x2="' + (rx + 6) + '" y1="' + f1(yT) + '" y2="' + f1(yT) + '" style="stroke-dasharray:3 2"/><line class="rt stopcap" x1="' + (rx - 6) + '" x2="' + (rx + 6) + '" y1="' + f1(yS) + '" y2="' + f1(yS) + '"/>' +
+        '<rect x="' + (rx - 5) + '" y="' + f1(yH) + '" width="10" height="' + f1(yL - yH) + '" style="fill:var(--content)"/><rect x="' + (rx - 5) + '" y="' + f1(yH) + '" width="10" height="' + f1(yL - yH) + '" fill="url(#' + (PLAN.blocked ? 'hatch' : 'stip') + ')" style="stroke:var(--ink-2);stroke-width:1"/>' +
+        '<circle class="rdot" cx="' + rx + '" cy="' + f1(yN) + '" r="5"/>';
+      const ry = yS + 32 < c.h ? [yS + 17, yS + 29] : yT > 36 ? [yT - 20, yT - 8] : null; // the readout sits clear of the rail
+      if (ry) s += '<text class="lt last" x="' + rx + '" y="' + ry[0] + '" text-anchor="middle">' + (PLAN.blocked ? '✕ gate' : esc(n(atrTo, 1)) + ' ATR') + '</text><text class="lt" x="' + rx + '" y="' + ry[1] + '" text-anchor="middle">' + (PLAN.blocked ? 'blocked' : 'to entry') + '</text>';
+      s += '</g>';
+      return s;
+    },
+  };
+  const rsLane = {
+    short: 'RS vs S&P 500', h: 70, aria: 'NVDA relative strength against the S&P 500, indexed to 100 at the left edge.',
+    yd: (i0, i1) => { let lo = 1e9, hi = -1e9; const b0 = nvC[i0] / spy[i0]; for (let i = i0; i <= i1; i++) { const v = nvC[i] / spy[i] / b0 * 100; lo = Math.min(lo, v); hi = Math.max(hi, v); } const p = (hi - lo) * 0.1 || 1; return [lo - p, hi + p]; },
+    yt: (a, b) => nice(a, b, 2),
+    read: (i) => { const i0 = planG.dom[0], v = nvC[i] / spy[i] / (nvC[i0] / spy[i0]) * 100; return { v, text: n(v, 1), src: 'NVDA ÷ SPY · derived from ' + (i === LAST ? 'Finnhub ws' : 'FMP end of day'), age: i === LAST ? '4s' : closeAge(i), ring: i === LAST ? 0.067 : 0.3 }; },
+    draw: (c) => { const i0 = c.i0, b0 = nvC[i0] / spy[i0]; return '<path class="ln thin" d="' + linePath((i) => nvC[i] / spy[i] / b0 * 100, c.i0, c.i1, c.sx, c.sy) + '"/><text class="lt" x="' + (c.x1 + 13) + '" y="' + f1(c.sy(nvC[c.i1] / spy[c.i1] / b0 * 100) + 4) + '">RS ' + n(nvC[c.i1] / spy[c.i1] / b0 * 100, 1) + ' · indexed</text>'; },
+  };
+  planG = TimeGroup($('#plan-chart'), {
+    lanes: [priceLane, rsLane], dom: [LAST - 125, LAST], mode: 'zoom', padL: 44, padR: 176, caption: 'NVDA daily, your levels, RS vs S&P 500',
+    extra: {
+      cls: 'mk', render: (G, g) => {
+        const ex = G.ex; ex.textContent = '';
+        // markers sit at their exact session; neighbours closer than a chip stack, and past 3 they fold into "+n"
+        const vis = MARKERS.filter((m) => m.i >= g.i0 && m.i <= g.i1).sort((a, b) => a.i - b.i), grp = [];
+        vis.forEach((m) => { const x = g.sx(m.i), last = grp[grp.length - 1]; if (last && x - last.x < 20) { last.ms.push(m); last.x = x; } else grp.push({ ms: [m], x }); });
+        const chip = (label, i, row, aria, onClick, pressed) => {
+          const b = document.createElement('button'); b.textContent = label; b.style.left = f1(g.sx(i) - 9) + 'px'; b.style.top = (3 + row * 19) + 'px';
+          if (label.length > 1) b.style.width = '24px';
+          b.setAttribute('aria-pressed', String(!!pressed)); b.setAttribute('aria-label', aria); b.title = aria;
+          b.addEventListener('click', () => { $$('button', ex).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); onClick(); });
+          ex.appendChild(b);
+        };
+        grp.forEach((gr) => {
+          const shown = gr.ms.length > 3 ? gr.ms.slice(0, 2) : gr.ms;
+          shown.forEach((m, r) => chip(m.k, m.i, r, m.t + ', ' + fd(S[m.i]) + ', ' + m.when + ', source ' + m.src, () => { G.markSel = m; G.showMark(m.i); showMarker(m); }, G.markSel === m));
+          if (gr.ms.length > 3) { const rest = gr.ms.slice(2); chip('+' + rest.length, rest[0].i, 2, rest.length + ' more markers, ' + fds(S[rest[0].i]) + ' to ' + fds(S[rest[rest.length - 1].i]) + '. Zoom in to separate them.', () => { G.showMark(rest[0].i); showCluster(rest, G); }); }
+        });
+        const fut = document.createElement('span'); fut.className = 'fut'; fut.textContent = 'next E Thu 25 Feb →'; ex.appendChild(fut);
+      },
+    },
+    onPoint: (i, li) => {
+      const r = (li === 0 ? priceLane : rsLane).read(i), live = i === LAST;
+      setPoint('Point · ' + (li === 0 ? 'NVDA' : 'RS'), [['Session', fd(S[i])], ['Value', r.text], ['Source', r.src], ['as of', live ? '09:42:11 ET' : fds(S[i]) + ' 16:00 ET'], ['received', live ? '09:42:11 ET' : fds(S[i]) + ' 17:05 ET'], ['Licence', live ? 'personal_ok · no_train' : 'personal_ok · no_train · purge_on_cancel'], ['Record', 'Q-' + (90000 + i), true]], 'L3: the stored quote behind this point.');
+    },
+  });
+  planG.bindTable($('#plan-tbl'), $('#plan-table'));
+  groups.plan = [planG];
+  const pos = (PLAN.last - PLAN.stop) / (PLAN.target - PLAN.stop);
+  $('#plan-dist').innerHTML = '<span class="pv" data-src="Finnhub ws · feed IEX" data-age="4s">140.88</span> is <b>' + n(PLAN.lo - PLAN.last, 2) + '</b> below your entry zone (' + n((PLAN.lo - PLAN.last) / atr, 1) + ' ATR) and ' + n(PLAN.last - PLAN.stop, 2) + ' above your stop · ATR 14 <span class="pv" data-src="derived · FMP end of day" data-age="close · Mon">' + n(atr, 2) + '</span> · ' + Math.round(pos * 100) + '% of the way from stop to target';
+  const rc = corr(TK[0].r, TK[1].r, LAST - 59, LAST);
+  $('#rc-corr').textContent = '2 of 3 semis · ρ AMD ' + n(rc, 2) + ', 60 sessions';
+  rangeSeg($('#plan-range'), (dom) => planG.setHome(dom));
+}
+function showMarker(m) {
+  setPoint('Marker · ' + m.k, [['Event', m.t], ['When', fd(S[m.i]) + ' · ' + m.when], ['Source', m.src], ['as of', fds(S[m.i]) + ' · ' + m.when.split(' ·')[0]], ['received', fds(S[m.i]) + ' · within 2m'], ['Licence', m.tags], ['Record', m.id + ' · sha256 ' + m.sha, true]].concat(m.claim ? [['Text', m.claim]] : []), m.k === 'J' ? 'Your words, shown as written.' : 'Opened from the time axis. A marker is context, never a signal.');
+  say(m.t + ', ' + fd(S[m.i]) + ', source ' + m.src);
+}
+function showCluster(list, G) {
+  $('#i-pt').hidden = false; $('#i-pt-h').textContent = list.length + ' markers · ' + fds(S[list[0].i]) + ' – ' + fds(S[list[list.length - 1].i]);
+  const dl = $('#i-pt-kv'); dl.textContent = '';
+  list.forEach((m) => {
+    const dt = document.createElement('dt'); dt.className = 'mono'; dt.textContent = m.k;
+    const dd = document.createElement('dd'); const b = document.createElement('button'); b.className = 'lnk'; b.style.textAlign = 'left';
+    b.textContent = m.t + ' · ' + fd(S[m.i]);
+    b.addEventListener('click', () => { G.markSel = m; G.showMark(m.i); showMarker(m); });
+    dd.appendChild(b); dl.appendChild(dt); dl.appendChild(dd);
+  });
+  $('#i-pt-note').textContent = 'Pick one to open its source, or zoom the chart to separate them.';
+}
+function rangeSeg(seg, cb) {
+  $$('button', seg).forEach((b) => b.addEventListener('click', () => {
+    $$('button', seg).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    const nn = b.dataset.n === 'all' ? LAST : +b.dataset.n - 1; cb([LAST - nn, LAST]);
+  }));
+}
+
+/* ---- Today ---- */
+function buildToday() {
+  const flips = []; for (let i = LAST - 88; i <= LAST; i++) if (ceilAt(i) !== ceilAt(i - 1)) flips.push(i);
+  const lastFlip = flips[flips.length - 1], was = ceilAt(lastFlip - 1);
+  $('#vd-chg').textContent = 'Net exposure up to ' + ceilAt(LAST) + '% · was ' + was + '% ' + fd(S[lastFlip - 1]);
+  $('#vd-meta').innerHTML = 'held 66% at this level (n 212) · by your posture rule · 5 of 5 inputs · ◔ 2m · <button class="lnk">Why ›</button>';
+  postureG = TimeGroup($('#posture'), {
+    lanes: [{
+      short: 'Ceiling', h: 68, aria: 'Your exposure ceiling over 90 sessions, with 4 flips. Now up to 60 percent.',
+      yd: () => [0, 75], yt: () => [0, 60], yf: (v) => v + '%',
+      read: (i) => ({ v: ceilAt(i), text: 'up to ' + ceilAt(i) + '% · ' + ceilWord(ceilAt(i)), src: 'by your posture rule · exposure coach', age: i === LAST ? '2m' : closeAge(i), ring: i === LAST ? 0.03 : 0.3 }),
+      draw: (c) => {
+        let d = 'M' + f1(c.sx(c.i0)) + ' ' + f1(c.sy(ceilAt(c.i0)));
+        for (let i = c.i0 + 1; i <= c.i1; i++) d += 'H' + f1(c.sx(i)) + 'V' + f1(c.sy(ceilAt(i)));
+        let s = '<path class="area" d="' + d + 'V' + f1(c.sy(0)) + 'H' + f1(c.sx(c.i0)) + 'Z"/><path class="ln" d="' + d + '"/><line class="base" x1="' + c.x0 + '" x2="' + c.x1 + '" y1="' + f1(c.sy(0)) + '" y2="' + f1(c.sy(0)) + '"/>';
+        const fl = []; for (let i = c.i0 + 1; i <= c.i1; i++) if (ceilAt(i) !== ceilAt(i - 1)) fl.push(i);
+        fl.forEach((i) => { const up = ceilAt(i) > ceilAt(i - 1), x = f1(c.sx(i)); const yt = Math.min(c.sy(ceilAt(i)), c.sy(ceilAt(i - 1))); s += '<line x1="' + x + '" x2="' + x + '" y1="' + f1(yt - 9) + '" y2="' + f1(yt - 2) + '" style="stroke:var(--ink-2);stroke-width:1.5"/>'; });
+        return s;
+      },
+    }], dom: [LAST - 89, LAST], mode: null, padL: 34, padR: 8, caption: 'Exposure ceiling',
+    onPoint: (i) => setPoint('Posture · ' + fd(S[i]), [['Ceiling', 'up to ' + ceilAt(i) + '%'], ['Verdict', ceilWord(ceilAt(i))], ['Rule', 'your posture rule · exposure coach'], ['Inputs', '5 of 5'], ['as of', i === LAST ? '09:40 ET' : fds(S[i]) + ' 16:15 ET']], 'Plain code. The verdict and ceiling are never AI.'),
+  });
+  groups.today = [postureG];
+  $('#posture-aside').innerHTML = 'your ceiling, by your posture rule · last flip <span class="up">▲</span> ' + was + '→' + ceilAt(LAST) + '% ' + esc(fd(S[lastFlip]));
+  $('#today-atr').textContent = n((PLAN.lo - PLAN.last) / atr, 1) + ' ATR';
+  const cell = (x) => clamp(Math.floor(x * 16), 0, 15), span = PLAN.target - PLAN.stop;
+  const lo = cell((PLAN.lo - PLAN.stop) / span), hi = Math.max(lo, cell((PLAN.hi - PLAN.stop) / span - 1e-9)), dot = cell((PLAN.last - PLAN.stop) / span);
+  let r = '<span aria-hidden="true">├'; for (let i = 0; i < 16; i++) r += i === dot ? '<span class="dot">●</span>' : i >= lo && i <= hi ? '▒' : '─'; r += '┤</span>';
+  $('#today-rail').innerHTML = r;
+}
+
+/* ---- Analysis · Market ---- */
+const nowHead = (val, src, age, fill, state) => {
+  const cls = state === 'stale' ? ' hatch' : state === 'blind' ? ' fogv' : '';
+  return '<span class="nv' + cls + (state ? '' : ' pv') + '" data-src="' + esc(src) + '" data-age="' + esc(age) + '">' + esc(val) + '</span>' + ring(fill, state === 'blind') + '<span>' + esc(age) + '</span>';
+};
+function buildMarket() {
+  const pend = (src) => ({ v: null, text: '···', state: 'pending', src, age: 'today’s close pending', spoken: 'today’s close pending' });
+  const lanes = [
+    {
+      short: 'Breadth index', h: 60, aria: 'Breadth index, 0 to 100.',
+      head: () => '<span class="t">Breadth index</span><span>0–100 · Monty breadth CSV · free</span><span class="now">' + nowHead(n(brd[LAST - 1], 0), 'Monty breadth CSV', 'close · Mon', 0.3) + '</span>',
+      yd: () => [0, 100], yt: () => [0, 50, 100],
+      read: (i) => (i === LAST ? pend('Monty breadth CSV') : { v: brd[i], text: n(brd[i], 0), src: 'Monty breadth CSV', age: closeAge(i), ring: 0.3 }),
+      draw: (c) => '<path class="ln" d="' + linePath((i) => (i === LAST ? null : brd[i]), c.i0, c.i1, c.sx, c.sy) + '"/>',
+    },
+    {
+      short: 'Uptrend ratio', h: 60, aria: 'Uptrend ratio, percent of about 2,800 US stocks in an uptrend. The last 2 sessions are stale.',
+      head: () => '<span class="t">Uptrend ratio</span><span>% of ~2,800 US stocks · Monty uptrend CSV · free</span><span class="now">' + nowHead('stale · 2 sessions', 'Monty uptrend CSV', 'last Fri 27 Nov', 1, 'stale') + '</span>',
+      yd: () => [0, 60], yt: () => [0, 30, 60], yf: (v) => v + '%',
+      read: (i) => (i > UPR_LAST ? { v: null, text: 'stale · not shown', state: 'stale', src: 'Monty uptrend CSV', age: 'last updated Fri 27 Nov', ring: 1 } : { v: upr[i], text: n(upr[i], 1) + '%', src: 'Monty uptrend CSV', age: closeAge(i), ring: 0.3 }),
+      draw: (c) => {
+        let s = '<path class="ln" d="' + linePath((i) => (i > UPR_LAST ? null : upr[i]), c.i0, c.i1, c.sx, c.sy) + '"/>';
+        if (c.i1 > UPR_LAST) { const xa = Math.max(c.x0, c.sx(UPR_LAST) + c.step / 2); s += '<rect class="stale-r" x="' + f1(xa) + '" y="' + c.y0 + '" width="' + f1(c.x1 - xa + 2) + '" height="' + (c.y1 - c.y0) + '" fill="url(#hatch)"/><text class="st" x="' + f1(xa - 4) + '" y="' + (c.y0 + 10) + '" text-anchor="end">stale 2 sessions</text>'; }
+        return s;
+      },
+    },
+    {
+      short: 'Distribution days', h: 46, aria: 'Distribution days on SPY in the last 25 sessions.',
+      head: () => '<span class="t">Distribution days</span><span>in 25 sessions · SPY · FMP end of day · free</span><span class="now">' + nowHead(ddCount[LAST - 1] + ' of 25', 'FMP end of day', 'close · Mon', 0.3) + '</span>',
+      yd: () => [0, 8], yt: () => [0, 4, 8],
+      read: (i) => (i === LAST ? pend('FMP end of day · SPY') : { v: ddCount[i], text: ddCount[i] + ' in 25' + (ddSet.has(i) ? ' · distribution day' : ''), src: 'FMP end of day · SPY', age: closeAge(i), ring: 0.3 }),
+      draw: (c) => {
+        let d = '', s = ''; for (let i = c.i0; i < Math.min(c.i1 + 1, LAST); i++) d += (i === c.i0 ? 'M' : 'H' + f1(c.sx(i)) + 'V') + (i === c.i0 ? f1(c.sx(i)) + ' ' : '') + f1(c.sy(ddCount[i]));
+        s += '<path class="ln thin" d="' + d + '"/>';
+        ddSet.forEach((i) => { if (i >= c.i0 && i <= c.i1) s += '<line class="tick" x1="' + f1(c.sx(i)) + '" x2="' + f1(c.sx(i)) + '" y1="' + (c.y1 - 6) + '" y2="' + c.y1 + '"/>'; });
+        return s;
+      },
+    },
+    {
+      short: 'FTD state', h: 30, aria: 'Follow-through day state over time.',
+      head: () => '<span class="t">Follow-through state</span><span>S&amp;P 500 and Nasdaq · FMP end of day · free</span><span class="now">' + nowHead(FTD[ftdAt(LAST - 1)], 'FMP end of day', 'close · Mon', 0.3) + '</span>',
+      yd: () => [0, 1], yt: () => [],
+      read: (i) => (i === LAST ? pend('FMP end of day') : { v: null, text: FTD[ftdAt(i)], src: 'FMP end of day', age: closeAge(i), ring: 0.3 }),
+      draw: (c) => {
+        const W = { up: 8, corr: 34, rally: 22, win: 22, conf: 14 }; let s = '', a = c.i0;
+        const end = Math.min(c.i1, LAST - 1);
+        for (let i = c.i0; i <= end; i++) {
+          if (i === end || ftdAt(i + 1) !== ftdAt(a)) {
+            const st = ftdAt(a), xa = c.sx(a) - c.step / 2, xb = c.sx(i) + c.step / 2, w = Math.max(1, xb - xa - 2);
+            s += '<rect x="' + f1(xa + 1) + '" y="' + c.y0 + '" width="' + f1(w) + '" height="' + (c.y1 - c.y0) + '" rx="2" style="fill:color-mix(in srgb, var(--ink) ' + W[st] + '%, var(--content))"/>';
+            if (w > FTD[st].length * 6 + 8) s += '<text class="ax" x="' + f1(xa + 6) + '" y="' + f1((c.y0 + c.y1) / 2 + 4) + '" style="fill:' + (W[st] > 30 ? 'var(--content)' : 'var(--ink)') + '">' + esc(FTD[st]) + '</text>';
+            a = i + 1;
+          }
+        }
+        return s;
+      },
+    },
+    {
+      short: 'Crypto regime', h: 60, aria: 'Crypto regime score, 0 to 100. Blind since Friday 27 November.',
+      head: () => '<span class="t">Crypto regime</span><span>0–100 · CoinGecko keyless · free</span><span class="now">' + nowHead('— feed blind', 'CoinGecko', 'since Fri 27 Nov', 0, 'blind') + '</span>',
+      yd: () => [0, 100], yt: () => [0, 50, 100],
+      read: (i) => (i > CRY_LAST ? { v: null, text: '— feed blind', state: 'blind', src: 'CoinGecko', age: 'no response since Fri 27 Nov 09:10 ET', ring: 0 } : { v: cry[i], text: n(cry[i], 0) + ' · ' + cryWord(cry[i]), src: 'CoinGecko · daily', age: closeAge(i), ring: 0.3 }),
+      draw: (c) => {
+        let s = '<path class="ln" d="' + linePath((i) => (i > CRY_LAST ? null : cry[i]), c.i0, c.i1, c.sx, c.sy) + '"/>';
+        if (c.i1 > CRY_LAST) {
+          const xb = c.sx(CRY_LAST) + c.step / 2, xf = Math.max(c.x0, c.sx(CRY_LAST - 10));
+          s += '<rect x="' + f1(xf) + '" y="' + c.y0 + '" width="' + f1(xb - xf) + '" height="' + (c.y1 - c.y0) + '" fill="url(#fogfade)"/>';
+          s += '<rect class="stale-r" x="' + f1(xb) + '" y="' + c.y0 + '" width="' + f1(c.x1 - xb + 2) + '" height="' + (c.y1 - c.y0) + '" fill="url(#hatch)" style="opacity:.8"/><text class="st" x="' + f1(xf - 4) + '" y="' + (c.y0 + 10) + '" text-anchor="end">◌ blind</text>';
+        }
+        return s;
+      },
+    },
+  ];
+  boardG = TimeGroup($('#board'), {
+    lanes, dom: [LAST - 125, LAST], mode: 'select', padL: 34, padR: 10, caption: 'Breadth and regime board',
+    onSel: (sel) => { renderSector(); renderCorr(); selChip($('#mk-sel'), sel ? fds(S[sel[0]]) + ' – ' + fds(S[sel[1]]) + ' · ' + (sel[1] - sel[0] + 1) + ' sessions · filters sectors and correlation' : null, () => boardG.reset()); },
+    onPoint: (i, li) => { const r = lanes[li].read(i); setPoint('Point · ' + lanes[li].short, [['Session', fd(S[i])], ['Value', r.text], ['Source', r.src], ['as of', r.age], ['received', i === LAST ? '—' : fds(S[i]) + ' 18:30 ET'], ['Licence', 'personal_ok · no_train'], ['Record', 'B-' + (40000 + i * 7 + li), true]], r.state === 'stale' ? 'The value is removed, not frozen. It returns with the next CSV update.' : r.state === 'blind' ? 'Blind: no value stands in for the missing one.' : 'L3: the stored record behind this point.'); },
+  });
+  boardG.bindTable($('#board-tbl'), $('#board-table'));
+  groups.market = [boardG];
+  rangeSeg($('#mk-range'), (dom) => { boardG.setHome(dom); renderSector(); });
+  renderSector(); renderCorr(); renderEvents();
+}
+function selChip(chip, text, clear) {
+  if (!text) { chip.className = 'chip'; chip.textContent = chip.id === 'mk-sel' ? 'No selection · drag across any lane' : 'No selection · drag a range or a cluster, or pick a bar, setup or cell'; return; }
+  chip.className = 'chip on'; chip.textContent = 'Selected ' + text + ' · Esc clears ';
+  const b = document.createElement('button'); b.textContent = '✕'; b.setAttribute('aria-label', 'Clear selection'); b.addEventListener('click', clear); chip.appendChild(b);
+}
+const graph = (k) => 'color-mix(in srgb, var(--ink) ' + k + '%, var(--content))';
+const RAMP = [8, 22, 38, 62, 80];
+function bin5(v, edges) { let b = 0; while (b < edges.length && v >= edges[b]) b++; return b; }
+function chartTip(host) { let t = $('.tip', host); if (!t) { t = document.createElement('div'); t.className = 'tip'; t.hidden = true; t.setAttribute('aria-hidden', 'true'); host.appendChild(t); } return t; }
+function putTip(host, t, x, y) { t.hidden = false; const w = t.offsetWidth; let l = x + 14; if (l + w > host.clientWidth) l = x - 14 - w; t.style.left = Math.max(0, l) + 'px'; t.style.top = Math.max(0, y - 10) + 'px'; }
+function tipRows(title, rows) { return '<div class="d">' + esc(title) + '</div>' + rows.map(([k, v, s]) => '<div class="r"><span class="k">' + esc(k) + '</span><span class="v">' + v + '</span>' + (s ? '<span class="s">' + s + '</span>' : '') + '</div>').join(''); }
+
+function renderSector() {
+  const host = $('#sector'), W = host.clientWidth; if (W < 60) return;
+  const span = boardG ? boardG.home[1] - boardG.home[0] : 125, nw = span > 200 ? 52 : span > 100 ? 26 : 13;
+  const weeks = wkEnd.slice(-nw), w0 = wkEnd.length - nw, lw = 104, cur = 30, cw = (W - lw - cur - 6) / nw, ch = 20, top = 16;
+  const sel = boardG && boardG.sel;
+  const inSel = (wi) => { if (!sel) return true; const e = weeks[wi], s = Math.max(0, e - 4); return e >= sel[0] && s <= sel[1]; };
+  let s = '<svg width="' + W + '" height="' + (top + SECT.length * ch + 4) + '" role="img" aria-label="Sector uptrend ratio by week, ' + nw + ' weeks to Friday 27 November. Use Show as table for values.">';
+  weeks.forEach((e, wi) => { const d = S[e], p = wi ? S[weeks[wi - 1]] : null; if (!p || p.getUTCMonth() !== d.getUTCMonth()) s += '<text class="ax" x="' + f1(lw + wi * cw + 2) + '" y="11">' + MON[d.getUTCMonth()] + '</text>'; });
+  s += '<text class="ax" x="' + f1(lw + nw * cw + 6 + cur / 2) + '" y="11" text-anchor="middle">now</text>';
+  SECT.forEach((name, si) => {
+    const y = top + si * ch;
+    s += '<text class="ax" x="0" y="' + (y + 14) + '" style="fill:var(--ink)">' + esc(name) + '</text>';
+    weeks.forEach((_, wi) => {
+      const v = SEC[si][w0 + wi], b = bin5(v, [20, 35, 50, 65]), x = lw + wi * cw;
+      s += '<rect class="cell" x="' + f1(x + 1) + '" y="' + (y + 1) + '" width="' + f1(cw - 2) + '" height="' + (ch - 2) + '" rx="2" style="fill:' + graph(RAMP[b]) + (inSel(wi) ? '' : ';opacity:.25') + '"/>';
+      if (cw >= 24) s += '<text class="cellt" x="' + f1(x + cw / 2) + '" y="' + (y + 14) + '" style="fill:' + (b >= 3 ? 'var(--content)' : 'var(--ink)') + (inSel(wi) ? '' : ';opacity:.4') + '">' + v + '</text>';
+    });
+    const xc = lw + nw * cw + 6; s += '<rect class="cell stale-r" x="' + f1(xc) + '" y="' + (y + 1) + '" width="' + cur + '" height="' + (ch - 2) + '" rx="2" fill="url(#hatch)"/>';
+  });
+  if (sel) { const ws = weeks.map((_, i) => i).filter(inSel); if (ws.length) s += '<rect x="' + f1(lw + ws[0] * cw) + '" y="' + (top - 1) + '" width="' + f1((ws[ws.length - 1] - ws[0] + 1) * cw) + '" height="' + (SECT.length * ch + 2) + '" style="fill:none;stroke:var(--accent);stroke-width:1.5" rx="3"/>'; }
+  host.innerHTML = s + '</svg><div class="legend"><span>uptrend ratio</span>' + RAMP.map((k, i) => '<span><i class="sw" style="background:' + graph(k) + '"></i>' + ['under 20%', '20–35%', '35–50%', '50–65%', '65% +'][i] + '</span>').join('') + '<span><i class="sw hatch" style="border:1px solid var(--hairline)"></i>this week · CSV stale since Fri 27 Nov</span></div>';
+  const t = chartTip(host), svg = $('svg', host);
+  svg.addEventListener('pointermove', (e) => {
+    const r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, wi = Math.floor((x - lw) / cw), si = Math.floor((y - top) / ch);
+    if (si < 0 || si >= SECT.length || x < lw) { t.hidden = true; return; }
+    if (wi >= nw) { t.innerHTML = tipRows(SECT[si] + ' · this week', [['Uptrend ratio', '<span class="hatch" style="padding:0 4px;font-weight:400">stale · not shown</span>', esc('Monty uptrend CSV · last updated Fri 27 Nov')]]); putTip(host, t, x, y); return; }
+    if (wi < 0) { t.hidden = true; return; }
+    const v = SEC[si][w0 + wi], pv = SEC[si][w0 + wi - 1], dv = v - pv;
+    t.innerHTML = tipRows(SECT[si] + ' · week to ' + fd(S[weeks[wi]]), [['Uptrend ratio', v + '%', esc('Monty uptrend CSV · free') + ' · close · ' + esc(fds(S[weeks[wi]]))], ['vs prior week', '<span class="' + glc(dv) + '">' + gl(dv) + '</span> ' + esc(sg(dv, 0)) + ' pts', '']]);
+    putTip(host, t, x, y);
+  });
+  svg.addEventListener('pointerleave', () => { t.hidden = true; });
+  const tb = $('#sector-table');
+  if (!tb.hidden) fillSectorTable(weeks, w0);
+  tb.fill = () => fillSectorTable(weeks, w0);
+}
+function fillSectorTable(weeks, w0) {
+  const tb = $('#sector-table');
+  let h = '<table><caption>Uptrend ratio % by sector and week · Monty uptrend CSV · free · weeks to Fri 27 Nov · this week stale</caption><thead><tr><th>Sector</th>' + weeks.slice(-8).map((e) => '<th class="num">' + esc(fds(S[e])) + '</th>').join('') + '</tr></thead><tbody>';
+  SECT.forEach((nm, si) => { h += '<tr><td>' + esc(nm) + '</td>' + weeks.slice(-8).map((_, k) => '<td class="num">' + SEC[si][w0 + weeks.length - 8 + k] + '%</td>').join('') + '</tr>'; });
+  tb.innerHTML = h + '</tbody></table><p class="meta" style="padding:4px 0">Last 8 weeks shown; the chart holds the full range.</p>';
+}
+function renderCorr() {
+  const host = $('#corr'), W = host.clientWidth; if (W < 60) return;
+  const sel = boardG && boardG.sel, i1 = sel ? sel[1] === LAST ? LAST - 1 : sel[1] : LAST - 1, i0 = sel ? sel[0] : LAST - 60, nS = i1 - i0 + 1;
+  $('#corr-sub').textContent = sel ? 'selected · ' + nS + ' sessions' : 'daily returns · 60 sessions';
+  const lw = 58, cs = Math.min(32, Math.floor((W - lw) / TK.length)), top = 4, M = [];
+  const few = nS < 20;
+  let s = '<svg width="' + W + '" height="' + (top + TK.length * cs + 22) + '" role="img" aria-label="Correlation of daily returns for holdings, plans and watchlist. Use Show as table for values.">';
+  TK.forEach((a, r) => {
+    const y = top + r * cs;
+    s += '<text class="ax" x="0" y="' + f1(y + cs / 2 + 4) + '" style="fill:var(--ink);font-weight:600">' + (a.held ? '● ' : '○ ') + esc(a.t) + '</text>';
+    TK.forEach((b, c) => {
+      if (c > r) return; const x = lw + c * cs;
+      if (c === r) { s += '<text class="cellt ax" x="' + f1(x + cs / 2) + '" y="' + f1(y + cs / 2 + 4) + '">—</text>'; return; }
+      if (a.nofeed || b.nofeed || few) { s += '<rect class="cell" x="' + (x + 1) + '" y="' + (y + 1) + '" width="' + (cs - 2) + '" height="' + (cs - 2) + '" rx="2" style="fill:none;stroke:var(--hairline);stroke-dasharray:2 2"/>'; return; }
+      const v = corr(a.r, b.r, i0, i1), bb = bin5(Math.abs(v), [0.2, 0.4, 0.6, 0.8]); M.push([a.t, b.t, v]);
+      s += '<rect class="cell" x="' + (x + 1) + '" y="' + (y + 1) + '" width="' + (cs - 2) + '" height="' + (cs - 2) + '" rx="2" style="fill:' + graph(RAMP[bb]) + '"/>';
+      s += '<text class="cellt" x="' + f1(x + cs / 2) + '" y="' + f1(y + cs / 2 + 4) + '" style="fill:' + (bb >= 3 ? 'var(--content)' : 'var(--ink)') + '">' + (Math.round(v * 100) < 0 ? MINUS : '') + Math.abs(Math.round(v * 100) / 100).toFixed(2).slice(1) + '</text>';
+    });
+  });
+  TK.forEach((a, c) => { s += '<text class="ax" x="' + f1(lw + c * cs + cs / 2) + '" y="' + (top + TK.length * cs + 14) + '" text-anchor="middle">' + esc(a.t) + '</text>'; });
+  host.innerHTML = s + '</svg><div class="legend"><span>|ρ|</span>' + RAMP.map((k, i) => '<span><i class="sw" style="background:' + graph(k) + '"></i>' + ['< .2', '.2–.4', '.4–.6', '.6–.8', '.8 +'][i] + '</span>').join('') + '<span>● held ○ plan or watchlist</span></div><p class="meta" style="margin-top:4px">' + esc(fds(S[i0]) + ' – ' + fds(S[i1]) + ', closes. ') + (few ? 'Not enough data yet: the selection has ' + nS + ' sessions; correlation needs 20.' : 'SMCI, CRWD · no feed on the $0 stack: outside FMP’s free sample. Crypto aligned to the 16:00 ET close.') + '</p>';
+  const t = chartTip(host), svg = $('svg', host);
+  svg.addEventListener('pointermove', (e) => {
+    const rr = svg.getBoundingClientRect(), x = e.clientX - rr.left, y = e.clientY - rr.top, c = Math.floor((x - lw) / cs), r = Math.floor((y - top) / cs);
+    if (r < 0 || r >= TK.length || c < 0 || c >= r) { t.hidden = true; return; }
+    const a = TK[r], b = TK[c];
+    if (a.nofeed || b.nofeed) t.innerHTML = tipRows(a.t + ' · ' + b.t, [['ρ', '<span style="font-weight:400">no feed</span>', esc((a.nofeed ? a.t : b.t) + ' isn’t in FMP’s free sample · FMP Starter $29/mo covers it')]]);
+    else if (few) t.innerHTML = tipRows(a.t + ' · ' + b.t, [['ρ', '<span style="font-weight:400">not enough data yet</span>', esc(nS + ' sessions selected; needs 20')]]);
+    else { const v = corr(a.r, b.r, i0, i1); t.innerHTML = tipRows(a.t + ' · ' + b.t + ' · ' + nS + ' sessions', [['ρ, daily returns', esc(n(v, 2)), esc('derived · FMP end of day' + (a.t.length === 3 && (a.t === 'BTC' || a.t === 'ETH' || b.t === 'BTC' || b.t === 'ETH') ? ', Coinbase daily' : '')) + ' · close · ' + esc(fds(S[i1]))]]); }
+    putTip(host, t, x, y);
+  });
+  svg.addEventListener('pointerleave', () => { t.hidden = true; });
+  const tb = $('#corr-table');
+  tb.fill = () => { tb.innerHTML = '<table><caption>Correlation of daily returns · ' + nS + ' sessions to ' + esc(fd(S[i1])) + ' · derived from FMP end of day and Coinbase daily</caption><thead><tr><th>Pair</th><th class="num">ρ</th></tr></thead><tbody>' + M.map(([a, b, v]) => '<tr><td>' + a + ' · ' + b + '</td><td class="num">' + esc(n(v, 2)) + '</td></tr>').join('') + '<tr><td>SMCI, CRWD pairs</td><td class="num">no feed</td></tr></tbody></table>'; };
+  if (!tb.hidden) tb.fill();
+}
+const EVENTS = [
+  { d: 0, at: '10:00', t: 'ISM Manufacturing', kind: 'M', mode: 'no event window', src: 'FXMacroData', age: 'in 18m', touch: [['US stocks', 'market-wide', 0]] },
+  { d: 0, at: '14:00', t: 'FOMC minutes', kind: 'M', mode: 'event mode 13:30–14:15', src: 'Fed calendar', age: 'in 4h 18m', touch: [['AAPL', 'held', 1], ['MSFT', 'held', 1], ['AMD', 'held', 1], ['+ 3 plans', '', 0]] },
+  { d: 2, at: 'AMC', t: 'TSLA earnings', kind: 'E', mode: 'no window · not held', src: 'Finnhub calendar', age: 'checked 6m ago', touch: [['TSLA', 'plan P-14 · earnings gate ✕', 0]] },
+  { d: 2, at: 'AMC', t: 'CRM earnings', kind: 'E', mode: 'no window · not held', src: 'Finnhub calendar', age: 'checked 6m ago', touch: [['CRM', 'watchlist', 0]] },
+  { d: 3, at: '08:30', t: 'Employment situation', kind: 'M', mode: 'event mode 08:00–08:45', src: 'FXMacroData', age: 'checked 1h ago', touch: [['AAPL', 'held', 1], ['MSFT', 'held', 1], ['AMD', 'held', 1], ['BTC', 'held', 1]] },
+  { d: 8, at: '14:00', t: 'FOMC decision', kind: 'M', mode: 'event mode 13:30–14:15', src: 'Fed calendar', age: 'checked 1h ago', touch: [['AAPL', 'held', 1], ['MSFT', 'held', 1], ['AMD', 'held', 1], ['BTC', 'held', 1], ['NVDA', 'plan · expires Thu 10 Dec', 0]] },
+  { d: 9, at: '08:30', t: 'CPI · November', kind: 'M', mode: 'event mode 08:00–08:45', src: 'FXMacroData', age: 'checked 1h ago', touch: [['AAPL', 'held', 1], ['MSFT', 'held', 1], ['AMD', 'held', 1], ['BTC', 'held', 1]] },
+  { d: 10, at: '08:30', t: 'PPI · November', kind: 'M', mode: 'no event window', src: 'FXMacroData', age: 'checked 1h ago', touch: [['US stocks', 'market-wide', 0]] },
+];
+function renderEvents() {
+  const host = $('#evstrip'), W = host.clientWidth; if (W < 60) return;
+  const days = 14, dw = W / days, base = Date.UTC(2026, 11, 1);
+  let s = '<svg width="' + W + '" height="66" role="img" aria-label="Events over the next 14 days, listed below.">';
+  for (let k = 0; k < days; k++) {
+    const d = new Date(base + k * 864e5), wk = d.getUTCDay() === 0 || d.getUTCDay() === 6, x = k * dw;
+    if (wk) s += '<rect x="' + f1(x) + '" y="26" width="' + f1(dw) + '" height="38" style="fill:var(--wash)"/>';
+    s += '<line class="gl" x1="' + f1(x) + '" x2="' + f1(x) + '" y1="26" y2="64"/>';
+    s += '<text class="ax" x="' + f1(x + dw / 2) + '" y="10" text-anchor="middle">' + 'SMTWTFS'[d.getUTCDay()] + '</text><text class="ax" x="' + f1(x + dw / 2) + '" y="22" text-anchor="middle" style="fill:var(--ink)">' + d.getUTCDate() + '</text>';
+  }
+  const per = {};
+  EVENTS.forEach((ev, ei) => {
+    const lv = per[ev.d] = (per[ev.d] || 0) + 1, cx = ev.d * dw + dw / 2;
+    s += '<g data-ev="' + ei + '"><rect x="' + f1(cx - 8) + '" y="' + (28 + (lv - 1) * 17) + '" width="16" height="15" rx="3" style="fill:var(--content);stroke:var(--ink-2)"/><text x="' + f1(cx) + '" y="' + (39 + (lv - 1) * 17) + '" text-anchor="middle" class="mono" style="font-size:11px;font-weight:600;fill:var(--ink)">' + ev.kind + '</text></g>';
+  });
+  s += '<line x1="' + f1(dw * (9.7 / 24)) + '" x2="' + f1(dw * (9.7 / 24)) + '" y1="26" y2="64" style="stroke:var(--accent);stroke-width:1.5"/>';
+  host.innerHTML = s + '</svg><p class="meta">Blue hairline: now, Tue 1 Dec 09:42 ET. Shaded: weekend.</p>';
+  $('#events').innerHTML = EVENTS.map((ev, ei) => {
+    const d = new Date(base + ev.d * 864e5);
+    return '<div class="evrow" data-ev="' + ei + '"><span class="when">' + esc(DOW[d.getUTCDay()] + ' ' + d.getUTCDate()) + '<br><span class="meta">' + esc(ev.at) + '</span></span><span><span class="mono" style="font-weight:600">' + ev.kind + '</span> <span class="what">' + esc(ev.t) + '</span> <span class="meta">· ' + esc(ev.mode) + '</span></span>' +
+      '<span class="touch"><span class="meta">touches</span>' + ev.touch.map(([tk, role, held]) => '<span class="tkc' + (held ? ' held' : '') + '" title="' + esc(role) + '">' + (held ? '● ' : '') + esc(tk) + '</span>' + (role && !held ? '<span class="meta">' + esc(role) + '</span>' : '')).join('') + '</span>' +
+      '<span class="meta src">' + esc(ev.src) + ' · ' + esc(ev.age) + '</span></div>';
+  }).join('');
+}
+
+/* ---- Analysis · Me ---- */
+let MeSel = null; // { ids:Set, label, from }
+function stats(list) {
+  const nn = list.length; if (!nn) return null;
+  const w = list.filter((e) => e.r > 0), l = list.filter((e) => e.r <= 0), exp = list.reduce((a, e) => a + e.r, 0) / nn;
+  return { n: nn, wr: w.length / nn * 100, exp, aw: w.length ? w.reduce((a, e) => a + e.r, 0) / w.length : null, al: l.length ? l.reduce((a, e) => a + e.r, 0) / l.length : null };
+}
+function setMeSel(ids, label, from) {
+  MeSel = ids ? { ids, label, from } : null;
+  if (from !== 'equity' && eqG && eqG.sel) { eqG.sel = null; }
+  renderMeLinked();
+  selChip($('#me-sel'), MeSel ? MeSel.ids.size + ' entries · ' + MeSel.label : null, () => setMeSel(null));
+}
+const isSel = (e) => !MeSel || MeSel.ids.has(e.id);
+function buildMe() {
+  const all = stats(J), mdd = Math.min(...ddR);
+  const st = (k, v, src) => '<span class="stat"><span class="k">' + esc(k) + '</span><span class="v pv" data-src="' + esc(src) + '" data-age="close · Mon">' + v + '</span></span>';
+  $('#me-stats').innerHTML = st('Closed entries', 'n ' + all.n, 'your journal') + st('Win rate', n(all.wr, 0) + '%', 'your journal') + st('Expectancy', esc(Rf(all.exp)), 'your journal · mean R') + st('Average win', esc(Rf(all.aw)), 'your journal') + st('Average loss', esc(Rf(all.al)), 'your journal') + st('Deepest drawdown', esc(Rf(mdd)), 'your journal · from peak');
+  const ov = J.filter((e) => e.ovr);
+  $('#ovr-line').textContent = ov.length + ' overrides so far, ' + ov.filter((e) => e.r > 0).length + ' worked, net ' + Rf(ov.reduce((a, e) => a + e.r, 0)) + ' · your journal';
+  const lanes = [
+    {
+      short: 'Equity', h: 120, aria: 'Cumulative R from closed entries over 12 months.',
+      yd: (i0, i1) => { let lo = 0, hi = 0; for (let i = i0; i <= i1; i++) { lo = Math.min(lo, eqR[i]); hi = Math.max(hi, eqR[i]); } return [lo - 1, hi + 1]; },
+      yt: (a, b) => nice(a, b, 3), yf: (v) => sg(v, 0) + 'R',
+      read: (i) => ({ v: eqR[i], text: Rf(eqR[i]) + ' cumulative', src: 'your journal · closed entries', age: i === LAST ? 'as of Mon 16:15' : closeAge(i), ring: 0.3 }),
+      draw: (c) => {
+        let s = '<line class="base" x1="' + c.x0 + '" x2="' + c.x1 + '" y1="' + f1(c.sy(0)) + '" y2="' + f1(c.sy(0)) + '"/>';
+        const d = linePath((i) => eqR[i], c.i0, c.i1, c.sx, c.sy);
+        s += '<path class="area" d="' + d + 'L' + f1(c.sx(c.i1)) + ' ' + f1(c.sy(0)) + 'L' + f1(c.sx(c.i0)) + ' ' + f1(c.sy(0)) + 'Z"/><path class="ln" d="' + d + '"/>';
+        if (MeSel) J.forEach((e) => { if (MeSel.ids.has(e.id) && e.exit >= c.i0 && e.exit <= c.i1) s += '<line x1="' + f1(c.sx(e.exit)) + '" x2="' + f1(c.sx(e.exit)) + '" y1="' + (c.y1 - 8) + '" y2="' + c.y1 + '" style="stroke:var(--accent);stroke-width:2"/>'; });
+        s += '<text class="lt last" x="' + f1(c.x1 + 4) + '" y="' + f1(c.sy(eqR[c.i1]) + 4) + '">' + esc(Rf(eqR[c.i1])) + '</text>';
+        return s;
+      },
+    },
+    {
+      short: 'Drawdown', h: 54, aria: 'Drawdown in R from the running peak.',
+      yd: () => [Math.min(...ddR) - 0.5, 0], yt: (a) => [0, Math.round(a / 2), Math.ceil(a)], yf: (v) => sg(v, 0) + 'R',
+      read: (i) => ({ v: ddR[i], text: Rf(ddR[i]) + ' from peak', src: 'your journal · derived', age: i === LAST ? 'as of Mon 16:15' : closeAge(i), ring: 0.3 }),
+      draw: (c) => { const d = linePath((i) => ddR[i], c.i0, c.i1, c.sx, c.sy); return '<path class="area" d="' + d + 'L' + f1(c.sx(c.i1)) + ' ' + f1(c.sy(0)) + 'L' + f1(c.sx(c.i0)) + ' ' + f1(c.sy(0)) + 'Z"/><path class="ln thin" d="' + d + '"/>'; },
+    },
+  ];
+  eqG = TimeGroup($('#eq'), {
+    lanes, dom: [0, LAST], mode: 'select', padL: 40, padR: 44, caption: 'Equity and drawdown in R',
+    onSel: (sel) => { if (!sel) { setMeSel(null); return; } const ids = new Set(J.filter((e) => e.exit >= sel[0] && e.exit <= sel[1]).map((e) => e.id)); setMeSel(ids, 'closed ' + fds(S[sel[0]]) + ' – ' + fds(S[sel[1]]), 'equity'); },
+    onPoint: (i, li) => { const r = lanes[li].read(i); setPoint('Point · ' + lanes[li].short, [['Session', fd(S[i])], ['Value', r.text], ['Source', r.src], ['Entries to date', String(J.filter((e) => e.exit <= i).length)]], 'R uses the stop you wrote for each plan.'); },
+  });
+  eqG.bindTable($('#eq-tbl'), $('#eq-table'));
+  $$('#by-seg button').forEach((b) => b.addEventListener('click', () => { $$('#by-seg button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); BY = b.dataset.v; renderSetups(); }));
+  groups.me = [eqG];
+  $('#alerts').innerHTML = WATCH.map(([w, u, nz]) => { const tot = u + nz, uw = Math.round(u / tot * 100); return '<div class="wrow"><span>' + esc(w) + '</span><svg width="104" height="8" role="img" aria-label="' + u + ' useful, ' + nz + ' noise"><rect x="0" y="0" width="' + Math.max(0, uw - 1) + '" height="8" rx="4" style="fill:var(--ink)"/><rect x="' + (uw + 1) + '" y="0" width="' + Math.max(0, 103 - uw) + '" height="8" rx="4" style="fill:var(--ink-off)"/></svg><span class="meta pv" data-src="alert log · your ratings" data-age="Sun review">Useful ' + u + ' · Noise ' + nz + '</span></div>'; }).join('') + '<p class="legend"><span><i class="sw" style="background:var(--ink)"></i>Useful</span><span><i class="sw" style="background:var(--ink-off)"></i>Noise</span><span>· your ratings on P1 and P2 alerts</span></p>';
+  renderMeLinked();
+}
+function renderMeLinked() {
+  if (eqG) eqG.render();
+  renderHist(); renderMfe(); renderCalib(); renderSetups(); renderTod(); renderJlist();
+  const s = MeSel ? stats(J.filter(isSel)) : null;
+  $('#me-selstats').textContent = s ? 'Selection: n ' + s.n + ' · win rate ' + n(s.wr, 0) + '% · expectancy ' + Rf(s.exp) + (s.n < 30 ? ' · small sample, n under 30' : '') : '';
+}
+const EDGES = [-1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5];
+function barPath(x, y, w, h) { const r = Math.min(4, w / 2, h); if (h <= 0) return ''; return 'M' + f1(x) + ' ' + f1(y + h) + 'V' + f1(y + r) + 'Q' + f1(x) + ' ' + f1(y) + ' ' + f1(x + r) + ' ' + f1(y) + 'H' + f1(x + w - r) + 'Q' + f1(x + w) + ' ' + f1(y) + ' ' + f1(x + w) + ' ' + f1(y + r) + 'V' + f1(y + h) + 'Z'; }
+function renderHist() {
+  const host = $('#hist'), W = host.clientWidth; if (W < 60) return;
+  const H = 170, pl = 26, pb = 18, nb = EDGES.length - 1, bw = (W - pl) / nb;
+  const bins = Array.from({ length: nb }, () => ({ all: 0, sel: 0, ids: [] }));
+  J.forEach((e) => { const b = clamp(Math.floor((clamp(e.r, -1.49, 4.49) + 1.5) / 0.5), 0, nb - 1); bins[b].all++; bins[b].ids.push(e.id); if (MeSel && isSel(e)) bins[b].sel++; });
+  const mx = Math.max(...bins.map((b) => b.all)), sy = (v) => (H - pb) - v / mx * (H - pb - 8);
+  let s = '<svg width="' + W + '" height="' + H + '" role="img" aria-label="Histogram of R-multiples, ' + J.length + ' closed entries.">';
+  nice(0, mx, 3).forEach((v) => { s += '<line class="gl" x1="' + pl + '" x2="' + W + '" y1="' + f1(sy(v)) + '" y2="' + f1(sy(v)) + '"/><text class="ax" x="' + (pl - 4) + '" y="' + f1(sy(v) + 4) + '" text-anchor="end">' + v + '</text>'; });
+  bins.forEach((b, k) => {
+    const w = Math.min(24, bw - 2), x = pl + k * bw + (bw - w) / 2, pos = EDGES[k] >= 0, fill = MeSel ? graph(22) : 'var(--' + (pos ? 'up' : 'down') + ')';
+    s += '<path d="' + barPath(x, sy(b.all), w, (H - pb) - sy(b.all)) + '" style="fill:' + fill + (root.dataset.tint === 'on' || MeSel ? '' : ';fill-opacity:.62') + '"/>';
+    if (MeSel && b.sel) s += '<path d="' + barPath(x, sy(b.sel), w, (H - pb) - sy(b.sel)) + '" style="fill:var(--accent)"/>';
+    s += '<rect class="hit" data-b="' + k + '" x="' + f1(pl + k * bw) + '" y="0" width="' + f1(bw) + '" height="' + (H - pb) + '" style="fill:transparent"/>';
+  });
+  const x0 = pl + 3 * bw; s += '<line x1="' + f1(x0) + '" x2="' + f1(x0) + '" y1="4" y2="' + (H - pb) + '" style="stroke:var(--ink-2)"/><line class="base" x1="' + pl + '" x2="' + W + '" y1="' + (H - pb) + '" y2="' + (H - pb) + '"/>';
+  [-1, 0, 1, 2, 3, 4].forEach((v) => { s += '<text class="ax" x="' + f1(pl + (v + 1.5) / 0.5 * bw) + '" y="' + (H - 4) + '" text-anchor="middle">' + (v === 0 ? '0' : sg(v, 0) + 'R') + '</text>'; });
+  host.innerHTML = s + '</svg>';
+  const t = chartTip(host), svg = $('svg', host);
+  svg.addEventListener('pointermove', (e) => {
+    const hit = e.target.closest('.hit'); if (!hit) { t.hidden = true; return; }
+    const k = +hit.dataset.b, b = bins[k], r = svg.getBoundingClientRect();
+    t.innerHTML = tipRows(sg(EDGES[k], 1) + ' to ' + sg(EDGES[k + 1], 1) + 'R', [['Entries', b.all + ' (' + n(b.all / J.length * 100, 0) + '%)' + (MeSel ? ' · ' + b.sel + ' selected' : ''), 'your journal · closed · as of Mon 16:15']]);
+    putTip(host, t, e.clientX - r.left, e.clientY - r.top);
+  });
+  svg.addEventListener('pointerleave', () => { t.hidden = true; });
+  svg.addEventListener('click', (e) => { const hit = e.target.closest('.hit'); if (!hit) return; const k = +hit.dataset.b; if (!bins[k].all) return; setMeSel(new Set(bins[k].ids), sg(EDGES[k], 1) + ' to ' + sg(EDGES[k + 1], 1) + 'R', 'hist'); });
+  const tb = $('#hist-table'); tb.fill = () => { tb.innerHTML = '<table><caption>R-multiple bins · your journal · ' + J.length + ' closed entries</caption><thead><tr><th>Bin</th><th class="num">Entries</th><th class="num">Share</th></tr></thead><tbody>' + bins.map((b, k) => '<tr><td>' + esc(sg(EDGES[k], 1) + ' to ' + sg(EDGES[k + 1], 1)) + 'R</td><td class="num">' + b.all + '</td><td class="num">' + n(b.all / J.length * 100, 0) + '%</td></tr>').join('') + '</tbody></table>'; };
+  if (!tb.hidden) tb.fill();
+}
+function renderMfe() {
+  const host = $('#mfe'), W = host.clientWidth; if (W < 60) return;
+  const H = 190, pl = 30, pb = 30, mxY = Math.ceil(Math.max(...J.map((e) => e.mfe))), sx = (v) => pl + (v + 1.4) / 1.4 * (W - pl - 6), sy = (v) => (H - pb) - v / mxY * (H - pb - 6);
+  let s = '<svg width="' + W + '" height="' + H + '" role="img" aria-label="Scatter of maximum adverse against maximum favourable excursion, in R. Filled dots are wins, hollow dots are losses.">';
+  [-1.2, -0.8, -0.4, 0].forEach((v) => { s += '<line class="gl" x1="' + f1(sx(v)) + '" x2="' + f1(sx(v)) + '" y1="4" y2="' + (H - pb) + '"/><text class="ax" x="' + f1(sx(v)) + '" y="' + (H - pb + 13) + '" text-anchor="middle">' + (v === 0 ? '0' : sg(v, 1)) + '</text>'; });
+  nice(0, mxY, 3).forEach((v) => { s += '<line class="gl" x1="' + pl + '" x2="' + W + '" y1="' + f1(sy(v)) + '" y2="' + f1(sy(v)) + '"/><text class="ax" x="' + (pl - 4) + '" y="' + f1(sy(v) + 4) + '" text-anchor="end">' + (v ? '+' + v : '0') + '</text>'; });
+  s += '<line x1="' + f1(sx(-1)) + '" x2="' + f1(sx(-1)) + '" y1="4" y2="' + (H - pb) + '" style="stroke:var(--ink-2);stroke-dasharray:1 3"/><text class="axs" x="' + f1(sx(-1) + 3) + '" y="12">your stop, −1R</text>';
+  s += '<text class="axs" x="' + f1(W - 4) + '" y="' + (H - 3) + '" text-anchor="end">MAE (R) · worst move against</text><text class="axs" x="' + (pl + 2) + '" y="12">MFE ↑</text>';
+  J.forEach((e) => {
+    const on = isSel(e), win = e.r > 0, x = f1(sx(clamp(e.mae, -1.4, 0))), y = f1(sy(e.mfe));
+    const fill = win ? 'var(--' + 'up)' : 'var(--content)', strokeC = win ? 'var(--content)' : 'var(--' + 'down)';
+    s += '<circle cx="' + x + '" cy="' + y + '" r="4" style="fill:' + fill + ';stroke:' + strokeC + ';stroke-width:' + (win ? 2 : 1.5) + (on ? '' : ';opacity:.2') + '"/>';
+    if (MeSel && on) s += '<circle cx="' + x + '" cy="' + y + '" r="6.5" style="fill:none;stroke:var(--accent);stroke-width:1.5"/>';
+  });
+  s += '<rect class="br" visibility="hidden" style="fill:var(--sel);stroke:var(--accent)"/></svg><div class="legend"><span>● win</span><span>○ loss</span><span>· drag a box to select a cluster</span></div>';
+  host.innerHTML = s;
+  const t = chartTip(host), svg = $('svg', host), br = $('.br', svg); let drag = null;
+  const pts = J.map((e) => ({ e, x: sx(clamp(e.mae, -1.4, 0)), y: sy(e.mfe) }));
+  svg.addEventListener('pointerdown', (e) => { const r = svg.getBoundingClientRect(); drag = { x: e.clientX - r.left, y: e.clientY - r.top, m: false }; svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener('pointermove', (e) => {
+    const r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (drag) { if (Math.hypot(x - drag.x, y - drag.y) > 4) drag.m = true; if (drag.m) { t.hidden = true; br.setAttribute('x', Math.min(x, drag.x)); br.setAttribute('y', Math.min(y, drag.y)); br.setAttribute('width', Math.abs(x - drag.x)); br.setAttribute('height', Math.abs(y - drag.y)); br.setAttribute('visibility', 'visible'); } return; }
+    let best = null, bd = 24; pts.forEach((p) => { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = p; } });
+    if (!best) { t.hidden = true; return; }
+    const j = best.e; t.innerHTML = tipRows(j.id + ' · ' + j.t + ' · ' + j.setup, [['Result', esc(Rf(j.r)), 'your journal · closed ' + esc(fds(S[j.exit]))], ['MAE · MFE', esc(Rf(j.mae) + ' · ' + Rf(j.mfe)), 'derived from FMP end-of-day highs and lows']]);
+    putTip(host, t, best.x, best.y);
+  });
+  svg.addEventListener('pointerup', (e) => {
+    const d = drag; drag = null; br.setAttribute('visibility', 'hidden'); if (!d || !d.m) return;
+    const r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, xa = Math.min(x, d.x), xb = Math.max(x, d.x), ya = Math.min(y, d.y), yb = Math.max(y, d.y);
+    const ids = new Set(pts.filter((p) => p.x >= xa && p.x <= xb && p.y >= ya && p.y <= yb).map((p) => p.e.id));
+    if (ids.size) setMeSel(ids, 'MAE/MFE cluster', 'mfe');
+  });
+  svg.addEventListener('pointerleave', () => { if (!drag) t.hidden = true; });
+  svg.addEventListener('dblclick', () => setMeSel(null));
+  const tb = $('#mfe-table'); tb.fill = () => { tb.innerHTML = '<table><caption>MAE and MFE per closed entry · your journal; excursions from FMP end of day</caption><thead><tr><th>Entry</th><th class="num">R</th><th class="num">MAE</th><th class="num">MFE</th></tr></thead><tbody>' + J.filter(isSel).map((e) => '<tr><td>' + e.id + ' ' + e.t + '</td><td class="num">' + esc(Rf(e.r)) + '</td><td class="num">' + esc(Rf(e.mae)) + '</td><td class="num">' + esc(Rf(e.mfe)) + '</td></tr>').join('') + '</tbody></table>'; };
+  if (!tb.hidden) tb.fill();
+}
+function renderCalib() {
+  const host = $('#calib'), W = host.clientWidth; if (W < 60) return;
+  const H = 190, pl = 32, pb = 30, sz = Math.min(W - pl - 8, H - pb - 6), lo = 40, hi = 90, sx = (v) => pl + (v - lo) / (hi - lo) * sz, sy = (v) => 6 + sz - (v - lo) / (hi - lo) * sz;
+  let s = '<svg width="' + W + '" height="' + H + '" role="img" aria-label="Reliability diagram for posture calls with a stated probability. 3 buckets shown, the 80 percent bucket hidden with n 9.">';
+  [40, 50, 60, 70, 80, 90].forEach((v) => { s += '<line class="gl" x1="' + f1(sx(v)) + '" x2="' + f1(sx(v)) + '" y1="6" y2="' + f1(6 + sz) + '"/><line class="gl" x1="' + pl + '" x2="' + f1(pl + sz) + '" y1="' + f1(sy(v)) + '" y2="' + f1(sy(v)) + '"/>'; if (v % 20 === 0 || v === 50 || v === 70 || v === 90) { s += '<text class="ax" x="' + f1(sx(v)) + '" y="' + f1(6 + sz + 13) + '" text-anchor="middle">' + v + '</text><text class="ax" x="' + (pl - 4) + '" y="' + f1(sy(v) + 4) + '" text-anchor="end">' + v + '</text>'; } });
+  s += '<line x1="' + f1(sx(lo)) + '" y1="' + f1(sy(lo)) + '" x2="' + f1(sx(hi)) + '" y2="' + f1(sy(hi)) + '" style="stroke:var(--ink-2);stroke-dasharray:4 3"/><text class="axs" x="' + f1(sx(84)) + '" y="' + f1(sy(88) - 4) + '" text-anchor="end">perfect</text>';
+  let d = ''; CAL.filter((c) => c.n >= 30).forEach((c, k) => { d += (k ? 'L' : 'M') + f1(sx(c.p)) + ' ' + f1(sy(c.a)); });
+  s += '<path class="ln thin" d="' + d + '"/>';
+  CAL.filter((c) => c.n >= 30).forEach((c) => { s += '<circle class="hit" data-p="' + c.p + '" cx="' + f1(sx(c.p)) + '" cy="' + f1(sy(c.a)) + '" r="12" style="fill:transparent"/><circle cx="' + f1(sx(c.p)) + '" cy="' + f1(sy(c.a)) + '" r="4.5" style="fill:var(--ink);stroke:var(--content);stroke-width:2;pointer-events:none"/><text class="axs" x="' + f1(sx(c.p) + 7) + '" y="' + f1(sy(c.a) + 12) + '">n ' + c.n + '</text>'; });
+  s += '<text class="axs" x="' + f1(pl + sz) + '" y="' + (H - 3) + '" text-anchor="end">stated % (code) →</text>';
+  host.innerHTML = s + '</svg><p class="meta">80% bucket hidden: n 9, shows at n 30. Covers posture calls with a % stated by code only; the AI never states one.</p>';
+  { const t = chartTip(host), svg = $('svg', host);
+    svg.addEventListener('pointermove', (e) => { const hit = e.target.closest('.hit'); if (!hit) { t.hidden = true; return; } const c = CAL.find((q) => q.p === +hit.dataset.p), r = svg.getBoundingClientRect();
+      t.innerHTML = tipRows('Stated ' + c.p + '%', [['Held', c.a + '% · n ' + c.n, 'your journal · as of Mon 16:15']]); putTip(host, t, e.clientX - r.left, e.clientY - r.top); });
+    svg.addEventListener('pointerleave', () => { t.hidden = true; }); }
+  const tb = $('#calib-table'); tb.fill = () => { tb.innerHTML = '<table><caption>Calibration of posture calls · your journal · as of Mon 16:15</caption><thead><tr><th>Stated</th><th class="num">Actual</th><th class="num">n</th></tr></thead><tbody>' + CAL.map((c) => '<tr><td>' + c.p + '%</td><td class="num">' + (c.n >= 30 ? c.a + '%' : 'hidden') + '</td><td class="num">' + c.n + '</td></tr>').join('') + '</tbody></table>'; };
+  if (!tb.hidden) tb.fill();
+}
+let BY = 'setup';
+const REGIMES = ['allowed', 'selective', 'cash priority'];
+function renderSetups() {
+  const host = $('#setups'), keyOf = (e) => (BY === 'setup' ? e.setup : e.regime), keys = BY === 'setup' ? SETUPS.map((x) => x.k) : REGIMES;
+  let h = '<div class="setrow hd"><span>' + (BY === 'setup' ? 'Setup' : 'Posture at entry') + '</span><span class="num">n</span><span>Win rate</span><span>Expectancy</span></div>';
+  keys.forEach((k) => {
+    const list = J.filter((e) => keyOf(e) === k), s = stats(list), ns = MeSel ? list.filter(isSel).length : null, few = !s || s.n < 10;
+    const on = !!(MeSel && MeSel.from === BY && MeSel.label === k), cnt = s ? s.n : 0;
+    const wr = few ? '<span class="meta">too few</span>' : '<svg width="88" height="14" aria-hidden="true"><rect x="0" y="4" width="60" height="6" rx="3" style="fill:var(--grid)"/><rect x="0" y="4" width="' + f1(s.wr / 100 * 60) + '" height="6" rx="3" style="fill:var(--ink)"/><text x="64" y="11" class="ax" style="fill:var(--ink)">' + n(s.wr, 0) + '%</text></svg>';
+    const ex = few ? '<span class="meta">n ' + cnt + ', shows at 10</span>' : (() => { const z = 40, w = clamp(Math.abs(s.exp) / 1 * 36, 1, 36), x = s.exp >= 0 ? z : z - w; return '<svg width="112" height="14" aria-hidden="true"><line x1="' + z + '" x2="' + z + '" y1="1" y2="13" style="stroke:var(--ink-2)"/><rect x="' + f1(x) + '" y="4" width="' + f1(w) + '" height="6" rx="2" style="fill:var(--' + (s.exp >= 0 ? 'up' : 'down') + ')"/><text x="80" y="11" class="ax" style="fill:var(--ink)">' + esc(Rf(s.exp)) + '</text></svg>'; })();
+    const aria = k + ', n ' + cnt + (few ? ', too few to show' : ', win rate ' + n(s.wr, 0) + ' percent, expectancy ' + Rf(s.exp)) + ', your journal, as of Monday 16:15';
+    h += '<button class="setrow" data-k="' + esc(k) + '" aria-pressed="' + on + '" aria-label="' + esc(aria) + '"' + (cnt ? '' : ' disabled') + '><span>' + esc(k) + (ns != null ? ' <span class="meta">· ' + ns + ' selected</span>' : '') + '</span><span class="num pv" data-src="your journal" data-age="close · Mon">' + cnt + '</span><span>' + wr + '</span><span>' + ex + '</span></button>';
+  });
+  host.innerHTML = h + '<p class="meta" style="margin-top:6px">Expectancy is mean R per closed entry · your journal · as of Mon 16:15. ' + (BY === 'regime' ? 'Posture is the verdict in force on the entry day, by your posture rule.' : 'Setups are the labels you wrote on each plan.') + ' Pick a row to filter every chart; a row shows at n 10.</p>';
+  $$('button.setrow', host).forEach((b) => b.addEventListener('click', () => { const k = b.dataset.k; if (MeSel && MeSel.from === BY && MeSel.label === k) setMeSel(null); else setMeSel(new Set(J.filter((e) => keyOf(e) === k).map((e) => e.id)), k, BY); }));
+}
+function renderTod() {
+  const host = $('#tod'), W = host.clientWidth; if (W < 60) return;
+  const lw = 34, top = 16, cw = Math.min(46, (W - lw) / HOURS.length), ch = 22, days = [1, 2, 3, 4, 5];
+  const cnt = days.map((d) => HOURS.map((_, hI) => J.filter((e) => e.dow === d && e.hour === hI)));
+  const mx = Math.max(...cnt.flat().map((l) => l.length));
+  let s = '<svg width="' + W + '" height="' + (top + days.length * ch + 4) + '" role="img" aria-label="Entries by weekday and hour, Eastern time. Use Show as table for values.">';
+  HOURS.forEach((hh, k) => { s += '<text class="ax" x="' + f1(lw + k * cw + cw / 2) + '" y="11" text-anchor="middle">' + hh + '</text>'; });
+  days.forEach((d, r) => {
+    s += '<text class="ax" x="0" y="' + (top + r * ch + 15) + '">' + DOW[d] + '</text>';
+    HOURS.forEach((_, k) => {
+      const l = cnt[r][k], b = l.length ? bin5(l.length / mx, [0.2, 0.4, 0.6, 0.8]) : -1, sel = MeSel ? l.filter(isSel).length : 0;
+      const x = lw + k * cw, y = top + r * ch;
+      s += '<rect class="cell hit" data-r="' + r + '" data-k="' + k + '" x="' + f1(x + 1) + '" y="' + (y + 1) + '" width="' + f1(cw - 2) + '" height="' + (ch - 2) + '" rx="2" style="' + (b < 0 ? 'fill:none;stroke:var(--grid)' : 'fill:' + graph(RAMP[b])) + '"/>';
+      if (l.length) s += '<text class="cellt" x="' + f1(x + cw / 2) + '" y="' + (y + 15) + '" style="fill:' + (b >= 3 ? 'var(--content)' : 'var(--ink)') + '">' + l.length + '</text>';
+      if (sel) s += '<rect x="' + f1(x + 1.5) + '" y="' + (y + 1.5) + '" width="' + f1(cw - 3) + '" height="' + (ch - 3) + '" rx="2" style="fill:none;stroke:var(--accent);stroke-width:1.5"/>';
+    });
+  });
+  host.innerHTML = s + '</svg><p class="meta">Entry time in ET from your journal. Blue outline: holds selected entries.</p>';
+  const t = chartTip(host), svg = $('svg', host);
+  svg.addEventListener('pointermove', (e) => {
+    const hit = e.target.closest('.hit'); if (!hit) { t.hidden = true; return; }
+    const l = cnt[+hit.dataset.r][+hit.dataset.k], st = stats(l), r = svg.getBoundingClientRect();
+    t.innerHTML = tipRows(DOW[days[+hit.dataset.r]] + ' · ' + HOURS[+hit.dataset.k] + ' ET', [['Entries', String(l.length), 'your journal · as of Mon 16:15'], ['Average', st ? esc(Rf(st.exp)) + ' · win rate ' + n(st.wr, 0) + '%' : '—', st && st.n < 5 ? 'small sample' : '']]);
+    putTip(host, t, e.clientX - r.left, e.clientY - r.top);
+  });
+  svg.addEventListener('pointerleave', () => { t.hidden = true; });
+  svg.addEventListener('click', (e) => { const hit = e.target.closest('.hit'); if (!hit) return; const l = cnt[+hit.dataset.r][+hit.dataset.k]; if (l.length) setMeSel(new Set(l.map((x) => x.id)), DOW[days[+hit.dataset.r]] + ' ' + HOURS[+hit.dataset.k], 'tod'); });
+  const tb = $('#tod-table'); tb.fill = () => { tb.innerHTML = '<table><caption>Entries by weekday and hour (ET) · your journal</caption><thead><tr><th>Day</th>' + HOURS.map((x) => '<th class="num">' + x + '</th>').join('') + '</tr></thead><tbody>' + days.map((d, r) => '<tr><td>' + DOW[d] + '</td>' + HOURS.map((_, k) => '<td class="num">' + cnt[r][k].length + '</td>').join('') + '</tr>').join('') + '</tbody></table>'; };
+  if (!tb.hidden) tb.fill();
+}
+function renderJlist() {
+  const list = J.filter(isSel).slice().sort((a, b) => b.exit - a.exit), show = MeSel ? list : list.slice(0, 12);
+  $('#jl-sub').textContent = MeSel ? list.length + ' selected · Esc clears' : 'latest 12 of ' + J.length + ' · filtered by any selection';
+  $('#jlist').innerHTML = '<table><thead><tr><th>Row</th><th>Closed</th><th>Ticker</th><th>Setup</th><th>Regime at entry</th><th class="num">R</th><th class="num">MAE</th><th class="num">MFE</th><th>Source</th></tr></thead><tbody>' +
+    show.map((e) => '<tr><td class="mono">' + e.id + '</td><td>' + esc(fd(S[e.exit])) + '</td><td class="ticker">' + e.t + '</td><td>' + esc(e.setup) + (e.ovr ? ' · override' : '') + '</td><td>' + esc(e.regime) + '</td><td class="num"><span class="' + glc(e.r) + '">' + gl(e.r) + '</span> ' + esc(Rf(e.r)) + '</td><td class="num">' + esc(Rf(e.mae)) + '</td><td class="num">' + esc(Rf(e.mfe)) + '</td><td class="meta">journal · FMP EOD</td></tr>').join('') + '</tbody></table>';
+}
+
+/* ---------------- explain this chart (AI, fixture text, computed from the same data) ---------------- */
+const EXPLAIN = {
+  plan: () => {
+    const g = planG.dom, hi = (k0, k1) => { let m = -1e9; for (let i = LAST - k0; i <= LAST - k1; i++) m = Math.max(m, nv[i].h); return m; }, lo = (k0, k1) => { let m = 1e9; for (let i = LAST - k0; i <= LAST - k1; i++) m = Math.min(m, nv[i].l); return m; };
+    return { t: 'Daily bars for NVDA from ' + fd(S[g[0]]) + ' to ' + fd(S[g[1]]) + '. Since early September the range narrowed in three legs: ' + n(hi(66, 58), 2) + ' to ' + n(lo(54, 46), 2) + ', ' + n(hi(42, 34), 2) + ' to ' + n(lo(32, 24), 2) + ', and ' + n(hi(22, 14), 2) + ' to ' + n(lo(13, 7), 2) + '. The last price, 140.88, is 0.32 below the entry zone written in the plan and 3.08 above its stop. The next earnings date, Thu 25 Feb, is outside the 5-session gate.', src: [['Bars', 'FMP end of day · close · Mon'], ['Last', 'Finnhub ws · feed IEX · 4s'], ['Levels', 'your plan P-0142'], ['Earnings', 'Finnhub calendar · 6m']] };
+  },
+  board: () => {
+    let mn = 1e9, mi = 0; for (let i = LAST - 125; i < LAST; i++) if (brd[i] < mn) { mn = brd[i]; mi = i; }
+    let fi = LAST - 1; while (fi > 0 && ftdAt(fi - 1) === 'conf') fi--;
+    return { t: 'The breadth index reads ' + n(brd[LAST - 1], 0) + ' at Monday’s close, up from ' + n(mn, 0) + ' on ' + fd(S[mi]) + '. The uptrend ratio isn’t shown for the last 2 sessions because its CSV is stale since Fri 27 Nov. SPY had ' + ddCount[LAST - 1] + ' distribution days in the last 25 sessions. The follow-through state has been “confirmed” since ' + fd(S[fi]) + '. The crypto regime isn’t shown since Fri 27 Nov: CoinGecko is blind.', src: [['Breadth', 'Monty breadth CSV · close · Mon'], ['Uptrend', 'Monty uptrend CSV · stale'], ['SPY, FTD', 'FMP end of day · close · Mon'], ['Crypto', 'CoinGecko · blind']] };
+  },
+  equity: () => {
+    let pk = 0, pki = 0, tr = 0, tri = 0, best = 0; for (let i = 0; i < N; i++) { if (eqR[i] > pk) { pk = eqR[i]; pki = i; } if (eqR[i] - pk < best) { best = eqR[i] - pk; tr = i; tri = pki; } }
+    const a = stats(J);
+    return { t: J.length + ' closed entries from ' + fd(S[Math.min(...J.map((e) => e.exit))]) + ' to ' + fd(S[Math.max(...J.map((e) => e.exit))]) + ' add up to ' + Rf(eqR[LAST]) + '. The deepest drawdown was ' + Rf(best) + ', from the peak on ' + fd(S[tri]) + ' to ' + fd(S[tr]) + '. Mean result per entry: ' + Rf(a.exp) + ' (n ' + a.n + ').', src: [['Entries', 'your journal · as of Mon 16:15'], ['R', 'from each plan’s written stop']] };
+  },
+};
+function explain(key) {
+  const x = EXPLAIN[key](); $('#i-ai').hidden = false; $('#i-ai-t').textContent = x.t; kv($('#i-ai-src'), x.src.map(([k, v]) => [k, v]));
+  if ($('#win').classList.contains('no-insp')) toggleInsp();
+  $('#i-ai').scrollIntoView({ block: 'nearest' });
+  say('Explanation shown in the inspector.');
+}
+
+/* ---------------- sidebar, tabs, chrome ---------------- */
+let view = 'plan';
+const TITLES = { today: 'Today · Tue 1 Dec · 09:42 ET', plan: 'Your plans › NVDA', market: 'Analysis › Market', me: 'Analysis › Me', none: 'Not in this mockup' };
+function applyView(v) {
+  view = v;
+  const sec = v === 'market' || v === 'me' ? 'analysis' : v;
+  $$('[data-view]').forEach((s) => { s.hidden = s.dataset.view !== sec; });
+  $$('.loc').forEach((p) => { const on = p.dataset.go === v || (p.dataset.go === 'market' && v === 'me'); if (on) p.setAttribute('aria-current', 'page'); else p.removeAttribute('aria-current'); });
+  if (sec === 'analysis') {
+    const me = v === 'me'; $('#t-market').setAttribute('aria-selected', String(!me)); $('#t-me').setAttribute('aria-selected', String(me));
+    $('#p-market').hidden = me; $('#p-me').hidden = !me; $('#mk-banner').hidden = me;
+  }
+  $('#ttl').textContent = TITLES[v];
+  $('#i-pt').hidden = true; $('#i-ai').hidden = true;
+  $('#i-ctx').innerHTML = CTX[v] ? CTX[v]() : '';
+  if (CTX[v] === undefined) $('#i-ctx').textContent = '';
+  if (v !== 'none' && !built[v]) { built[v] = true; ({ plan: buildPlan, today: buildToday, market: buildMarket, me: buildMe })[v](); }
+  rerender();
+  if (v === 'today') maybeReveal();
+  try { history.replaceState(null, '', '#' + v); } catch (e) { /* file: URLs in some browsers */ }
+}
+function go(v, ev, vt) {
+  if (v === view) return;
+  const keyboard = ev && ev.detail === 0; // keyboard actions are instant (spec)
+  if (!document.startViewTransition || keyboard || reduced() && !vt) { applyView(v); return; }
+  let src = null, dst = null;
+  if (vt) { src = $('#today-tk'); dst = $('#plan-tk'); src.style.viewTransitionName = 'plan-ticker'; }
+  const t = document.startViewTransition(() => { if (src) src.style.viewTransitionName = ''; applyView(v); if (dst) dst.style.viewTransitionName = 'plan-ticker'; });
+  t.finished.finally(() => { if (dst) dst.style.viewTransitionName = ''; });
+}
+function rerender() {
+  (groups[view] || []).forEach((g) => g.render());
+  if (view === 'market') { renderSector(); renderCorr(); renderEvents(); }
+  if (view === 'me') renderMeLinked();
+}
+$$('.loc').forEach((p) => p.addEventListener('click', (e) => go(p.dataset.go, e)));
+$$('[data-tab]').forEach((t) => t.addEventListener('click', (e) => go(t.dataset.tab, e)));
+$$('[data-tab]').forEach((t) => t.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const nx = t.dataset.tab === 'market' ? 'me' : 'market'; applyView(nx); $('#t-' + nx).focus(); e.preventDefault(); } }));
+document.addEventListener('click', (e) => {
+  const r = e.target.closest('.rowbtn'); if (r) go(r.dataset.go, e, r.dataset.vt === '1');
+  const x = e.target.closest('[data-explain]'); if (x) explain(x.dataset.explain);
+  const tb = e.target.closest('[data-tbl]');
+  if (tb) { const k = tb.dataset.tbl, el = $('#' + k + '-table'), on = el.hidden; el.hidden = !on; tb.setAttribute('aria-pressed', String(on)); $('#' + k).hidden = on; if (on && el.fill) el.fill(); if (!on) rerender(); }
+});
+new ResizeObserver(() => requestAnimationFrame(rerender)).observe($('#main'));
+
+function toggleInsp() { const w = $('#win'), off = !w.classList.contains('no-insp'); w.classList.toggle('no-insp', off); $('#insp-btn').setAttribute('aria-pressed', String(!off)); setTimeout(rerender, reduced() ? 0 : 520); }
+$('#insp-btn').addEventListener('click', toggleInsp);
+
+// hold Option (Alt) for provenance; Alt-up is swallowed so it never opens a window menu
+function prov(on) { root.classList.toggle('prov', on); $('#prov-btn').setAttribute('aria-pressed', String(on)); }
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Alt') { e.preventDefault(); prov(true); }
+  if (e.key === 'Escape') { if (view === 'me' && MeSel) setMeSel(null); if (view === 'market' && boardG && boardG.sel) boardG.reset(); }
+});
+window.addEventListener('keyup', (e) => { if (e.key === 'Alt') { e.preventDefault(); prov(false); } });
+window.addEventListener('blur', () => prov(false));
+$('#prov-btn').addEventListener('click', () => prov(!root.classList.contains('prov')));
+
+// mockup controls
+function segCtl(id, fn) { $$('#' + id + ' button').forEach((b) => b.addEventListener('click', () => { $$('#' + id + ' button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); fn(b.dataset.v); })); }
+segCtl('m-theme', (v) => { if (v === 'auto') delete root.dataset.theme; else root.dataset.theme = v; });
+segCtl('m-os', (v) => { if (v === 'windows') root.dataset.os = 'windows'; else delete root.dataset.os; $$('.k').forEach((k) => { k.textContent = v === 'windows' ? k.dataset.win : k.dataset.mac; }); requestAnimationFrame(rerender); });
+$('#m-tint').addEventListener('change', (e) => { if (e.target.checked) root.dataset.tint = 'on'; else delete root.dataset.tint; rerender(); });
+$('#m-motion').addEventListener('change', (e) => { if (e.target.checked) root.dataset.motion = 'reduce'; else delete root.dataset.motion; });
+
+// a blocked plan: the failing gate takes the only red, the entry band takes the hatch, the plan text locks
+const RC_NOTE = $('#rc-note').textContent;
+$('#m-block').addEventListener('change', (e) => {
+  const b = PLAN.blocked = e.target.checked, win = root.dataset.os === 'windows';
+  if (view !== 'plan') applyView('plan');
+  const row = $('#rc-disc'); row.classList.toggle('blocked', b);
+  row.innerHTML = b ? '<span class="g crit" role="img" aria-label="gate failed">✕</span><span class="grow">Discipline</span><span class="meta">2 of 2 entries this session · your limit</span>'
+    : '<span class="g">✓</span><span class="grow">Discipline</span><span class="meta">1 of 2 entries this session</span>';
+  $('#rc-head').textContent = b ? '3 of 5 ✓ · 1 ✕ · code only, runs with AI off' : '4 of 5 ✓ · code only, runs with AI off';
+  $('#ptext').classList.toggle('locked', b); $('#ptext').title = b ? 'Locked while a gate blocks this plan' : '';
+  $('#copy-btn').innerHTML = b ? 'Override discipline gate…' : 'Copy Plan Text <span class="k" data-mac="⌘C" data-win="Ctrl+C">' + (win ? 'Ctrl+C' : '⌘C') + '</span>';
+  $('#rc-note').innerHTML = b ? '<span class="struck">' + esc(RC_NOTE) + '</span><br>3 of your 5 rules pass. The discipline gate blocks new entries: this would be entry 3 of the 2 your rule allows per session. Correlation is at your limit: NVDA would be your 3rd semi of 3.' : esc(RC_NOTE);
+  if (planG) planG.render();
+  say(b ? 'Discipline gate failed. The plan text is locked.' : 'Discipline gate clear.');
+});
+
+// keyboard first: ⌘1–9 (Ctrl on Windows) for the sidebar, holding ⌘ shows the digits, ? lists every key
+const NAVK = ['today', 'plan', 'none', 'none', 'none', 'none', 'market', 'none', 'none'];
+$$('.loc').forEach((p, k) => { const d = document.createElement('span'); d.className = 'kd'; d.setAttribute('aria-hidden', 'true'); d.dataset.n = String(k + 1); p.appendChild(d); p.setAttribute('aria-keyshortcuts', 'Meta+' + (k + 1)); });
+function cmdHints(on) { root.classList.toggle('cmd', on); if (on) $$('.loc .kd').forEach((d) => { d.textContent = (root.dataset.os === 'windows' ? 'Ctrl+' : '⌘') + d.dataset.n; }); }
+const keysDlg = $('#keys');
+function openKeys() { if (!keysDlg.open) { keysDlg.showModal(); } }
+$('#keys-btn').addEventListener('click', openKeys);
+window.addEventListener('keydown', (e) => {
+  const typing = e.target.closest && e.target.closest('input, textarea, [contenteditable]');
+  if ((e.key === 'Meta' && root.dataset.os !== 'windows') || (e.key === 'Control' && root.dataset.os === 'windows')) cmdHints(true);
+  if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) { e.preventDefault(); cmdHints(false); go(NAVK[+e.key - 1], { detail: 0 }); return; }
+  if (e.key === '?' && !typing) { e.preventDefault(); openKeys(); }
+});
+window.addEventListener('keyup', (e) => { if (e.key === 'Meta' || e.key === 'Control') cmdHints(false); });
+window.addEventListener('blur', () => cmdHints(false));
+
+// first open of the day: one stagger, under 400 ms, once
+function maybeReveal(force) {
+  const key = 'ph-mock-reveal-' + iso(new Date());
+  let seen = false; try { seen = localStorage.getItem(key) === '1'; } catch (e) { seen = false; }
+  if (seen && !force) return;
+  try { localStorage.setItem(key, '1'); } catch (e) { /* private window: reveal once per load */ }
+  const w = $('#today-w'); w.classList.remove('revealing'); void w.offsetWidth; w.classList.add('revealing');
+  setTimeout(() => w.classList.remove('revealing'), 420);
+}
+$('#m-reveal').addEventListener('click', () => { if (view !== 'today') applyView('today'); maybeReveal(true); });
+
+// the posture flip: the one orchestrated moment. Words cross-dissolve; the delta glyph slides in from the side the band moved toward.
+let flipState = 'new';
+$('#m-flip').addEventListener('click', () => {
+  if (view !== 'today') applyView('today');
+  const h = $('#vd'), g = $('#vd-g'), from = flipState === 'new' ? 'New entries allowed.' : 'Selective entries.', to = flipState === 'new' ? 'Selective entries.' : 'New entries allowed.';
+  const up = to.startsWith('New'); flipState = up ? 'new' : 'sel';
+  FLIP = !up; if (postureG) postureG.render(); $('#posture .plot').setAttribute('aria-label', 'Your exposure ceiling over 90 sessions. Now up to ' + (up ? 60 : 40) + ' percent.');
+  $('#posture-aside').innerHTML = 'your ceiling, by your posture rule · last flip ' + (up ? '<span class="up">▲</span> 40→60% ' + esc(fd(S[LAST - 1])) : '<span class="dn">▼</span> 60→40% today');
+  h.setAttribute('aria-label', to);
+  const words = to.split(' ');
+  h.innerHTML = words.map((w) => '<span class="w" aria-hidden="true">' + esc(w) + '</span>').join(' ');
+  g.textContent = up ? '▲' : '▼'; g.className = 'delta ' + (up ? 'up' : 'dn');
+  $('#vd-chg').textContent = up ? 'Net exposure up to 60% · was 40% earlier today' : 'Net exposure up to 40% · was 60% earlier today';
+  const was = $('#vd-was'); was.hidden = false; was.textContent = 'was: ' + from;
+  const r = reduced();
+  $$('.w', h).forEach((w, k) => w.animate(r ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, filter: 'blur(2px)' }, { opacity: 1, filter: 'blur(0)' }], { duration: r ? 200 : 240, delay: r ? 0 : k * 30, easing: 'cubic-bezier(0.2,0,0,1)', fill: 'backwards' }));
+  g.animate(r ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(' + (up ? 8 : -8) + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(0.2,0,0,1)' });
+  say('Posture changed: ' + to);
+});
+
+// a critically damped spring (response 0.35 s, damping 1.0) as CSS linear() for panels
+(function () { const w = 2 * Math.PI / 0.35, pts = []; for (let k = 0; k <= 24; k++) { const t = k / 24 * 0.5; pts.push((1 - (1 + w * t) * Math.exp(-w * t)).toFixed(3)); } pts[pts.length - 1] = '1'; if (CSS.supports('transition-timing-function', 'linear(0, 1)')) root.style.setProperty('--spring', 'linear(' + pts.join(', ') + ')'); })();
+
+const qp = new URLSearchParams(location.search);
+if (qp.get('theme') === 'light' || qp.get('theme') === 'dark') $('#m-theme [data-v="' + qp.get('theme') + '"]').click();
+if (qp.get('os') === 'windows') $('#m-os [data-v="windows"]').click();
+if (qp.get('tint') === 'on') $('#m-tint').click();
+const start = (location.hash || '#plan').slice(1);
+applyView(['today', 'plan', 'market', 'me'].includes(start) ? start : 'plan');
+})();
+</script>
+</body>
+</html>

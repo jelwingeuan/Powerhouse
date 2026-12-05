@@ -565,15 +565,16 @@ Direction "Quiet Tape": a calm instrument that feels native on Mac and on Window
     (Ctrl+,), Fluent-style controls, tray flyout.
   Keyboard and screen-reader semantics from React Aria; tables on TanStack.
   Identity on both: verdict, proximity rail, freshness ring, hatch, blind fog.
-Windows keys: Ctrl for ⌘ (Ctrl+1-8, Ctrl+K, Ctrl+B, Ctrl+C). Hold Alt for
+Windows keys: Ctrl for ⌘ (Ctrl+1-9, Ctrl+K, Ctrl+B, Ctrl+C). Hold Alt for
   provenance (swallow Alt-up so it never opens the window menu). Full Stop
   Ctrl+Shift+F12, panel Ctrl+Shift+Space, compact Ctrl+Shift+-, all rebindable.
   No Ctrl+Alt defaults (that is AltGr on many layouts). Windows sheets are dialogs
   with Cancel as the default; the 1.5 s hold override is the same control on both.
-Places: Today, Your plans, Ideas, Holdings, Events | Journal, Review | Health
-  (⌘1-⌘8). Briefs and reviews open in a Reader window (⌘B). Toolbar everywhere:
-  mode with feed count, AI spend ring, ⌘K, inspector. ⌘K takes the Telegram
-  grammar too. No surface string says Trade, so the first group is "Watch".
+Places: Today, Your plans, Ideas, Holdings, Events | Journal, Analysis, Review |
+  Health (⌘1-⌘9). Briefs and reviews open in a Reader window (⌘B). Toolbar
+  everywhere: mode with feed count, AI spend ring, ⌘K, inspector. ⌘K takes the
+  Telegram grammar too. No surface string says Trade, so the first group is
+  "Watch".
 Settings: quiet hours; Risk (account size and 1R; until both are set, sizing
   reads "set 1R in Settings"); Rules (rules.yaml in the data folder: the posture
   thresholds, Rule check and gate rules, guard thresholds); caps, each change
@@ -582,8 +583,9 @@ Today, top to bottom: verdict; Needs you (only when non-empty; from 16:15 it hol
   the end-of-day sheet until I answer it); Since you last looked (unread-style
   divider, ranked by impact on my book, J/K E H M triage, ends "You're caught
   up"); Closest to trigger (by distance, never confidence); events; guards.
-  Hairlines, no cards, no charts. Quiet day: "Nothing needs you · all feeds
-  checked 2s ago".
+  Hairlines, no cards. No chart except one 68 px, 90-day posture band under the
+  verdict ("not enough data" until posture works). Quiet day: "Nothing needs you
+  · all feeds checked 2s ago".
 Verdict: the only large type, with change vs yesterday and its track record ("held
   66% at this level, n 212"; under n 30 "too few calls yet"). The verdict and its
   exposure ceiling are plain code: exposure-coach on posture thresholds I confirm
@@ -594,7 +596,8 @@ Your plan: I write every field (ticker, setup, entry zone, stop, target,
   on my own entry, stop and risk.
 Proximity rail stop ├──▒▒●──┤ target, identical on every surface; vertical in Your
   plan (the ladder), beside the Rule check, a monospace block "Plan text · not an
-  order", my thesis, and a collapsed levels-only chart.
+  order", my thesis, and a chart open by default (daily close line with daily
+  ranges, my levels and markers only, no indicators).
 Rule check: rows of glyph, my rule and the fact (plain code, so they run with AI
   off), plus an AI note that explains them as facts ("stop is 0.3 ATR away; your
   rule is 0.5"). It never proposes an entry, exit, stop, target or size, never says
@@ -616,6 +619,10 @@ Journal: pending outcomes show "···"; calibration hides n < 30 and covers onl
   the AI never states one. Plan rows record the rule check, not a confidence.
   Phase 2 is a quiet progress bar, never an early score; if it ships, its
   calibrated % shows as "model view" and never sets the verdict or ceiling.
+Analysis (⌘7): the one home for calibration, postmortems, correlation and event
+  timelines; Journal, Review, Holdings and Events link to it. One focal chart per
+  view under a 17 pt headline that states the finding, and a persistent
+  inspector. "Explain this chart" reads "AI off" while there is no AI.
 
 ONBOARDING
 One step per screen, in order: confirm 18+; markets (options, forex and futures
@@ -712,19 +719,29 @@ Type, Windows: Segoe UI Variable (Display for the verdict, Text elsewhere); verd
   13 (Consolas fallback) for plan text and IDs. Sitka Text 18/28, 64ch, Reader.
   Never ship SF fonts on Windows. On Mac the webview's system-ui, ui-monospace and
   ui-serif resolve to SF Pro, SF Mono and New York.
+Headlines: only the verdict is large type; every other headline is 17 pt Semibold.
 Numbers: tabular-nums, true minus, signed with ▲/▼, decimal aligned, R to one
   decimal, ages 4s/2m/1h, 24 h with the zone, overnight "close · Fri".
 Colour: near-monochrome tokens, light and dark (hex in the spec), the same hex on
   both OSes except the accent. No green. Red only for P0, gate ✕, stop breach,
-  never a falling price. Orange: ageing, cool-down, 80% spend. Indigo: paused
-  strip. Accent: controls only (system accent on Windows). Teal/amber tint opt-in.
+  never a falling price; P1 stays uncoloured. Orange: ageing, cool-down, 80%
+  spend. Indigo: paused strip. Accent: controls only (system accent on Windows).
+  Text links: link.ink, accent 82% mixed with ink (#007AFF is 4.0:1 on white).
+  Signed values in charts: a grey ramp, every value printed and signed (true
+  minus, ▲/▼ on changes). Teal/amber tint opt-in only.
+Charts: canvas draws marks only; every chart text (axes, level labels, tooltips,
+  markers, provenance) is DOM with tabular figures. Markers are neutral shapes,
+  never an arrow or a triangle. No stat tiles or sparkline tiles.
 Materials: Mac Liquid Glass or vibrancy on chrome only. Windows Mica on the window
   base, title bar and sidebar; Acrylic on the tray flyout only; solid when
   Transparency effects are off or on Windows 10. Numbers on opaque surfaces.
 Rows: Today 28 pt, tables 24/20 (Windows 32 epx, 28/24).
-Motion: critically damped, no bounce. Data never animates; only the rail dot glides.
-  Posture flip is the one orchestrated moment. P0 pulses once. Reduce Motion
-  (Windows: Animation effects off): fades.
+Motion: critically damped, no bounce. Data never animates; only the rail dot glides,
+  plus the quiet-day generative visual beside (never behind) the "feeds checked"
+  line, off under Reduce Motion and while the window is hidden. Posture flip is
+  the one orchestrated moment: the sentence changes word by word inside 300 ms.
+  P0 pulses once. Keyboard navigation skips transitions. Reduce Motion (Windows:
+  Animation effects off): fades; the posture flip becomes a plain fade.
 
 TRUST AND SAFETY UX
 A freshness ring beside every number fills toward its stale limit; past it the
@@ -732,6 +749,11 @@ A freshness ring beside every number fills toward its stale limit; past it the
   An asset with one enabled source (US stocks while Alpaca is off, the default)
   shows "single source" instead, and P0 still fires.
   Hover shows the Quote; holding ⌥ (Alt) shows provenance on every number at once.
+  In a chart the ring sits on the latest value only; every point carries source
+  and age in its tooltip, its ⌥ (Alt) provenance state and its table row (Source
+  and Age columns that can't be hidden). Only the live tail is hatched (stale) or
+  fogged (blind); points before as_of stay.
+Every group statistic shows its n, and none shows a value under n 30.
 Blind: undismissable banner, hatched rows, dashed ring, timing fields blank, same
   words on every surface; clears itself on the first fresh tick and logs it.
 Going safer is one action from anywhere (⌃⌥⌘. or Ctrl+Shift+F12 = Full Stop).
@@ -947,6 +969,15 @@ App: Tauri 2 + React + TypeScript, one UI for both OSes (WKWebView on Mac, WebVi
   folder's group, which the installer sets to admin; on Windows the data folder's
   ACL lets users read it. The app reads it through core_link and sends it as a
   Bearer header and as the WebSocket subprotocol. The app never holds vendor keys.
+  GET /analysis/{view} (plan/<plan_id>, posture, market, me, health) is
+  read-only: the same Bearer token, Tauri origins only (any other browser Origin
+  is refused), and an ETag, so an unchanged view answers 304. The core
+  precomputes every value with its source and as_of; no vendor payload reaches
+  the app (contract: docs/design/ui-v2/analysis-contract.example.json).
+Chart libraries: uPlot 1.6.32 and d3-array 3.2.5, pinned exactly and lazy-loaded
+  with the screens that use them. Analysis charts are hand-written SVG React
+  components; time series use uPlot behind a thin adapter. No other chart,
+  motion or state library; motion is React's built-in ViewTransition plus CSS.
 Native glue (Rust, thin): notifications on UNUserNotificationCenter and WinRT
   toasts (Tauri's notification plugin has no desktop actions), materials, tray.
 Delivery: the app with menu bar / tray, Telegram, Pushover for P0.

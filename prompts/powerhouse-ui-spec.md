@@ -94,6 +94,56 @@ The grafts below fix both.
   - Its bot terms bar using bot chats as ML datasets, and the evening answers are Phase 2 labels. They should be typed into something the user owns.
 - **Never:** charts, idea lists, plan creation, sizes, P&L, account values, or anything shaped like a trade button. A rich phone app becomes a second trading screen in bed.
 
+## 4. UI v2 decisions (approved 2026-12-04)
+
+The owner approved these for UI v2. The design material is in `docs/design/ui-v2/`: `mockup-b.html` (the base), `mockup-a.html` (inspector, keys, grey ramps) and `analysis-contract.example.json` (the `/analysis` contract). The mockups are fixture-data prototypes: reuse their ideas and CSS, not their data. Where an older line in this spec disagrees, these win.
+
+**Stack.**
+
+- uPlot 1.6.32 and d3-array 3.2.5, pinned exactly and lazy-loaded with the screens that use them. Nothing else new: no `motion`, visx, d3-scale, GSAP or lightweight-charts, and no state library.
+- Analysis charts are hand-written SVG React components. Time series use uPlot behind a thin adapter.
+- Canvas draws marks only. Every chart text (axes, level labels, tooltips, markers, provenance) is DOM with tabular figures. Markers are neutral shapes, never an arrow or a triangle, which would read as a signal.
+- Data comes from `GET /analysis/{view}` on the loopback API (build prompt, STACK): every value precomputed by the core with its source and as_of.
+- Motion is React's built-in ViewTransition plus CSS, in the motion pass (step 6).
+- Idle memory: about 178 MB total footprint (M7 debug app, Today open, flyout hidden) is the baseline, and the budget is +20%.
+
+**Direction.** A graft built on mockup B: calm, one focal chart per view, with a 17 pt headline that states the finding. From mockup A it takes the persistent inspector, the keyboard model, grey ramps with every value printed and signed, and the dashed "no feed" honesty.
+
+**Order.**
+
+1. Chart kit and `/analysis`.
+2. Plan detail, with the app shell: sidebar, places, inspector.
+3. Analysis › Market.
+4. Entries and exits (new).
+5. Analysis › Me, with linked brushing.
+6. Motion pass.
+7. Polish.
+
+**Rulings.**
+
+1. Today may show one 68 px, 90-day posture band and nothing else chart-like. It reads "not enough data" until posture works.
+2. Analysis is a place at ⌘7 (Ctrl+7). Review moves to 8 and Health to 9.
+3. Analysis is the one home for calibration, postmortems, correlation and event timelines. Journal, Review, Holdings and Events link to it.
+4. The plan chart is open by default: a close line with daily ranges, your levels and the markers only, no indicators.
+5. The quiet-day generative visual is allowed beside, never behind, the "feeds checked" line. It is off under Reduce Motion and while the window is hidden.
+6. A posture flip changes the sentence word by word inside the same 300 ms. Reduce Motion gets the plain fade.
+7. Since you last looked keeps the unread marker. No sheet.
+8. Signed values use a grey ramp with every value printed and signed (U+2212 minus, ▲/▼ on changes). A teal/amber tint is opt-in only.
+9. Only the verdict is large type. Other headlines are 17 pt.
+10. A new link.ink token, accent 82% mixed with ink, because `#007AFF` is 4.0:1 on white.
+11. Red only for P0, a failed gate or a stop breach. P1 stays uncoloured.
+12. Every group statistic shows its n, and none shows a value under n 30.
+13. PR screenshots use synthetic fixtures only. Real-data checks stay local.
+
+**Settled by rule.**
+
+- Keyboard navigation skips transitions.
+- The freshness ring sits on a chart's latest value only. Every point carries its source and age in its tooltip, its ⌥ (Alt) provenance state and its table row, whose Source and Age columns can't be hidden.
+- Only a chart's live tail is hatched (stale) or fogged (blind). Points before as_of stay.
+- No stat tiles or sparkline tiles.
+- "Explain this chart" shows "AI off" while there is no AI.
+- One shared, tested number formatter.
+
 ---
 
 # FINAL UI/UX SPEC
@@ -123,10 +173,13 @@ The main window has a sidebar, content and an inspector, with the same layout on
 | | **Holdings** | 4 | How does what I hold stand against my rules? Distance to my stop, open R, events in the window, correlation. |
 | | **Events** | 5 | What's scheduled, and is event mode on? |
 | Learn | **Journal** | 6 | What did it call, what did I do, and how did it turn out? |
-| | **Review** | 7 | Am I improving, and is the model trustworthy? Also holds the archive of briefs and reviews. |
-| System | **Health** | 8 | Can it see, and what does it cost? Feeds, watchers, alert log, spend, trips, backups ("no local backup" until a disk is named) and restore tests. |
+| | **Analysis** | 7 | What do the charts show about the market, my plans and me? One focal chart per view, each under a 17 pt headline that states the finding. |
+| | **Review** | 8 | Am I improving, and is the model trustworthy? Also holds the archive of briefs and reviews. |
+| System | **Health** | 9 | Can it see, and what does it cost? Feeds, watchers, alert log, spend, trips, backups ("no local backup" until a disk is named) and restore tests. |
 
 The group was called Trade in v3. It is Watch (default) so that no surface string says Trade.
+
+Analysis is the one home for calibration, postmortems, correlation and event timelines. Journal, Review, Holdings and Events link to it and draw none of these charts themselves.
 
 Some things live outside the sidebar:
 
@@ -160,11 +213,11 @@ This is a regular session at 09:42 ET, with the inspector collapsed. The wirefra
 │               │  NEEDS YOU · 1 ───────────────────────────────────────────── │
 │ LEARN         │  ◉ AAPL  stop breached at 189.40 · held      Acknowledge  E  │
 │   Journal     │          Finnhub ◔ 4s · Alpaca ✓ · J-2240                    │
-│   Review      │                                                              │
-│               │  SINCE YOU LAST LOOKED · 14h · 4 ──────────────────────────  │
-│ SYSTEM        │  MSFT  Claimed: 8-K 2.02 results            EDGAR ◔ 6m   ›   │
-│   Health      │  BTC   crypto regime risk-on → neutral   Coinbase ◔ 1m   ›   │
-│               │  XYZ   gap −4.1% ▼ · Claimed: guide cut   Finnhub ◔ 9m   ›   │
+│   Analysis    │                                                              │
+│   Review      │  SINCE YOU LAST LOOKED · 14h · 4 ──────────────────────────  │
+│               │  MSFT  Claimed: 8-K 2.02 results            EDGAR ◔ 6m   ›   │
+│ SYSTEM        │  BTC   crypto regime risk-on → neutral   Coinbase ◔ 1m   ›   │
+│   Health      │  XYZ   gap −4.1% ▼ · Claimed: guide cut   Finnhub ◔ 9m   ›   │
 │               │  + 1 lower impact                   J K move · E done    ›   │
 │               │                                                              │
 │               │  CLOSEST TO TRIGGER ────────────── stop ├ entry ▒ ┤ target   │
@@ -206,6 +259,7 @@ Rules for Today:
 - The verdict is the only large type.
 - The verdict and its exposure ceiling are plain code: exposure-coach applied to the posture thresholds you confirmed (see Onboarding), labelled "by your posture rule". The AI only explains them, behind Why ›.
 - Sections are hairline dividers, never cards.
+- One 68 px, 90-day posture band may sit under the verdict, and nothing else on Today is chart-like. It reads "not enough data" until posture works.
 - The trailing column of every row is source and ◔ age.
 - Needs You appears only when it has items.
 - From 16:15 ET (13:15 on half days), the end-of-day sheet is a Needs You row until you answer it: "Did you enter it?" for each copied plan, then the three questions. This sheet is the label of record. Answers sent through Telegram are journalled with source=telegram and kept out of Phase 2.
@@ -251,10 +305,12 @@ Your plans › NVDA, with the sidebar collapsed and the inspector open.
 │ 3 of your 4 rules pass. Correlation is at your     │                         │
 │ limit: NVDA would be your 3rd semi of 3. Earnings  │                         │
 │ are Feb 25, outside your 5-day gate.               │                         │
-│ ▸ Chart · daily, plan levels only                  │                         │
+│ ▾ Chart · daily close and ranges, your levels      │                         │
 │ Analysis and education, not financial advice.      │                         │
 └────────────────────────────────────────────────────┴─────────────────────────┘
 ```
+
+**The chart** is open by default: the daily close line with daily ranges, your levels and the markers only, and no indicators.
 
 **The Rule check panel.**
 
@@ -300,26 +356,24 @@ The sheet's rules:
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ ● ● ●  ◧  Journal          This week ▾  All setups ▾  All regimes ▾   ⌘K  ⓘ  │
 ├───────────────┬──────────────────────────────────────────────────────────────┤
-│ WATCH         │ CALIBRATION        stated   50%    60%    70%    80%         │
-│   Today       │                    actual   48%    61%    66%    ···         │
-│   Your plans 7│                    n        140    118    212    9 (hidden)  │
-│   Ideas     12│ ──────────────────────────────────────────────────────────── │
-│   Holdings   4│ CALL               VERDICT   PROB  TOOK?    +1d   +5d   +20d │
-│   Events     2│ NVDA your plan     rules 3/4 —     copied   ···   ···   ···  │
-│               │ CRWD your plan     rules 4/4 —     skipped  +1.2% ···   ···  │
-│ LEARN         │ AAPL your plan     rules 4/4 —     took     −0.8% +2.1% ···  │
-│ ◉ Journal     │ Entries allowed    posture   71%   —        ✓     ✓     ···  │
-│   Review      │ TSLA override      gate ✕    —     took     −1.9% ···   ···  │
+│ WATCH         │ CALL               VERDICT   PROB  TOOK?    +1d   +5d   +20d │
+│   Today       │ NVDA your plan     rules 3/4 —     copied   ···   ···   ···  │
+│   Your plans 7│ CRWD your plan     rules 4/4 —     skipped  +1.2% ···   ···  │
+│   Ideas     12│ AAPL your plan     rules 4/4 —     took     −0.8% +2.1% ···  │
+│   Holdings   4│ Entries allowed    posture   71%   —        ✓     ✓     ···  │
+│   Events     2│ TSLA override      gate ✕    —     took     −1.9% ···   ···  │
 │               │  "earnings priced in, small size"  · J-2198                  │
-│ SYSTEM        │ ──────────────────────────────────────────────────────────── │
-│   Health      │ PHASE 2  1,240 of ~3,000 labelled calls  ▕██████░░░░░░░░░▏   │
+│ LEARN         │ ──────────────────────────────────────────────────────────── │
+│ ◉ Journal     │ Calibration and postmortems live in Analysis          ⌘7 ›   │
+│   Analysis    │ ──────────────────────────────────────────────────────────── │
+│   Review      │ PHASE 2  1,240 of ~3,000 labelled calls  ▕██████░░░░░░░░░▏   │
 │               │          rising market ✓ · falling market ○ · ~4 months left │
-│               │          Ships only if its calibration (Brier) beats the     │
-│               │          assistant and the raw skill scores, walk-forward.   │
+│ SYSTEM        │          Ships only if its calibration (Brier) beats the     │
+│   Health      │          assistant and the raw skill scores, walk-forward.   │
 └───────────────┴──────────────────────────────────────────────────────────────┘
 ```
 
-Pending outcomes show `···` and are never estimated. A row for your plan records the AI's only call on it, the rule check (`rules 3/4`), with no confidence. Calibration covers only calls whose probability (PROB) is stated by code: the posture verdict, from the mapping in `rules.yaml` or the trailing hold rate at its band. The AI never states a probability. If Phase 2 ships, its calibrated probability shows beside the code's, labelled "model view"; the verdict and ceiling stay plain code. A calibration bucket with n under 30 is hidden. The inspector is headed "Frozen at 09:41:57 ET" so point-in-time data is never mistaken for live data.
+Pending outcomes show `···` and are never estimated. A row for your plan records the AI's only call on it, the rule check (`rules 3/4`), with no confidence. Calibration lives in Analysis (⌘7), linked from here, and covers only calls whose probability (PROB) is stated by code: the posture verdict, from the mapping in `rules.yaml` or the trailing hold rate at its band. The AI never states a probability. If Phase 2 ships, its calibrated probability shows beside the code's, labelled "model view"; the verdict and ceiling stay plain code. A calibration bucket with n under 30 is hidden. The inspector is headed "Frozen at 09:41:57 ET" so point-in-time data is never mistaken for live data.
 
 **Reader (⌘B, Ctrl+B).** The morning brief, evening review and Sunday review all use this one layout: New York 17/26 (Sitka Text 18/28 on Windows) in a 64-character column, no sidebar and nothing ticking.
 
@@ -358,7 +412,7 @@ How the Reader works:
 - If the verdict changed, the headline says so first: "Cash priority. Down from 60% to 30%."
 - Plans in a brief are always yours ("your entry zone", "your earnings gate"). A brief reports where they stand against your rules and never suggests a new plan, entry or exit.
 - **Evening review (16:15):** what happened against each of your plans (triggered, invalidated or expired as "not taken"), the alerts with Useful/Noise, the three questions with your answers, "Did you enter it?" for copied plans, commitments due, and tomorrow.
-- **Sunday review:** the headline is the top behaviour leak in one sentence. Then come the calibration diagram, postmortems by skill (display labels), setup and regime (small multiples, at most 3 series), taken vs skipped, alerts that helped vs noise, the ops note and the Phase 2 bar.
+- **Sunday review:** the headline is the top behaviour leak in one sentence. Then come calibration and the postmortems by skill (display labels), setup and regime, one sentence each with a link to their charts in Analysis, then taken vs skipped, alerts that helped vs noise, the ops note and the Phase 2 bar.
 
 ## Menu-bar item (states + popover ASCII)
 
@@ -485,6 +539,7 @@ Further rules:
 | Role | Mac | Windows |
 |---|---|---|
 | Verdict (one per view) | SF Pro 28 Semibold, tracking −0.4, proportional figures | Segoe UI Variable Display 28 Semibold, proportional figures |
+| Headline (any other, such as the finding over a chart) | SF Pro 17 Semibold, tracking −0.2 | Segoe UI Variable Text 17 Semibold (default) |
 | Section label | SF Pro 11 Semibold, caps, +6% tracking, ink.secondary | Segoe UI Variable Text 12 Semibold, caps, ink.secondary |
 | Body and rows | SF Pro 13/18 Regular | Segoe UI Variable Text 14 Regular |
 | Ticker | SF Pro 13 Semibold, +4% tracking, never coloured | Segoe UI Variable Text 14 Semibold, never coloured (default: body size, as on the Mac) |
@@ -519,13 +574,16 @@ On the Mac the webview's `system-ui`, `ui-monospace` and `ui-serif` resolve to S
 | hairline | `#D2D2D7` | `#38383A` | Section dividers, rail track |
 | hatch | ink.secondary at 18%, 45° lines every 4 pt | same | Stale, blind, blocked entry band |
 | accent | `#007AFF` | `#0A84FF` | Controls, selection, focus, the live rail dot. Never data. |
-| critical | `#D70015` | `#FF6961` | P0, gate ✕, stop breach. The only red. |
+| link.ink | accent 82% mixed with ink.primary (`#0569D7`, 5.2:1) | the same mix (`#3498FE`, 5.7:1) | Text links such as Why ›, Show as table and Explain this chart. Accent alone is 4.0:1 on white. |
+| critical | `#D70015` | `#FF6961` | P0, gate ✕, stop breach. The only red. P1 stays uncoloured. |
 | caution | `#C93400` | `#FFB340` | Ageing number, cool-down timer, spend at 80% or more |
 | paused | `#5856D6` | `#7D7AFF` | Mode strip under the toolbar when not in Run |
 | tint.up (opt-in) | `#0E7C86` | `#5AC8C8` | Direction tint, off by default |
 | tint.down (opt-in) | `#9A5B00` | `#E0A458` | Direction tint, off by default |
 
 There is no green token. Clear gates, healthy feeds and gains are ink with a glyph (✓, ▲).
+
+Signed values in charts use a grey ramp of ink on surface.content, with every value printed and signed (U+2212 minus, ▲/▼ on changes). tint.up and tint.down apply only when the direction tint is on.
 
 Windows uses the same hex for every token except accent, which is the system accent, for controls only (default). surface.content stays opaque; Mica shows only through the window base, title bar and sidebar. Still no green.
 
@@ -547,13 +605,13 @@ Windows uses the same hex for every token except accent, which is the system acc
 
 - Springs are critically damped (response 0.35, damping 1.0) with no bounce.
 - **Data never animates.** Digits change in place with no flash and no count-up.
-- The rail's live dot glides over 300 ms. It is the only continuous motion.
-- A posture flip is the one orchestrated moment: a 300 ms crossfade of the sentence, the delta glyph slides from the side the band moved toward, and the old sentence stays as `was: Cash priority` for the session.
+- The rail's live dot glides over 300 ms. Besides it, the only continuous motion is the quiet-day generative visual, which sits beside, never behind, the "feeds checked" line and is off under Reduce Motion and while the window is hidden.
+- A posture flip is the one orchestrated moment: the sentence changes word by word inside 300 ms, the delta glyph slides from the side the band moved toward, and the old sentence stays as `was: Cash priority` for the session.
 - P0 pulses once, and nothing loops.
 - The blind hatch fades out over 250 ms on recovery.
-- Keyboard actions (⌘K, ⌘1–8, J/K; Ctrl on Windows) are instant.
+- Keyboard actions (⌘K, ⌘1–9, J/K; Ctrl on Windows) are instant, and keyboard navigation skips transitions.
 - Feedback happens on pointer-down.
-- Reduce Motion turns all of this into opacity changes. On Windows, Animation effects off does the same.
+- Reduce Motion turns all of this into opacity changes (the posture flip becomes a plain fade). On Windows, Animation effects off does the same.
 
 ## Trust & safety UX
 
@@ -561,6 +619,7 @@ Windows uses the same hex for every token except accent, which is the system acc
   - Every number has a 10 pt freshness ring that fills toward its stale limit (60 s for US regular hours, 30 s for crypto).
   - Hovering shows the Quote card. Holding ⌥ (Alt on Windows) reveals source, feed, as_of and the 2nd source on every number at once.
   - Tables have a Source column that can't be hidden.
+  - In a chart the ring sits on the latest value only. Every point carries its source and age in its tooltip, its ⌥ (Alt) provenance state and its table row, whose Source and Age columns can't be hidden. Only the live tail is hatched (stale) or fogged (blind); points before as_of stay.
   - IEX volume always reads `feed: IEX · indicative`.
 - **Stale is visibly stale.** There are four steps:
   1. **Fresh:** the ring.
@@ -576,6 +635,7 @@ Windows uses the same hex for every token except accent, which is the system acc
   - Going *safer* takes one action from anywhere: ⌃⌥⌘. on the Mac or Ctrl+Shift+F12 on Windows (Full Stop), the panel or flyout, the Dock menu or Jump List, `/mode`, `ph stop`.
   - The mode sheet lists the four modes and what each one keeps running.
   - *Re-arming* is a sheet that names the trip ("Spend cap hit 14:12") and shows each auto-trip condition live. Re-arm is enabled only when all of them are clear, it needs a typed reason, and Cancel is the default. Trips never reset themselves.
+- **Small samples.** Every group statistic shows its n, and none shows a value under n 30.
 - **Gates.** Each gate is a row in the Rule check, with its glyph, rule and reason. A blocked plan locks its text block, and an override goes through the record sheet.
 - **Plans are yours.** No surface shows an entry, exit, stop, target, size or buy/sell/hold that the AI came up with. AI text about a plan is the Rule check note, stated as facts against your rules.
 - **Cool-down.** Your plans and Ideas dim behind one sentence and a timer ("Cool-down until 11:40 · two losses this session · you can still journal"). No red, no modal.
@@ -713,7 +773,7 @@ Keyboard and screen-reader semantics come from React Aria on both, and tables ar
 
 | Action | Mac | Windows |
 |---|---|---|
-| Places | ⌘1-⌘8 | Ctrl+1-Ctrl+8 |
+| Places | ⌘1-⌘9 | Ctrl+1-Ctrl+9 |
 | Ask | ⌘K | Ctrl+K |
 | Reader | ⌘B | Ctrl+B |
 | Copy Plan Text | ⌘C | Ctrl+C |
@@ -775,7 +835,7 @@ No toast, tooltip or Jump List string says Buy, Sell, Trade, Send, Execute or Pl
 - Green and red for direction by default, red for a price that fell, or green anywhere.
 - Confetti, sounds or celebration on gains. Streaks or any other gamification.
 - P&L in large type. Size, P&L or account details in any push, widget or Live Activity.
-- Dashboards of tiles, cards inside cards, stat-tile sparklines, or a chart on Today or on the phone.
+- Dashboards of tiles, cards inside cards, stat tiles or sparkline tiles, any chart on Today beyond its one posture band, or a chart on the phone.
 - Indicator menus or a charting platform (that's what TradingView is for).
 - A number without a source and age. A stale number that looks live. Confidence shown without its history.
 - Blind banners that can be dismissed, trips that reset themselves, one-click re-arm, or hold-to-pause.
@@ -803,15 +863,16 @@ Direction "Quiet Tape": a calm instrument that feels native on Mac and on Window
     (Ctrl+,), Fluent-style controls, tray flyout.
   Keyboard and screen-reader semantics from React Aria; tables on TanStack.
   Identity on both: verdict, proximity rail, freshness ring, hatch, blind fog.
-Windows keys: Ctrl for ⌘ (Ctrl+1-8, Ctrl+K, Ctrl+B, Ctrl+C). Hold Alt for
+Windows keys: Ctrl for ⌘ (Ctrl+1-9, Ctrl+K, Ctrl+B, Ctrl+C). Hold Alt for
   provenance (swallow Alt-up so it never opens the window menu). Full Stop
   Ctrl+Shift+F12, panel Ctrl+Shift+Space, compact Ctrl+Shift+-, all rebindable.
   No Ctrl+Alt defaults (that is AltGr on many layouts). Windows sheets are dialogs
   with Cancel as the default; the 1.5 s hold override is the same control on both.
-Places: Today, Your plans, Ideas, Holdings, Events | Journal, Review | Health
-  (⌘1-⌘8). Briefs and reviews open in a Reader window (⌘B). Toolbar everywhere:
-  mode with feed count, AI spend ring, ⌘K, inspector. ⌘K takes the Telegram
-  grammar too. No surface string says Trade, so the first group is "Watch".
+Places: Today, Your plans, Ideas, Holdings, Events | Journal, Analysis, Review |
+  Health (⌘1-⌘9). Briefs and reviews open in a Reader window (⌘B). Toolbar
+  everywhere: mode with feed count, AI spend ring, ⌘K, inspector. ⌘K takes the
+  Telegram grammar too. No surface string says Trade, so the first group is
+  "Watch".
 Settings: quiet hours; Risk (account size and 1R; until both are set, sizing
   reads "set 1R in Settings"); Rules (rules.yaml in the data folder: the posture
   thresholds, Rule check and gate rules, guard thresholds); caps, each change
@@ -820,8 +881,9 @@ Today, top to bottom: verdict; Needs you (only when non-empty; from 16:15 it hol
   the end-of-day sheet until I answer it); Since you last looked (unread-style
   divider, ranked by impact on my book, J/K E H M triage, ends "You're caught
   up"); Closest to trigger (by distance, never confidence); events; guards.
-  Hairlines, no cards, no charts. Quiet day: "Nothing needs you · all feeds
-  checked 2s ago".
+  Hairlines, no cards. No chart except one 68 px, 90-day posture band under the
+  verdict ("not enough data" until posture works). Quiet day: "Nothing needs you
+  · all feeds checked 2s ago".
 Verdict: the only large type, with change vs yesterday and its track record ("held
   66% at this level, n 212"; under n 30 "too few calls yet"). The verdict and its
   exposure ceiling are plain code: exposure-coach on posture thresholds I confirm
@@ -832,7 +894,8 @@ Your plan: I write every field (ticker, setup, entry zone, stop, target,
   on my own entry, stop and risk.
 Proximity rail stop ├──▒▒●──┤ target, identical on every surface; vertical in Your
   plan (the ladder), beside the Rule check, a monospace block "Plan text · not an
-  order", my thesis, and a collapsed levels-only chart.
+  order", my thesis, and a chart open by default (daily close line with daily
+  ranges, my levels and markers only, no indicators).
 Rule check: rows of glyph, my rule and the fact (plain code, so they run with AI
   off), plus an AI note that explains them as facts ("stop is 0.3 ATR away; your
   rule is 0.5"). It never proposes an entry, exit, stop, target or size, never says
@@ -854,6 +917,10 @@ Journal: pending outcomes show "···"; calibration hides n < 30 and covers onl
   the AI never states one. Plan rows record the rule check, not a confidence.
   Phase 2 is a quiet progress bar, never an early score; if it ships, its
   calibrated % shows as "model view" and never sets the verdict or ceiling.
+Analysis (⌘7): the one home for calibration, postmortems, correlation and event
+  timelines; Journal, Review, Holdings and Events link to it. One focal chart per
+  view under a 17 pt headline that states the finding, and a persistent
+  inspector. "Explain this chart" reads "AI off" while there is no AI.
 
 ONBOARDING
 One step per screen, in order: confirm 18+; markets (options, forex and futures
@@ -950,19 +1017,29 @@ Type, Windows: Segoe UI Variable (Display for the verdict, Text elsewhere); verd
   13 (Consolas fallback) for plan text and IDs. Sitka Text 18/28, 64ch, Reader.
   Never ship SF fonts on Windows. On Mac the webview's system-ui, ui-monospace and
   ui-serif resolve to SF Pro, SF Mono and New York.
+Headlines: only the verdict is large type; every other headline is 17 pt Semibold.
 Numbers: tabular-nums, true minus, signed with ▲/▼, decimal aligned, R to one
   decimal, ages 4s/2m/1h, 24 h with the zone, overnight "close · Fri".
 Colour: near-monochrome tokens, light and dark (hex in the spec), the same hex on
   both OSes except the accent. No green. Red only for P0, gate ✕, stop breach,
-  never a falling price. Orange: ageing, cool-down, 80% spend. Indigo: paused
-  strip. Accent: controls only (system accent on Windows). Teal/amber tint opt-in.
+  never a falling price; P1 stays uncoloured. Orange: ageing, cool-down, 80%
+  spend. Indigo: paused strip. Accent: controls only (system accent on Windows).
+  Text links: link.ink, accent 82% mixed with ink (#007AFF is 4.0:1 on white).
+  Signed values in charts: a grey ramp, every value printed and signed (true
+  minus, ▲/▼ on changes). Teal/amber tint opt-in only.
+Charts: canvas draws marks only; every chart text (axes, level labels, tooltips,
+  markers, provenance) is DOM with tabular figures. Markers are neutral shapes,
+  never an arrow or a triangle. No stat tiles or sparkline tiles.
 Materials: Mac Liquid Glass or vibrancy on chrome only. Windows Mica on the window
   base, title bar and sidebar; Acrylic on the tray flyout only; solid when
   Transparency effects are off or on Windows 10. Numbers on opaque surfaces.
 Rows: Today 28 pt, tables 24/20 (Windows 32 epx, 28/24).
-Motion: critically damped, no bounce. Data never animates; only the rail dot glides.
-  Posture flip is the one orchestrated moment. P0 pulses once. Reduce Motion
-  (Windows: Animation effects off): fades.
+Motion: critically damped, no bounce. Data never animates; only the rail dot glides,
+  plus the quiet-day generative visual beside (never behind) the "feeds checked"
+  line, off under Reduce Motion and while the window is hidden. Posture flip is
+  the one orchestrated moment: the sentence changes word by word inside 300 ms.
+  P0 pulses once. Keyboard navigation skips transitions. Reduce Motion (Windows:
+  Animation effects off): fades; the posture flip becomes a plain fade.
 
 TRUST AND SAFETY UX
 A freshness ring beside every number fills toward its stale limit; past it the
@@ -970,6 +1047,11 @@ A freshness ring beside every number fills toward its stale limit; past it the
   An asset with one enabled source (US stocks while Alpaca is off, the default)
   shows "single source" instead, and P0 still fires.
   Hover shows the Quote; holding ⌥ (Alt) shows provenance on every number at once.
+  In a chart the ring sits on the latest value only; every point carries source
+  and age in its tooltip, its ⌥ (Alt) provenance state and its table row (Source
+  and Age columns that can't be hidden). Only the live tail is hatched (stale) or
+  fogged (blind); points before as_of stay.
+Every group statistic shows its n, and none shows a value under n 30.
 Blind: undismissable banner, hatched rows, dashed ring, timing fields blank, same
   words on every surface; clears itself on the first fresh tick and logs it.
 Going safer is one action from anywhere (⌃⌥⌘. or Ctrl+Shift+F12 = Full Stop).

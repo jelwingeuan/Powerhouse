@@ -286,6 +286,19 @@ def _feeds(data: Path, now: datetime) -> tuple[dict, float | None]:
         return {}, None
 
 
+def _last_tick(f: dict, lag: float | None) -> str:
+    # Never ticked: its silence counts from when the core started, so it reads "never".
+    return age(f["age_s"] + (lag or 0.0)) if f["last_tick"] else "never"
+
+
+def _banner(status: dict, lag: float | None) -> str | None:
+    """One line for the banner and the tray, the same on every surface. Coarse ages (5m,
+    not 5m 12s), so neither the banner's live region nor the tray changes every second."""
+    said = [f"{LABEL.get(n, n)} · last tick {_last_tick(f, lag)}"
+            for n, f in status.items() if f["blind"]]
+    return "Blind · " + " · ".join(said) + " · timing calls off" if said else None
+
+
 def _mode(data: Path) -> dict:
     label = read_mode(data)
     words = {"RUN": "Running", "FULL_STOP": "Stopped"}.get(label) or (
@@ -328,20 +341,15 @@ def today(data_dir: Path, now: datetime, prices: dict | None = None) -> dict:
     needs, since, p0 = _alerts(data, now)
     needs += _gates(journal, plans, now)
     blind = [LABEL.get(n, n) for n, f in status.items() if f["blind"]]
-    feeds, said = [], []
+    feeds = []
     for name, f in status.items():
         a = f["age_s"] + (lag or 0.0)
         ring = 1.0 if f["blind"] else 0.0 if f["idle"] or not f["limit_s"] else min(
             1.0, a / f["limit_s"])
-        tick = age(a) if f["last_tick"] else "never"  # else a's silence is since the core started
         feeds.append({"feed": LABEL.get(name, name),
                       "state": "blind" if f["blind"] else "idle" if f["idle"] else "ok",
-                      "age": tick, "ring": round(ring, 3)})
-        if f["blind"]:
-            said.append(f"{LABEL.get(name, name)} · last tick {tick}")
-    # One line for the banner and the tray. Coarse ages (5m, not 5m 12s), so neither the
-    # banner's live region nor the tray changes every second.
-    banner = "Blind · " + " · ".join(said) + " · timing calls off" if said else None
+                      "age": _last_tick(f, lag), "ring": round(ring, 3)})
+    banner = _banner(status, lag)
     quiet = None
     if not needs and not blind:
         quiet = "Nothing needs you" + (f" · all feeds checked {age(lag)} ago" if lag is not None

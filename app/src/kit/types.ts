@@ -1,0 +1,97 @@
+/**
+ * GET /analysis/{view}, schema powerhouse.analysis/1 (docs/design/ui-v2/analysis-contract.example.json).
+ * Every value is the core's, precomputed with its source and as_of; the app only draws it.
+ */
+
+/** A day "2026-11-25", an ISO time, or epoch seconds. */
+export type When = string | number;
+
+/** Point flags index Analysis.flags: ok, stale, blind, no data, expired. */
+export const FLAG = { ok: 0, stale: 1, blind: 2, noData: 3, expired: 4 } as const;
+
+export type Source = {
+  label: string;
+  feed: string;
+  as_of: string | null;
+  received?: string;
+  age: string | null;
+  limit?: string;
+  /** How far the age has run toward stale, 0 to 1, by the source's own rule (trading days). */
+  ring?: number;
+  state: string;
+  since: string | null;
+  licence: { personal_ok: boolean; no_train: boolean; purge_on_cancel: boolean };
+  expires: string | null;
+  note: string | null;
+};
+
+export type Series = {
+  id: string;
+  label: string;
+  mark?: string;
+  unit?: string;
+  precision?: number;
+  src: string;
+  t?: When[];
+  x?: number[];
+  y?: string[];
+  a?: string[];
+  b?: string[];
+  v?: (number | string | null)[];
+  o?: number[];
+  h?: number[];
+  l?: number[];
+  c?: (number | null)[];
+  /** Group size per point: a value under n 30 is never shown. */
+  n?: number[];
+  cap?: number;
+  asof?: When[] | null;
+  /** Each point's source key, when the points mix sources. */
+  srcs?: string[] | null;
+  flag?: number[] | null;
+};
+
+export type Marker = {
+  t: When;
+  kind: string;
+  label: string;
+  /** A flip's verdicts, before and after. */
+  from?: string;
+  to?: string;
+  src: string;
+  asof: When;
+  ref: string;
+  symbols: string[];
+};
+
+export type ChartState = "ok" | "partial" | "empty" | "hidden" | "stale" | "blind";
+
+export type Chart = {
+  id: string;
+  title: string;
+  /** The finding, in one sentence (17 pt). */
+  headline?: string | null;
+  kind: string;
+  x?: { kind: "day" | "week" | "time"; from: When; to: When; bucket_s?: number };
+  y?: { kind: "category"; values: string[] };
+  state: ChartState;
+  state_text?: string | null;
+  n: number;
+  series: Series[];
+  markers?: Marker[];
+  table?: { caption: string };
+};
+
+export type Analysis = {
+  schema: "powerhouse.analysis/1";
+  view: string;
+  as_of: string;
+  tz?: string;
+  range?: { from: string; to: string };
+  banner?: string | null;
+  disclaimer?: string;
+  flags?: string[];
+  sources: Record<string, Source>;
+  charts?: Chart[];
+  explain?: { state: string; text: string | null };
+};

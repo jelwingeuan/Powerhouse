@@ -1,0 +1,145 @@
+{
+  "schema": "powerhouse.analysis/1",
+  "view": "posture",
+  "as_of": "2026-12-01T14:42:00+00:00",
+  "tz": "America/New_York",
+  "range": {
+    "from": "2026-07-27",
+    "to": "2026-12-01"
+  },
+  "banner": null,
+  "disclaimer": "Analysis and education, not financial advice.",
+  "flags": [
+    "ok",
+    "stale",
+    "blind",
+    "no data",
+    "expired"
+  ],
+  "sources": {
+    "journal": {
+      "label": "your journal",
+      "feed": "posture calls",
+      "as_of": "2026-12-01T13:30:00+00:00",
+      "received": "2026-12-01T13:30:00+00:00",
+      "age": "1h",
+      "limit": "1 trading day",
+      "ring": 0.03,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": null
+    }
+  },
+  "charts": [
+    {
+      "id": "posture.ceiling",
+      "title": "Posture",
+      "headline": "Posture: not enough data on 6 of 6 sessions",
+      "kind": "lanes",
+      "x": {
+        "kind": "day",
+        "from": "2026-07-27",
+        "to": "2026-12-01"
+      },
+      "state": "empty",
+      "state_text": "latest call: 2 of 5 inputs · macro regime: no data · market top: no data · follow-through day: no data",
+      "n": 6,
+      "series": [
+        {
+          "id": "ceiling",
+          "label": "Exposure ceiling, by your posture rule",
+          "mark": "step",
+          "unit": "pct",
+          "precision": 0,
+          "src": "journal",
+          "t": [
+            "2026-11-23",
+            "2026-11-24",
+            "2026-11-25",
+            "2026-11-27",
+            "2026-11-30",
+            "2026-12-01"
+          ],
+          "v": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "asof": [
+            "2026-11-23T13:30:00+00:00",
+            "2026-11-24T13:30:00+00:00",
+            "2026-11-25T13:30:00+00:00",
+            "2026-11-27T13:30:00+00:00",
+            "2026-11-30T13:30:00+00:00",
+            "2026-12-01T13:30:00+00:00"
+          ],
+          "srcs": null,
+          "flag": [
+            3,
+            3,
+            3,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "id": "verdict",
+          "label": "Verdict, by your posture rule",
+          "mark": "state",
+          "src": "journal",
+          "t": [
+            "2026-11-23",
+            "2026-11-24",
+            "2026-11-25",
+            "2026-11-27",
+            "2026-11-30",
+            "2026-12-01"
+          ],
+          "v": [
+            "not enough data",
+            "not enough data",
+            "not enough data",
+            "not enough data",
+            "not enough data",
+            "not enough data"
+          ],
+          "asof": [
+            "2026-11-23T13:30:00+00:00",
+            "2026-11-24T13:30:00+00:00",
+            "2026-11-25T13:30:00+00:00",
+            "2026-11-27T13:30:00+00:00",
+            "2026-11-30T13:30:00+00:00",
+            "2026-12-01T13:30:00+00:00"
+          ],
+          "srcs": null,
+          "flag": [
+            3,
+            3,
+            3,
+            3,
+            3,
+            3
+          ]
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "Posture by session"
+      }
+    }
+  ],
+  "explain": {
+    "state": "off",
+    "text": null
+  }
+}
