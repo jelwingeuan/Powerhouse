@@ -1,30 +1,15 @@
 import { useId, useState, type ReactNode } from "react";
 import { Button, Group, Meter } from "react-aria-components";
 import { ack } from "./core";
+import { spoken } from "./kit/format";
+import { Ring } from "./kit/Ring";
+import { PostureBand } from "./PostureBand";
 import type { Price, TodayModel } from "./useToday";
 
+export { Ring, spoken };
 export const DISCLAIMER = "Analysis and education, not financial advice.";
 const RAIL_CELLS = 16;
-const UNITS: Record<string, string> = { s: "second", m: "minute", h: "hour" };
 const GLYPH: Record<string, string> = { "◉": "P0", "✕": "gate failed", "!": "attention" };
-
-/** "41s" -> "41 seconds", so a screen reader says the age in words. */
-export function spoken(text: string): string {
-  return text.replace(/(\d+)([smh])\b/g, (_, n, u) => `${n} ${UNITS[u]}${n === "1" ? "" : "s"}`);
-}
-
-/** The freshness ring: fills toward the stale limit; dashed when the feed is blind. */
-export function Ring({ fill, blind }: { fill: number; blind?: boolean }) {
-  const c = 2 * Math.PI * 4;
-  return (
-    <svg className={`ring${blind ? " dashed" : ""}${fill > 0.5 ? " ageing" : ""}`} viewBox="0 0 10 10" aria-hidden="true">
-      <circle cx="5" cy="5" r="4" className="track" />
-      {!blind && (
-        <circle cx="5" cy="5" r="4" className="fill" strokeDasharray={`${Math.min(fill, 1) * c} ${c}`} transform="rotate(-90 5 5)" />
-      )}
-    </svg>
-  );
-}
 
 /** stop ├──▒▒●──┤ target: the entry band and the live dot, the same on every surface. */
 export function railText(rail: { pos: number | null; entry_lo: number; entry_hi: number }): string {
@@ -59,7 +44,7 @@ function Rail({ plan }: { plan: TodayModel["closest"][number] }) {
 /** A number with its ring, read as one element: value, source and age. */
 function Quote({ symbol, price }: { symbol: string; price: Price }) {
   const live = price.value !== null && !price.stale && !price.blind;
-  const age = /^\d+[smh]$/.test(price.age) ? `${spoken(price.age)} old` : price.age; // or "close · Fri"
+  const age = /^\d+[smhd]$/.test(price.age) ? `${spoken(price.age)} old` : price.age; // or "close · Fri"
   const name = live
     ? `${symbol} last ${price.text}, ${price.source}, ${age}`
     : `${symbol} price ${spoken(price.text.replace(/^—\s*/, ""))}, not shown, ${price.source}`;
@@ -247,6 +232,7 @@ export function Today({ model }: { model: TodayModel | null }) {
             {p0 ? `P0 · ${p0.text}` : ""}
           </p>
           <Verdict verdict={model.verdict} />
+          <PostureBand today={model} />
           <NeedsYou items={model.needs_you} />
           {model.quiet_line && <p className="quiet">{model.quiet_line}</p>}
           <SinceLastLooked since={model.since} />
