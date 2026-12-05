@@ -11,6 +11,15 @@
   --caution: #c93400;
   --paused: #5856d6;
   --hatch: color-mix(in srgb, var(--ink-2) 18%, transparent);
+  /* Charts (UI v2): text links (accent alone is 4.0:1 on white), the blind live tail, and a
+     grey ramp for signed values, which are always printed and signed as well. */
+  --link-ink: color-mix(in srgb, var(--accent) 82%, var(--ink));
+  --fog: color-mix(in srgb, var(--ink-2) 14%, transparent);
+  --ramp-1: color-mix(in srgb, var(--ink) 8%, var(--content));
+  --ramp-2: color-mix(in srgb, var(--ink) 22%, var(--content));
+  --ramp-3: color-mix(in srgb, var(--ink) 38%, var(--content));
+  --ramp-4: color-mix(in srgb, var(--ink) 62%, var(--content));
+  --ramp-5: color-mix(in srgb, var(--ink) 80%, var(--content));
   --body: 13px;
   --meta: 11px;
   --row: 28px;
