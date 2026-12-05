@@ -49,18 +49,13 @@ fn reason(status: u16) -> String {
     }
 }
 
-/// One JSON POST to the core's loopback API, from here, so no webview origin or CORS is
-/// involved. No HTTP crate: one request, and only the status line is read.
-fn post_to(port: u16, token: &str, path: &str, body: &str) -> Result<(), String> {
+/// One request to the core's loopback API, from here, so no webview origin or CORS is
+/// involved. No HTTP crate: one request on a closed connection; returns (status, body).
+fn exchange(port: u16, request: &str) -> Result<(u16, Vec<u8>), String> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(2))
         .map_err(|_| NOT_REACHABLE.to_string())?;
     let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
-    let request = format!(
-        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
-         Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
     let mut answer = Vec::new();
     s.write_all(request.as_bytes())
         .and_then(|_| s.read_to_end(&mut answer))
@@ -70,16 +65,56 @@ fn post_to(port: u16, token: &str, path: &str, body: &str) -> Result<(), String>
         .get(9..12)
         .and_then(|c| std::str::from_utf8(c).ok()?.parse().ok())
         .ok_or(NO_ANSWER)?;
-    if (200..300).contains(&status) {
-        Ok(())
-    } else {
-        Err(reason(status))
+    let body = match answer.windows(4).position(|w| w == b"\r\n\r\n") {
+        Some(end) => answer.split_off(end + 4),
+        None => Vec::new(),
+    };
+    Ok((status, body))
+}
+
+/// One JSON POST; only the status is read.
+fn post_to(port: u16, token: &str, path: &str, body: &str) -> Result<(), String> {
+    let request = format!(
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
+         Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    match exchange(port, &request)?.0 {
+        200..300 => Ok(()),
+        status => Err(reason(status)),
     }
 }
 
 fn post(path: &str, body: &str) -> Result<(), String> {
     let (token, port) = core_link().map_err(|_| NOT_REACHABLE.to_string())?;
     post_to(port, &token, path, body)
+}
+
+/// One GET of an analysis view: the JSON body on 200, else a plain reason. Reads only.
+fn get_from(port: u16, token: &str, path: &str) -> Result<String, String> {
+    // Visible ASCII only: a space, CR or LF could add a second request that inherits the token.
+    if !path.starts_with("/analysis/") || !path.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err(format!("{path} is not an analysis view"));
+    }
+    let request = format!(
+        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
+         Accept: application/json\r\nConnection: close\r\n\r\n"
+    );
+    match exchange(port, &request)? {
+        (200, body) => String::from_utf8(body).map_err(|_| NO_ANSWER.to_string()),
+        (404, _) => Err("not found".into()),
+        (status, _) => Err(reason(status)),
+    }
+}
+
+#[tauri::command]
+async fn core_get(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (token, port) = core_link().map_err(|_| NOT_REACHABLE.to_string())?;
+        get_from(port, &token, &path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Only ever safer: a pause added, or FULL_STOP. Re-arm lives in the re-arm sheet.
@@ -156,6 +191,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             core_link,
+            core_get,
             core_ack,
             core_safer,
             open_main,
@@ -211,5 +247,33 @@ mod tests {
             Err(NOT_REACHABLE.into())
         );
         assert!(safer("RUN").is_err());
+    }
+
+    #[test]
+    fn a_read_gets_an_analysis_view_with_the_token_and_no_origin() {
+        let (port, core) = serve("HTTP/1.1 200 OK\r\nContent-Length: 18\r\n\r\n{\"view\":\"posture\"}");
+        assert_eq!(
+            get_from(port, "t0k", "/analysis/posture"),
+            Ok(r#"{"view":"posture"}"#.into())
+        );
+        let req = core.join().unwrap();
+        assert!(req.starts_with("GET /analysis/posture HTTP/1.1\r\n"), "{req}");
+        assert!(req.contains("Authorization: Bearer t0k\r\n"));
+        assert!(!req.to_lowercase().contains("origin"));
+        assert!(req.ends_with("\r\n\r\n"));
+        assert!(get_from(port, "t0k", "/analysis/x HTTP/1.1\r\nX-Smuggled: 1").is_err());
+
+        let (port, core) = serve("HTTP/1.1 401 Unauthorized\r\n\r\n");
+        assert_eq!(
+            get_from(port, "t0k", "/analysis/posture"),
+            Err("the core refused the app's key".into())
+        );
+        core.join().unwrap();
+        assert_eq!(get_from(port, "t0k", "/analysis/posture"), Err(NOT_REACHABLE.into()));
+        // Reads only: nothing outside /analysis/ goes out.
+        assert_eq!(
+            get_from(port, "t0k", "/today"),
+            Err("/today is not an analysis view".into())
+        );
     }
 }
