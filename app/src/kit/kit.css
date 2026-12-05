@@ -1,0 +1,70 @@
+/* The chart kit (UI v2), on the Quiet Tape tokens in today.css. Nothing here animates, so
+   Reduce Motion has nothing to turn off. Marks never use arrows or triangles. */
+.kit-frame { margin: 24px 0 0; }
+.kit-headline { font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: -0.2px; margin: 8px 0 4px; }
+.kit-blank { color: var(--ink-2); padding: 8px 0; }
+.kit-cap { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; margin-top: 6px; }
+.kit-acts { display: flex; gap: 12px; align-items: baseline; margin-left: auto; }
+.kit-link { font: inherit; border: 0; background: none; padding: 2px 0; min-height: var(--row); color: var(--link-ink); }
+.kit-link[data-disabled] { color: var(--ink-2); }
+.kit-link[data-focus-visible], .kit-plot:focus-visible, .kit-time:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kit-flips, .kit-sources { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+
+/* Hold Alt (Option): source and age beside every value. */
+:root.prov .pv[data-src]::after { content: " · " attr(data-src) " · " attr(data-age); font-size: var(--meta); font-weight: 400; color: var(--ink-2); }
+.kit-tip { position: absolute; top: 0; z-index: 1; padding: 6px 8px; font-size: var(--meta); white-space: nowrap; pointer-events: none;
+  background: var(--content); border: 1px solid var(--hairline); border-radius: 6px; }
+.kit-tip-when { font-weight: 600; }
+
+/* The live tail: hatched when stale, fogged when blind, with the word. */
+.kit-tail { position: absolute; top: 0; bottom: 0; right: 0; }
+.kit-tail .meta { position: absolute; top: 2px; right: 4px; padding: 0 2px; background: var(--content); }
+.fog { background: var(--fog); }
+
+/* Today's posture band: SVG marks stretched to the width, DOM words. */
+.kit-band { display: grid; grid-template-columns: 1fr 10ch; margin-top: 8px; }
+.kit-plot { position: relative; -webkit-user-select: none; user-select: none; }
+.kit-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.kit-line { fill: none; stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.kit-area { fill: var(--ramp-1); }
+.kit-base, .kit-rule { stroke: var(--hairline); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.kit-cursor { stroke: var(--ink-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.kit-word { position: absolute; top: 0; padding-left: 4px; white-space: nowrap; }
+.kit-end { position: relative; }
+.kit-now { position: absolute; left: 6px; display: flex; align-items: center; gap: 4px; padding: 0 4px; white-space: nowrap; }
+.kit-dates { position: relative; height: 18px; }
+.kit-dates span { position: absolute; top: 2px; padding-left: 4px; white-space: nowrap; }
+
+/* Time series: uPlot's canvas under DOM axes, crosshair, tooltip and brush. These are the
+   few uPlot layout rules it needs; its own stylesheet isn't loaded. */
+.kit-time { position: relative; }
+.kit-time .u-wrap { position: relative; }
+.kit-time .u-over, .kit-time .u-under { position: absolute; }
+.kit-time .u-under { overflow: hidden; }
+.kit-time canvas { display: block; width: 100%; height: 100%; }
+.kit-hit { position: absolute; inset: 0; cursor: crosshair; touch-action: none; -webkit-user-select: none; user-select: none; }
+.kit-ytick { position: absolute; left: calc(100% + 6px); transform: translateY(-50%); }
+.kit-xtick { position: absolute; top: calc(100% + 4px); transform: translateX(-50%); white-space: nowrap; }
+.kit-xhair { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink-2); pointer-events: none; }
+.kit-ring { position: absolute; display: flex; transform: translate(-50%, -50%); }
+.kit-brush { position: absolute; top: 0; bottom: 0; pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 9%, transparent); border: 1px solid var(--accent); }
+
+/* Show as table: Source and Age are always columns. */
+.kit-table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: var(--meta); }
+.kit-table th { text-align: left; font-weight: 600; color: var(--ink-2); padding: 4px 10px 4px 0; border-bottom: 1px solid var(--hairline); }
+.kit-table td { padding: 3px 10px 3px 0; border-bottom: 1px solid var(--hairline); }
+.kit-table .num { text-align: right; }
+
+/* Increase Contrast: firmer rules and a border on the tail. */
+@media (prefers-contrast: more) {
+  .kit-rule, .kit-base { stroke: var(--ink-2); }
+  .kit-tail, .kit-now.hatch, .kit-now.fog { outline: 1px solid var(--ink-2); outline-offset: -1px; }
+}
+
+/* Contrast themes: SVG keeps its colours, so the marks take the system's; the fog gets a border. */
+@media (forced-colors: active) {
+  .kit-line, .kit-base, .kit-rule, .kit-cursor { stroke: CanvasText; }
+  .kit-area { fill: Canvas; }
+  .fog { border: 1px dashed CanvasText; }
+}
