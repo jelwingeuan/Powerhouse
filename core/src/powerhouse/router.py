@@ -63,7 +63,8 @@ def age(seconds: float | None) -> str:
     if seconds is None:
         return "age unknown"
     s = max(0, int(seconds))
-    return f"{s}s" if s < 60 else f"{s // 60}m" if s < 3600 else f"{s // 3600}h"
+    return (f"{s}s" if s < 60 else f"{s // 60}m" if s < 3600 else f"{s // 3600}h" if s < 86400
+            else f"{s // 86400}d")
 
 
 def insert_alert(
