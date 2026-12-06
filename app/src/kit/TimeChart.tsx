@@ -52,15 +52,18 @@ const nearest = (xs: number[], v: number) => {
  * Keyboard (mockup A): focus starts the cursor on the newest point and reads it; ←/→ move a
  * point, with Shift five; Home, End; + and − zoom, 0 resets; T shows the table; Esc or
  * leaving clears. Only keyboard moves are read aloud. A click without a drag picks the
- * nearest point (onPick). Optional: a fixed y domain, an x end past the data (`to`, e.g. a
- * plan's expiry), a wider right margin, and DOM children drawn over the plot area.
+ * nearest point (onPick). Optional: a fixed y domain, an x start or end past the data (`from`,
+ * `to`: a plan's expiry, or lanes on one shared axis), a wider right margin, no x labels
+ * (`xAxis`, for all but the bottom lane), and DOM children drawn over the plot area.
  */
 export function TimeChart({
   analysis,
   chart,
   height = 220,
   y: yDomain,
+  from,
   to,
+  xAxis = true,
   right = PAD.right,
   onPick,
   children,
@@ -69,7 +72,9 @@ export function TimeChart({
   chart: Chart;
   height?: number;
   y?: [number, number];
+  from?: number;
   to?: number;
+  xAxis?: boolean;
   right?: number;
   onPick?: (x: number) => void;
   children?: ReactNode;
@@ -105,7 +110,7 @@ export function TimeChart({
               stroke: () => tokens().ink,
               width: 1.5,
               points: { show: false },
-              paths: s.mark === "step" ? UPlot.paths.stepped?.({ align: 1 }) : undefined,
+              paths: s.mark === "step" || s.mark === "band" ? UPlot.paths.stepped?.({ align: 1 }) : undefined,
             })),
           ],
           hooks: {
@@ -147,7 +152,7 @@ export function TimeChart({
     };
   }, [series, xs, ys, ranges, height, right, yDomain?.[0], yDomain?.[1]]);
 
-  const full: [number, number] = [xs[0], Math.max(xs[xs.length - 1], to ?? -Infinity)];
+  const full: [number, number] = [Math.min(xs[0], from ?? Infinity), Math.max(xs[xs.length - 1], to ?? -Infinity)];
   // The shared range is the zoom.
   useEffect(() => {
     if (u && xs.length) u.setScale("x", range ? { min: range[0], max: range[1] } : { min: full[0], max: full[1] });
@@ -247,7 +252,7 @@ export function TimeChart({
                 {fmt(v, first?.unit, first?.precision)}
               </span>
             ))}
-            {(visible.length ? ticks(0, visible.length - 1, 5) : [])
+            {(xAxis && visible.length ? ticks(0, visible.length - 1, 5) : [])
               .filter(Number.isInteger)
               .map((k) => xs[visible[k]])
               .map((x) => (

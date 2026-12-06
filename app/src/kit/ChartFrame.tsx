@@ -8,6 +8,12 @@ import "./kit.css";
 const FLAG_WORD: Record<number, string> = { [FLAG.stale]: "stale", [FLAG.blind]: "blind", [FLAG.noData]: "no data", [FLAG.expired]: "expired" };
 export const MIN_N = 30;
 
+/** A coefficient carries its sign either way (+0.81, −0.22); other units sign only below zero. */
+export function signed(v: number, s: Series): string {
+  const text = fmt(v, s.unit, s.precision);
+  return s.unit === "coef" && v > 0 && text !== fmt(0, s.unit, s.precision) ? `+${text}` : text;
+}
+
 /** Point i as text: a flag's word instead of its value, and a group under n 30 as hidden. */
 export function valueText(s: Series, i: number): string {
   const n = s.n?.[i];
@@ -16,7 +22,7 @@ export function valueText(s: Series, i: number): string {
   if (word) return word;
   const f = (v: number | null | undefined) => fmt(v, s.unit, s.precision);
   const v = s.c ? `${f(s.o?.[i])} / ${f(s.h?.[i])} / ${f(s.l?.[i])} / ${f(s.c[i])}` : s.v?.[i];
-  const text = typeof v === "number" ? f(v) : (v ?? "—");
+  const text = typeof v === "number" ? (s.c ? f(v) : signed(v, s)) : (v ?? "—");
   return n === undefined ? text : `${text} · n ${n}`;
 }
 
@@ -25,7 +31,7 @@ type Row = { at: string; what: string; value: string; source: string; age: strin
 /** One row per point and per marker. Source and Age are always there and can't be hidden. */
 export function tableRows(a: Analysis, chart: Chart): Row[] {
   const at = (s: Series, i: number) =>
-    s.t ? when(s.t[i], chart.x?.kind, a.tz) : [s.a?.[i] && `${s.a[i]} · ${s.b?.[i]}`, s.y?.[i], s.x?.[i]].filter((p) => p != null && p !== "").join(" · ");
+    s.t ? [when(s.t[i], chart.x?.kind, a.tz), s.y?.[i]].filter(Boolean).join(" · ") : [s.a?.[i] && `${s.a[i]} · ${s.b?.[i]}`, s.y?.[i], s.x?.[i]].filter((p) => p != null && p !== "").join(" · ");
   const points = chart.series.flatMap((s) =>
     Array.from({ length: (s.v ?? s.c ?? []).length }, (_, i) => ({
       at: at(s, i),
