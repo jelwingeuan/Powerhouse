@@ -1,0 +1,386 @@
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Button } from "react-aria-components";
+import { licenceText, inspector } from "./inspect";
+import { ChartFrame, valueText } from "./kit/ChartFrame";
+import { fmt, toSec, when } from "./kit/format";
+import { Overview } from "./kit/Overview";
+import { pointAge, pointSource, Value } from "./kit/Provenance";
+import { barOf } from "./kit/overlays";
+import { selection, useSelection } from "./kit/selection";
+import { PAD, TimeChart } from "./kit/TimeChart";
+import { FLAG, type Analysis, type Chart, type Level, type Marker, type Series } from "./kit/types";
+import { Disclaimer } from "./Today";
+import { useAnalysis } from "./usePosture";
+import type { TodayModel } from "./useToday";
+
+const HEIGHT = 300;
+const PLOT = HEIGHT - PAD.top - PAD.bottom; // the plot area's height in px
+const RIGHT = 250; // y labels, then the rail and its labels on the same price scale
+const WORD: Record<Level["kind"], string> = { entry_zone: "entry", stop: "stop", target: "target", invalidation: "invalid" };
+
+type Row = TodayModel["closest"][number];
+type Label = { y: number; text: string; word: string; src: string; age: string; breached?: boolean; blank?: boolean; sub?: string };
+
+/** The price series: the one with closes, else the first. */
+const priceOf = (chart: Chart): Series | undefined => chart.series.find((s) => s.c) ?? chart.series[0];
+
+/** A record's rows the screen already has: its source, as of, age and licence. */
+function sourceRows(a: Analysis, o: { src: string; srcs?: string[] | null; asof?: unknown }, i = 0): [string, string][] {
+  const key = o.srcs?.[i] || o.src;
+  const s = a.sources[key];
+  const at = Array.isArray(o.asof) ? o.asof[i] : o.asof;
+  return [
+    ["Source", pointSource(a, o as never, i)],
+    ["Feed", s?.feed ?? "—"],
+    ["As of", at != null ? String(at) : (s?.as_of ?? "—")],
+    ["Age", pointAge(a, o as never, i)],
+    ["Licence", licenceText(s?.licence)],
+  ];
+}
+
+function Plot({ a, chart, row }: { a: Analysis; chart: Chart; row: Row | null }) {
+  const plan = a.plan!;
+  const { range } = useSelection();
+  const s = priceOf(chart)!;
+  const levels = a.levels ?? [];
+  const live = row && row.price.value !== null && !row.price.stale && !row.price.blind ? row.price.value : null;
+  const xs = (s.t ?? []).map(toSec);
+  const closes = (s.c ?? s.v ?? []).map((v, i) => (typeof v === "number" && (s.flag?.[i] ?? FLAG.ok) === FLAG.ok ? v : null));
+  const end = plan.expires ? toSec(plan.expires) : xs[xs.length - 1];
+  const full: [number, number] = [xs[0], Math.max(xs[xs.length - 1], end)];
+  const [lo, hi] = range ?? full;
+  const xPct = (x: number) => ((x - lo) / (hi - lo || 1)) * 100;
+
+  // The y domain holds the ranges, your levels and the last price.
+  const domain = useMemo<[number, number]>(() => {
+    const vals = [...(s.l ?? []), ...(s.h ?? []), ...closes, ...levels.flatMap((l) => [l.value, l.lo, l.hi]), live].filter(
+      (v): v is number => typeof v === "number",
+    );
+    const [mn, mx] = [Math.min(...vals), Math.max(...vals)];
+    const pad = (mx - mn || 1) * 0.07;
+    return [mn - pad, mx + pad];
+  }, [a, row?.price.value]);
+  const yPx = (v: number) => ((domain[1] - v) / (domain[1] - domain[0])) * PLOT;
+  const p = s.precision ?? 2;
+  const f = (v: number) => fmt(v, s.unit, p);
+
+  const zone = levels.find((l) => l.kind === "entry_zone" && l.lo != null && l.hi != null);
+  const lines = levels.filter((l) => l.kind !== "entry_zone" && typeof l.value === "number");
+  const stop = levels.find((l) => l.kind === "stop");
+  const target = levels.find((l) => l.kind === "target" && typeof l.value === "number");
+
+  const labels: Label[] = [
+    ...lines.map((l) => ({ y: yPx(l.value!), text: f(l.value!), word: l.breached ? "stop breached" : WORD[l.kind], src: pointSource(a, l), age: pointAge(a, l), breached: l.breached })),
+    ...(zone ? [{ y: (yPx(zone.lo!) + yPx(zone.hi!)) / 2, text: `${f(zone.lo!)}–${f(zone.hi!)}`, word: "entry", src: pointSource(a, zone), age: pointAge(a, zone) }] : []),
+    ...(row
+      ? [
+          {
+            y: live !== null ? yPx(live) : PLOT / 2,
+            text: live !== null ? row.price.text : row.price.blind ? "— feed blind" : row.price.text,
+            word: live !== null ? "last" : "",
+            src: row.price.source,
+            age: row.price.age,
+            blank: live === null,
+            sub: live === null ? "distance not shown" : a.rail?.distance ? `${a.rail.distance} from your entry zone` : undefined,
+          },
+        ]
+      : []),
+  ].sort((m, n) => m.y - n.y);
+  for (let i = 1; i < labels.length; i++) labels[i].y = Math.max(labels[i].y, labels[i - 1].y + (labels[i - 1].sub ? 30 : 16));
+
+  const lastBar = xs[xs.length - 1];
+  // Ahead starts after now and after the last bar, where any live tail ends.
+  const ahead = Math.max(toSec(a.as_of), lastBar + barOf(chart));
+  const rules = [
+    { x: toSec(plan.written), word: "plan written" },
+    ...(plan.expires ? [{ x: end, word: "expires" }] : []),
+  ].filter((r) => r.x >= lo && r.x <= hi);
+  const where = live === null || !zone ? null : live < zone.lo! ? "below" : live > zone.hi! ? "above" : "inside";
+  const railName = [
+    where && a.rail?.distance ? `${a.rail.distance} ${where} your entry zone` : "distance not shown",
+    stop && typeof stop.value === "number" && `stop ${f(stop.value)}${stop.breached ? ", breached" : ""}`,
+    target && `target ${f(target.value!)}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const pick = (x: number) => {
+    const i = xs.indexOf(x);
+    if (i < 0) return;
+    inspector.show({ title: `${s.label} · ${when(x, chart.x?.kind, a.tz)}`, ref: s.refs?.[i], rows: [["Value", valueText(s, i)], ...sourceRows(a, s, i)] });
+  };
+
+  return (
+    <>
+      <TimeChart analysis={a} chart={chart} height={HEIGHT} y={domain} to={end} right={RIGHT} onPick={pick}>
+        <div className="plan-marks" aria-hidden="true">
+          {ahead < hi && (
+            <div className="plan-ahead" style={{ left: `${Math.max(0, xPct(ahead))}%` }} data-from={ahead}>
+              <span className="meta">Ahead · nothing drawn</span>
+            </div>
+          )}
+          {zone && <div className="plan-zone" style={{ top: yPx(zone.hi!), height: yPx(zone.lo!) - yPx(zone.hi!) }} />}
+          {lines.map((l) => (
+            <div key={l.kind} className={`plan-lv ${l.kind}${l.breached ? " breached" : ""}`} style={{ top: yPx(l.value!) }} />
+          ))}
+          {rules.map((r) => (
+            <div key={r.word} className="plan-rule" style={{ left: `${xPct(r.x)}%` }}>
+              <span className="meta">{r.word}</span>
+            </div>
+          ))}
+        </div>
+        <div className="plan-rail" role="img" aria-label={railName}>
+          {target && stop && typeof stop.value === "number" && (
+            <div className="track" style={{ top: Math.min(yPx(target.value!), yPx(stop.value)), height: Math.abs(yPx(stop.value) - yPx(target.value!)) }} />
+          )}
+          {lines.map((l) => (
+            <div key={l.kind} className={`cap ${l.kind}${l.breached ? " breached" : ""}`} style={{ top: yPx(l.value!) }} />
+          ))}
+          {zone && <div className="plan-zone" style={{ top: yPx(zone.hi!), height: yPx(zone.lo!) - yPx(zone.hi!) }} />}
+          {live !== null && <div className="dot" style={{ top: yPx(live) }} />}
+        </div>
+        <div className="plan-labels">
+          {labels.map((l) => (
+            <p key={l.word + l.text} className={l.breached ? "critical" : undefined} style={{ top: l.y }}>
+              {l.blank ? (
+                <span className="blank">{l.text}</span>
+              ) : (
+                <Value text={l.text} src={l.src} age={l.age} className="strong" />
+              )}{" "}
+              {l.breached && <span aria-hidden="true">✕ </span>}
+              {l.word}
+              {l.sub && <span className="meta sub">{l.sub}</span>}
+            </p>
+          ))}
+        </div>
+      </TimeChart>
+      <Pills a={a} chart={chart} lo={lo} hi={hi} full={full} lastBar={lastBar} />
+      <Overview xs={xs} ys={closes} full={full} right={RIGHT} label={`${plan.symbol} closes over the whole span. Drag to choose the range shown above.`} />
+    </>
+  );
+}
+
+/** A marker's record in the inspector: what the view knows at once, then GET /record. */
+const openMarker = (a: Analysis, m: Marker) =>
+  inspector.show({ title: m.label, ref: m.ref, rows: [["When", when(m.t, "time", a.tz)], ["Kind", m.kind], ...sourceRows(a, m)] });
+
+const pillWidth = (label: string) => label.length * 6.2 + 18; // 11 px text, 7 px padding a side
+
+/** Markers as neutral pills under the plot, never on the price; a pill opens its record. Each
+ *  sits at its time, or in the next of three rows, or nudged by at most its own width; the
+ *  markers of a cluster that still don't fit are one count pill at their time, which zooms to
+ *  them and lists them in the inspector. A lead line runs from each pill to its time. */
+function Pills({ a, chart, lo, hi, full, lastBar }: { a: Analysis; chart: Chart; lo: number; hi: number; full: [number, number]; lastBar: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(600);
+  useLayoutEffect(() => {
+    const el = box.current!;
+    const measure = () => el.clientWidth && setWidth(el.clientWidth);
+    measure();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, []);
+  const marks = (chart.markers ?? [])
+    .map((m) => ({ m, x: toSec(m.t), at: ((toSec(m.t) - lo) / (hi - lo || 1)) * width, w: pillWidth(m.label) }))
+    .filter(({ x }) => x >= lo && x <= hi)
+    .sort((p, q) => p.x - q.x);
+  // Clusters: markers whose pills would overlap at their own times.
+  const clusters: (typeof marks)[] = [];
+  marks.forEach((k, i) => {
+    const prev = marks[i - 1];
+    if (prev && k.at - prev.at < (prev.w + k.w) / 2 + 3) clusters[clusters.length - 1].push(k);
+    else clusters.push([k]);
+  });
+  type Placed = { ms: Marker[]; x: number; at: number; left: number; row: number; label: string };
+  const ends = [-Infinity, -Infinity, -Infinity]; // each row's right edge, px
+  const fit = (at: number, w: number, force = false) => {
+    const want = Math.min(Math.max(at, w / 2), width - w / 2);
+    let row = ends.findIndex((end) => want - w / 2 >= end + 3);
+    let left = want;
+    if (row < 0) {
+      row = ends.indexOf(Math.min(...ends));
+      left = ends[row] + 3 + w / 2;
+      if (!force && (left - at > w || left + w / 2 > width)) return null;
+    }
+    ends[row] = left + w / 2;
+    return { left, row };
+  };
+  // Per cluster: as many pills as fit in order, the rest one count pill; fewer singles if
+  // the count pill doesn't fit either.
+  const placed: Placed[] = clusters.flatMap((c) => {
+    const saved = [...ends];
+    for (let k = c.length; k >= 0; k--) {
+      ends.splice(0, 3, ...saved);
+      const out: Placed[] = [];
+      for (const m of c.slice(0, k)) {
+        const p = fit(m.at, m.w);
+        if (!p) break;
+        out.push({ ms: [m.m], x: m.x, at: m.at, label: m.m.label, ...p });
+      }
+      if (out.length < k) continue;
+      const rest = c.slice(k);
+      if (!rest.length) return out;
+      const label = `${rest.length} markers`;
+      const at = (rest[0].at + rest[rest.length - 1].at) / 2;
+      const p = fit(at, pillWidth(label), k === 0);
+      if (p) return [...out, { ms: rest.map((m) => m.m), x: (rest[0].x + rest[rest.length - 1].x) / 2, at, label, ...p }];
+    }
+    return [];
+  });
+  const rows = Math.max(1, ...placed.map((p) => p.row + 1));
+  // A count pill zooms to its markers (a little either side) and lists them in the inspector.
+  const openMany = (ms: Marker[]) => {
+    const ts = ms.map((m) => toSec(m.t));
+    const pad = Math.max(3 * 86400, (Math.max(...ts) - Math.min(...ts)) / 2);
+    const [from, to] = [Math.max(full[0], Math.min(...ts) - pad), Math.min(full[1], Math.max(...ts) + pad)];
+    selection.set({ range: [from, to] });
+    inspector.show({ title: `${ms.length} markers`, rows: ms.map((m) => [when(m.t, "time", a.tz), `${m.label} · ${pointSource(a, m)} · ${pointAge(a, m)}`]) });
+  };
+  return (
+    <div ref={box} className="plan-pills" style={{ marginRight: RIGHT, height: 8 + 24 * rows }}>
+      {placed.map(({ ms, x, at, left, row, label }) => (
+        <Fragment key={ms.map((m) => m.ref + m.t).join()}>
+          <span className="lead" style={{ left: at, height: 4 + row * 24 }} />
+          <Button
+            className={`pill${x > lastBar ? " ahead" : ""}${ms.length > 1 ? " count" : ""}`}
+            style={{ left, top: 4 + row * 24 }}
+            data-at={at}
+            aria-label={
+              ms.length > 1
+                ? `${label}, ${ms.map((m) => `${m.label}, ${when(m.t, chart.x?.kind, a.tz)}`).join("; ")}. Zooms to them and lists them in the inspector.`
+                : `${label}, ${when(ms[0].t, chart.x?.kind, a.tz)}, ${pointSource(a, ms[0])}, ${pointAge(a, ms[0])} old. Opens its record in the inspector.`
+            }
+            onPress={() => (ms.length > 1 ? openMany(ms) : openMarker(a, ms[0]))}
+          >
+            {label}
+          </Button>
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+/** With no price to draw, the markers as a plain list, each opening its record. */
+function MarkerList({ a, markers }: { a: Analysis; markers: Marker[] }) {
+  return (
+    <section>
+      <h2 className="label">
+        Markers <span className="aside">no price to draw them on</span>
+      </h2>
+      <ul>
+        {markers.map((m) => (
+          <li key={m.ref + m.t} className="row" data-item tabIndex={-1}>
+            <Button className="kit-link" onPress={() => openMarker(a, m)} aria-label={`${m.label}, opens its record in the inspector`}>
+              {m.label}
+            </Button>
+            <span className="meta">{`${when(m.t, "time", a.tz)} · ${pointSource(a, m)} · ${pointAge(a, m)} · ${m.ref}`}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Plan detail (mockup B with A's inspector): the finding in one 17 pt line from the core,
+ * the daily close with its ranges, your levels and the markers, nothing generated; then the
+ * Rule check, the plan text and your thesis, as you wrote them.
+ */
+export default function PlanDetail({ id, row, asOf, onBack }: { id: string; row: Row | null; asOf: string; onBack: () => void }) {
+  const got = useAnalysis(`/analysis/plan/${encodeURIComponent(id)}`, asOf);
+  const a = got && "data" in got ? got.data : null;
+  useEffect(() => () => selection.clear(), [id]); // one plan's zoom never carries to the next
+  return (
+    <main className="today plan">
+      <Button className="kit-link" onPress={onBack}>
+        ‹ Your plans
+      </Button>
+      {!got && <p className="meta">Reading your plan {id}…</p>}
+      {got && "error" in got && <p className="kit-blank">Plan {id} not read: {got.error}</p>}
+      {a?.plan && <Plan a={a} row={row} />}
+      <Disclaimer />
+    </main>
+  );
+}
+
+/** Your fields as plain text, the way you'd type them: not an order, and nothing added. */
+function planText(a: Analysis, f: (v: number) => string): string {
+  const p = a.plan!;
+  const at = (k: Level["kind"]) => a.levels?.find((l) => l.kind === k);
+  const zone = at("entry_zone");
+  const v = (k: Level["kind"]) => (typeof at(k)?.value === "number" ? f(at(k)!.value!) : null);
+  return [
+    `${p.side} ${p.symbol}${zone ? ` LIMIT ${f(zone.lo!)}-${f(zone.hi!)}` : ""}`,
+    [v("stop") && `STOP ${v("stop")}`, v("target") && `TARGET ${v("target")}`].filter(Boolean).join("  "),
+    at("invalidation") && `INVALID ${at("invalidation")!.text ?? v("invalidation")}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function Plan({ a, row }: { a: Analysis; row: Row | null }) {
+  const plan = a.plan!;
+  const chart = a.charts?.[0];
+  const src = (k: string) => `${a.sources[k]?.label ?? k} ◔ ${a.sources[k]?.age ?? a.sources[k]?.state ?? ""}`;
+  const p = chart && priceOf(chart);
+  const f = (v: number) => fmt(v, p?.unit, p?.precision ?? 2);
+  const checks = (chart?.markers ?? []).filter((m) => m.kind === "journal" && m.label.startsWith("rule check"));
+  const inval = a.levels?.find((l) => l.kind === "invalidation" && typeof l.value !== "number" && l.text);
+  const edited = plan.edited ? ` · edited ${plan.edited === 1 ? "once" : `${plan.edited} times`}` : "";
+  return (
+    <>
+      <header>
+        <h1 className="label">
+          <span>Your plan · {[plan.symbol, plan.side, plan.stage].filter(Boolean).join(" · ")}</span>
+          <span className="aside">{plan.id}</span>
+        </h1>
+        <p className="meta">
+          Written by you {when(plan.written, "time", a.tz)}
+          {edited}
+          {plan.expires && ` · expires ${when(plan.expires)}, then scored as “not taken”`} · {src("plan")}
+        </p>
+      </header>
+      {chart ? (
+        <ChartFrame analysis={a} chart={chart} aside="daily · your levels only" caption={<span>levels from {src("plan")}</span>}>
+          <Plot a={a} chart={chart} row={row} />
+          {inval && <p className="meta">{`Invalidation: ${inval.text} · not drawn, it isn't a price · ${src(inval.src)}`}</p>}
+        </ChartFrame>
+      ) : (
+        <p className="kit-blank">No chart for this plan yet.</p>
+      )}
+      {chart?.state === "empty" && !!chart.markers?.length && <MarkerList a={a} markers={chart.markers} />}
+      <section>
+        <h2 className="label">
+          Rule check <span className="aside">from your journal · code only</span>
+        </h2>
+        {checks.length ? (
+          <ul>
+            {checks.map((m) => (
+              <li key={m.ref} className="row" data-item tabIndex={-1} data-ref={m.ref} data-title={m.label}>
+                <span className="text">{m.label}</span>
+                <span className="meta">{`${when(m.t, "time", a.tz)} · ${pointSource(a, m)} · ${pointAge(a, m)} · ${m.ref}`}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="kit-blank">No rule check on record for this plan yet.</p>
+        )}
+      </section>
+      <section>
+        <h2 className="label">
+          Plan text · not an order <span className="aside">{src("plan")}</span>
+        </h2>
+        <pre className="plantext">{planText(a, f)}</pre>
+      </section>
+      {plan.thesis && (
+        <section>
+          <h2 className="label">
+            Your thesis <span className="aside">{src("plan")}</span>
+          </h2>
+          <p className="thesis">{plan.thesis}</p>
+        </section>
+      )}
+    </>
+  );
+}

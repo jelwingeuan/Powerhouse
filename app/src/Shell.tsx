@@ -1,0 +1,149 @@
+import { lazy, Suspense, useEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
+import { inspector, useInspected } from "./inspect";
+import { Inspector } from "./Inspector";
+import { Plans } from "./Plans";
+import { BlindBanner, Disclaimer, Today } from "./Today";
+import type { TodayModel } from "./useToday";
+import "./shell.css";
+
+/** The sidebar, in the spec's order, on ⌘1–9 (Ctrl on Windows). */
+export const PLACES = [
+  { group: "Watch", name: "Today" },
+  { group: "", name: "Your plans" },
+  { group: "", name: "Ideas" },
+  { group: "", name: "Holdings" },
+  { group: "", name: "Events" },
+  { group: "Learn", name: "Journal" },
+  { group: "", name: "Analysis" },
+  { group: "", name: "Review" },
+  { group: "System", name: "Health" },
+] as const;
+
+// The ? sheet (react-aria's modal) loads the first time it opens.
+const KeySheet = lazy(() => import("./KeySheet"));
+
+export const windows = () => document.documentElement.dataset.os === "windows";
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input, textarea, select, [contenteditable]");
+
+function Later({ name }: { name: string }) {
+  return (
+    <main className="later">
+      <h1 className="label">{name}</h1>
+      <p className="kit-blank">Coming in a later step.</p>
+      <Disclaimer />
+    </main>
+  );
+}
+
+/**
+ * The main window: sidebar, content, inspector. Keyboard first and instant: ⌘1–9 (Ctrl+1–9)
+ * go to a place with no transition, holding ⌘ (Ctrl) shows the digits, ? lists every key,
+ * J/K move through the rows of a list, Esc closes the inspector. Focusing a row that names a
+ * record shows it in the inspector.
+ */
+export function Shell({ model }: { model: TodayModel | null }) {
+  const [at, setAt] = useState(0);
+  const [digits, setDigits] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const inspecting = useInspected() !== null;
+  const main = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const hold = (e: KeyboardEvent) => e.key === (windows() ? "Control" : "Meta");
+    const down = (e: KeyboardEvent) => {
+      if (hold(e)) setDigits(true);
+      const mod = windows() ? e.ctrlKey : e.metaKey;
+      if (mod && !e.altKey && /^[1-9]$/.test(e.key)) {
+        e.preventDefault();
+        setDigits(false);
+        setAt(Number(e.key) - 1);
+        requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
+      if (e.key === "Escape") inspector.show(null);
+      else if (e.key === "?") {
+        e.preventDefault();
+        setSheet(true);
+      } else if (e.key === "j" || e.key === "k") {
+        const rows = [...(main.current?.querySelectorAll<HTMLElement>("[data-item]") ?? [])];
+        if (!rows.length) return;
+        e.preventDefault();
+        const now = rows.findIndex((r) => r.contains(document.activeElement));
+        const next = now < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, now + (e.key === "j" ? 1 : -1)));
+        rows[next].focus();
+      }
+    };
+    const up = (e: KeyboardEvent) => hold(e) && setDigits(false);
+    const off = () => setDigits(false);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", off);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", off);
+    };
+  }, []);
+
+  // A row that names a record (data-ref) opens it in the inspector when it takes focus.
+  const focus = (e: FocusEvent) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>("[data-ref]");
+    if (row) inspector.show({ title: row.dataset.title ?? row.dataset.ref!, rows: [], ref: row.dataset.ref });
+  };
+
+  const mod = windows() ? "Ctrl+" : "⌘";
+  const place = PLACES[at].name;
+  let body: ReactNode;
+  if (at === 0) body = <Today model={model} />;
+  else if (at === 1)
+    body = (
+      <>
+        <BlindBanner model={model} />
+        <Plans model={model} />
+      </>
+    );
+  else body = <Later name={place} />;
+
+  return (
+    <div className={`shell${digits ? " digits" : ""}${inspecting ? " inspecting" : ""}`}>
+      <nav className="sidebar" aria-label="Sidebar">
+        {PLACES.map((p, i) => (
+          <div key={p.name}>
+            {p.group && <h2 className="group">{p.group}</h2>}
+            <button
+              type="button"
+              className="loc"
+              aria-current={i === at ? "page" : undefined}
+              aria-keyshortcuts={`${windows() ? "Control" : "Meta"}+${i + 1}`}
+              onClick={() => setAt(i)}
+            >
+              <span className="key" aria-hidden="true">
+                {i + 1}
+              </span>
+              <span className="name">{p.name}</span>
+              {digits && (
+                <span className="kd" aria-hidden="true">
+                  {mod}
+                  {i + 1}
+                </span>
+              )}
+            </button>
+          </div>
+        ))}
+        <button type="button" className="loc keys" onClick={() => setSheet(true)}>
+          Keys <span className="kd">?</span>
+        </button>
+      </nav>
+      <div className="content" ref={main} tabIndex={-1} onFocus={focus}>
+        {body}
+      </div>
+      <Inspector />
+      {sheet && (
+        <Suspense>
+          <KeySheet mod={mod} onClose={() => setSheet(false)} />
+        </Suspense>
+      )}
+    </div>
+  );
+}

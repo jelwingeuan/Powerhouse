@@ -90,11 +90,15 @@ fn post(path: &str, body: &str) -> Result<(), String> {
     post_to(port, &token, path, body)
 }
 
-/// One GET of an analysis view: the JSON body on 200, else a plain reason. Reads only.
+/// One GET of an analysis view or a record (/record/{ref}): the JSON body on 200, else a
+/// plain reason. Reads only.
 fn get_from(port: u16, token: &str, path: &str) -> Result<String, String> {
     // Visible ASCII only: a space, CR or LF could add a second request that inherits the token.
-    if !path.starts_with("/analysis/") || !path.bytes().all(|b| b.is_ascii_graphic()) {
-        return Err(format!("{path} is not an analysis view"));
+    let allowed = path.starts_with("/analysis/") || path.starts_with("/record/");
+    // No dot segments either: /record/../today must not reach another route.
+    let dots = path.split('/').any(|seg| seg == ".." || seg == "." || seg.contains("%2e") || seg.contains("%2E"));
+    if !allowed || dots || !path.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err(format!("{path} is not an analysis view or record"));
     }
     let request = format!(
         "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
@@ -270,10 +274,14 @@ mod tests {
         );
         core.join().unwrap();
         assert_eq!(get_from(port, "t0k", "/analysis/posture"), Err(NOT_REACHABLE.into()));
-        // Reads only: nothing outside /analysis/ goes out.
+        assert_eq!(get_from(port, "t0k", "/record/J-1"), Err(NOT_REACHABLE.into()));
+        // Reads only: nothing outside /analysis/ and /record/ goes out.
         assert_eq!(
             get_from(port, "t0k", "/today"),
-            Err("/today is not an analysis view".into())
+            Err("/today is not an analysis view or record".into())
         );
+        assert!(get_from(port, "t0k", "/record/J-1 HTTP/1.1\r\nX-Smuggled: 1").is_err());
+        assert!(get_from(port, "t0k", "/record/../today").is_err());
+        assert!(get_from(port, "t0k", "/analysis/%2e%2e/today").is_err());
     }
 }

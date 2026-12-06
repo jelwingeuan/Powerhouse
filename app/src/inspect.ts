@@ -1,0 +1,31 @@
+import { useSyncExternalStore } from "react";
+
+/**
+ * What the inspector shows: the selected marker, point or row. rows are what the screen
+ * already knows (value, source, as of, licence); ref, when there is one, is read in full
+ * through GET /record/<ref>.
+ */
+export type Inspected = { title: string; rows: [string, string][]; ref?: string } | null;
+
+let state: Inspected = null;
+const listeners = new Set<() => void>();
+
+export const inspector = {
+  get: () => state,
+  show(next: Inspected) {
+    state = next;
+    listeners.forEach((f) => f());
+  },
+  subscribe(f: () => void) {
+    listeners.add(f);
+    return () => void listeners.delete(f);
+  },
+};
+
+export const useInspected = () => useSyncExternalStore(inspector.subscribe, inspector.get);
+
+/** A source's licence tags in words. */
+export const licenceText = (l?: { personal_ok: boolean; no_train: boolean; purge_on_cancel: boolean } | null) =>
+  l
+    ? [l.personal_ok ? "personal use ok" : "not for personal use", l.no_train ? "no training" : "training allowed", l.purge_on_cancel ? "purged on cancel" : "kept on cancel"].join(" · ")
+    : "—";

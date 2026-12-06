@@ -1,0 +1,256 @@
+{
+  "schema": "powerhouse.analysis/1",
+  "view": "plan/P-0203",
+  "as_of": "2026-12-01T14:42:00+00:00",
+  "tz": "America/New_York",
+  "range": {
+    "from": "2025-12-01",
+    "to": "2026-12-01"
+  },
+  "banner": null,
+  "disclaimer": "Analysis and education, not financial advice.",
+  "flags": [
+    "ok",
+    "stale",
+    "blind",
+    "no data",
+    "expired"
+  ],
+  "sources": {
+    "finnhub": {
+      "label": "Finnhub",
+      "feed": "your tape, daily bars from regular-session prints",
+      "as_of": null,
+      "received": null,
+      "age": null,
+      "limit": "1 trading day",
+      "ring": 1.0,
+      "state": "no data",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": true,
+        "purge_on_cancel": true
+      },
+      "expires": null,
+      "note": "no price source"
+    },
+    "halts": {
+      "label": "Nasdaq halts",
+      "feed": "halts list",
+      "as_of": "2026-11-19T14:53:00+00:00",
+      "received": "2026-11-19T14:53:00+00:00",
+      "age": "11d",
+      "limit": null,
+      "ring": 1.0,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": true,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": null
+    },
+    "edgar": {
+      "label": "SEC EDGAR",
+      "feed": "current filings",
+      "as_of": "2026-11-24T21:06:40+00:00",
+      "received": "2026-11-24T21:06:40+00:00",
+      "age": "6d",
+      "limit": null,
+      "ring": 1.0,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": true,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": null
+    },
+    "journal": {
+      "label": "your journal",
+      "feed": "plan versions, rule checks, overrides",
+      "as_of": "2026-11-26T22:00:00+00:00",
+      "received": "2026-11-26T22:00:00+00:00",
+      "age": "4d",
+      "limit": null,
+      "ring": 1.0,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": null
+    },
+    "finnhub_cal": {
+      "label": "Finnhub",
+      "feed": "earnings calendar",
+      "as_of": "2026-11-30T10:00:00+00:00",
+      "received": "2026-11-30T10:00:00+00:00",
+      "age": "1d",
+      "limit": null,
+      "ring": 1.0,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": true,
+        "purge_on_cancel": true
+      },
+      "expires": null,
+      "note": null
+    },
+    "plan": {
+      "label": "your plan P-0203, version 1",
+      "feed": "plans.yaml",
+      "as_of": "2026-11-26T22:00:00+00:00",
+      "received": "2026-11-26T22:00:00+00:00",
+      "age": "4d",
+      "limit": null,
+      "ring": 1.0,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": null
+    }
+  },
+  "charts": [
+    {
+      "id": "plan.price",
+      "title": "Daily close and range, your levels",
+      "headline": "EXMP: no price source",
+      "kind": "price",
+      "x": {
+        "kind": "day",
+        "from": "2025-12-01",
+        "to": "2026-12-11"
+      },
+      "state": "empty",
+      "state_text": "no price source",
+      "n": 0,
+      "series": [
+        {
+          "id": "price_1d",
+          "label": "Price, daily",
+          "mark": "ohlc",
+          "unit": "price",
+          "precision": 2,
+          "src": "finnhub",
+          "t": [],
+          "o": [],
+          "h": [],
+          "l": [],
+          "c": [],
+          "asof": [],
+          "srcs": null,
+          "refs": [],
+          "flag": null
+        }
+      ],
+      "markers": [
+        {
+          "t": "2026-11-19T14:47:12+00:00",
+          "kind": "halt",
+          "label": "halt · volatility pause",
+          "src": "halts",
+          "asof": "2026-11-19T14:53:00+00:00",
+          "ref": "tape:halts:2026-11-19:9cd0360ad483f00d",
+          "symbols": [
+            "EXMP"
+          ]
+        },
+        {
+          "t": "2026-11-24T21:05:00+00:00",
+          "kind": "filing",
+          "label": "8-K item 2.02, 9.01",
+          "src": "edgar",
+          "asof": "2026-11-24T21:06:40+00:00",
+          "ref": "tape:edgar:2026-11-24:bc6f0f9b8da87963",
+          "symbols": [
+            "EXMP"
+          ]
+        },
+        {
+          "t": "2026-11-26T22:00:00+00:00",
+          "kind": "journal",
+          "label": "plan written",
+          "src": "journal",
+          "asof": "2026-11-26T22:00:00+00:00",
+          "ref": "plan:P-0203@1",
+          "symbols": [
+            "EXMP"
+          ]
+        },
+        {
+          "t": "2026-12-08",
+          "kind": "earnings",
+          "label": "earnings, after the close",
+          "src": "finnhub_cal",
+          "asof": "2026-11-30T10:00:00+00:00",
+          "ref": "tape:finnhub:2026-11-30:6d7cecce046f5d9b",
+          "symbols": [
+            "EXMP"
+          ]
+        }
+      ],
+      "table": {
+        "caption": "EXMP by day"
+      }
+    }
+  ],
+  "explain": {
+    "state": "off",
+    "text": null
+  },
+  "plan": {
+    "id": "P-0203",
+    "symbol": "EXMP",
+    "side": "LONG",
+    "stage": "watching",
+    "version": 1,
+    "written": "2026-11-26T22:00:00+00:00",
+    "edited": 0,
+    "updated": "2026-11-26T22:00:00+00:00",
+    "expires": "2026-12-11",
+    "thesis": null
+  },
+  "levels": [
+    {
+      "kind": "entry_zone",
+      "lo": 4.1,
+      "hi": 4.3,
+      "label": "your entry zone",
+      "src": "plan",
+      "asof": "2026-11-26T22:00:00+00:00",
+      "ref": "plan:P-0203@1"
+    },
+    {
+      "kind": "stop",
+      "value": 3.8,
+      "label": "your stop",
+      "src": "plan",
+      "asof": "2026-11-26T22:00:00+00:00",
+      "ref": "plan:P-0203@1",
+      "breached": false
+    }
+  ],
+  "rail": {
+    "pos": null,
+    "entry_lo": 0.3,
+    "entry_hi": 0.5,
+    "atr": null,
+    "atr_src": null
+  }
+}

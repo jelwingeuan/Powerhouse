@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Flyout } from "./Flyout";
-import { Today } from "./Today";
+import { Shell } from "./Shell";
 import { useToday } from "./useToday";
 import "./today.css";
 
@@ -28,7 +28,7 @@ function App() {
           {notice}
         </p>
       )}
-      <Today model={model} />
+      <Shell model={model} />
     </>
   );
 }
