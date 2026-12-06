@@ -59,12 +59,12 @@ def key_rejected(health, source: str, env: str, status: int) -> None:
     health.fail(source, f"{env} rejected (HTTP {status})")
 
 
-def watchlist() -> list[str]:
+def watchlist(data_dir: Path | None = None) -> list[str]:
     """Tickers in <data>/watchlist.yaml, in order, without repeats. Missing or empty: [].
 
-    Entries that aren't tickers are skipped.
+    Entries that aren't tickers are skipped. data_dir defaults to PH_DATA_DIR.
     """
-    path = Path(os.environ["PH_DATA_DIR"]) / "watchlist.yaml"
+    path = Path(data_dir or os.environ["PH_DATA_DIR"]) / "watchlist.yaml"
     try:
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     except FileNotFoundError:

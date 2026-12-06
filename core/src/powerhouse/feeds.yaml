@@ -6,6 +6,8 @@
 # attribution: text Settings › Feeds shows verbatim while the feed is on.
 # cadence: seconds of silence before the feed is blind, per US equity session.
 #   null: never blind in that session (closed or holiday: heartbeat only).
+#   {trading_days: N} instead: blind at the end of the Nth New York trading day after the
+#   last beat.
 # symbols: null means the whole feed; watchlist means <data>/watchlist.yaml.
 
 coinbase:
@@ -93,3 +95,15 @@ fmp:
     purge_on_cancel: true}
   cadence: {regular: 108000, extended: 108000, closed: 108000}
   symbols: watchlist
+
+monty:
+  enabled: true
+  hosts: [tradermonty.github.io, raw.githubusercontent.com]
+  env: null
+  cost_mo: 0
+  # The public breadth and uptrend CSVs the posture skills read, fetched once a day after
+  # the close. No data licence is stated, so personal use only, no relaying, no_train.
+  licence: {personal_ok: true, app_byok_ok: false, relay_ok: false, no_train: true,
+    purge_on_cancel: false}
+  cadence: {trading_days: 2}
+  symbols: null
