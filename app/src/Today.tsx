@@ -131,7 +131,7 @@ export function AckButton({ id, describedBy }: { id: string; describedBy?: strin
 export function AlertRow({ n }: { n: TodayModel["needs_you"][number] }) {
   const tid = useId(); // names which alert its Acknowledge clears
   return (
-    <li className="row alert">
+    <li className="row alert" data-item tabIndex={-1}>
       <span className={n.glyph === "!" ? "glyph" : "glyph critical"} role="img" aria-label={GLYPH[n.glyph]}>
         {n.glyph}
       </span>
@@ -161,7 +161,9 @@ export function SinceLastLooked({ since }: { since: TodayModel["since"] }) {
     <Section label={`Since you last looked · ${since.items.length}`}>
       <ul>
         {since.items.map((s) => (
-          <li key={s.id} className="row">{s.text}</li>
+          <li key={s.id} className="row" data-item tabIndex={-1}>
+            {s.text}
+          </li>
         ))}
       </ul>
       {since.caught_up && <p className="meta">You're caught up.</p>}
@@ -169,10 +171,17 @@ export function SinceLastLooked({ since }: { since: TodayModel["since"] }) {
   );
 }
 
-export function PlanRow({ plan: p }: { plan: TodayModel["closest"][number] }) {
+/** A plan's row; with onOpen its ticker opens Plan detail. */
+export function PlanRow({ plan: p, onOpen }: { plan: TodayModel["closest"][number]; onOpen?: () => void }) {
   return (
-    <li className={`row plan${p.price.blind ? " hatch" : ""}`}>
-      <span className="ticker">{p.symbol}</span>
+    <li className={`row plan${p.price.blind ? " hatch" : ""}`} data-item tabIndex={-1}>
+      {onOpen ? (
+        <Button className="ticker open" onPress={onOpen} aria-label={`${p.symbol}, open your plan ${p.plan_id}`}>
+          {p.symbol}
+        </Button>
+      ) : (
+        <span className="ticker">{p.symbol}</span>
+      )}
       <span className="meta side">{p.side}</span>
       <Rail plan={p} />
       <Quote symbol={p.symbol} price={p.price} />
