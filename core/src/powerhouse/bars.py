@@ -74,21 +74,27 @@ def daily(data_dir: Path, symbol: str, crypto: bool, frm: date, to: date,
           now: datetime) -> list[dict]:
     """[{day, o, h, l, c, asof, src, ref}] oldest first, days frm to to (New York sessions,
     or UTC days for crypto), from ticks at or before now."""
-    sym = _norm(symbol)
-    names = sorted({sym, sym.replace("-", "/")})
-    found: dict[str, dict] = {}  # source -> {day: bar}
+    return daily_many(data_dir, [symbol], crypto, frm, to, now)[_norm(symbol)]
+
+
+def daily_many(data_dir: Path, symbols: list[str], crypto: bool, frm: date, to: date,
+               now: datetime) -> dict[str, list[dict]]:
+    """daily() for several symbols in one read of the tape, keyed by the normalised symbol."""
+    wanted = {_norm(s) for s in symbols}
+    names = sorted({n for s in wanted for n in (s, s.replace("-", "/"))})
+    found: dict[tuple[str, str], dict] = {}  # (symbol, source) -> {day: bar}
     con = duckdb.connect()
     try:
         for (source, feed), field in PRICE.items():
             if (source != "finnhub") != crypto:
                 continue
-            bars = found.setdefault(source, {})
             d = frm - timedelta(days=1)  # a file holds a tick by its received day
             while d <= min(to + timedelta(days=1), now.astimezone(UTC).date()):
                 for rec in records(data_dir, source, d, names, feed, con=con):
                     try:
                         ts = datetime.fromisoformat(rec["source_ts"]).astimezone(UTC)
                         price = float(rec["payload"][field])
+                        sym = _norm(rec["symbol"])
                     except (TypeError, ValueError, KeyError):
                         continue
                     if ts > now or datetime.fromisoformat(rec["received_ts"]) > now:
@@ -99,8 +105,9 @@ def daily(data_dir: Path, symbol: str, crypto: bool, frm: date, to: date,
                         day = ts.astimezone(NEW_YORK).date()
                     else:
                         continue
-                    if not frm <= day <= to:
+                    if not frm <= day <= to or sym not in wanted:
                         continue
+                    bars = found.setdefault((sym, source), {})
                     b = bars.get(day)
                     if b is None:
                         bars[day] = b = {"o": price, "h": price, "l": price, "c": price,
@@ -114,10 +121,13 @@ def daily(data_dir: Path, symbol: str, crypto: bool, frm: date, to: date,
                 d += timedelta(days=1)
     finally:
         con.close()
-    out = {}
-    for bars in found.values():  # PRICE order: Coinbase's day before Kraken's
-        for day, b in bars.items():
-            out.setdefault(day, b)
-    return [{"day": day.isoformat(), "o": b["o"], "h": b["h"], "l": b["l"], "c": b["c"],
-             "asof": b["last"].isoformat(timespec="seconds"), "src": b["src"], "ref": b["ref"]}
-            for day, b in sorted(out.items())]
+    result = {}
+    for sym in wanted:
+        out = {}
+        for source, _ in PRICE:  # PRICE order: Coinbase's day before Kraken's
+            for day, b in found.get((sym, source), {}).items():
+                out.setdefault(day, b)
+        result[sym] = [{"day": day.isoformat(), "o": b["o"], "h": b["h"], "l": b["l"],
+                        "c": b["c"], "asof": b["last"].isoformat(timespec="seconds"),
+                        "src": b["src"], "ref": b["ref"]} for day, b in sorted(out.items())]
+    return result

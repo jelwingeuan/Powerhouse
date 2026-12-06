@@ -3,9 +3,10 @@
 One envelope per view (schema powerhouse.analysis/1, the contract drafted in
 docs/design/ui-v2/analysis-contract.example.json). A point's source is its series' src (or
 srcs[i]) in sources{}, its age as_of minus asof[i]; flag[i] indexes "flags". Built:
-plan/{plan_id} (see plan()), and posture: up to 90 New York trading days of posture calls
-from the journal, the session's last call each day, as the exposure ceiling (a step
-series) and the verdict (a state series), with each flip of the verdict as a marker. A call with too few inputs has no ceiling and
+plan/{plan_id} (see plan()), market (see market()), and posture: up to 90 New York trading
+days of posture calls from the journal, the session's last call each day, as the exposure
+ceiling (a step series) and the verdict (a state series), with each flip of the verdict as a
+marker. A call with too few inputs has no ceiling and
 reads "no data". Only the live tail is flagged: stale when the last call is past its limit,
 blind while a posture input's feed is blind; the points before it keep theirs. Every string
 passes render's guard (a banned word is withheld), with raw skill IDs as display labels.
@@ -14,13 +15,16 @@ passes render's guard (a banned word is withheld), with raw skill IDs as display
 import functools
 import hashlib
 import json
+import math
 import os
 import re
+import statistics
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
-from powerhouse import bars, render
+from powerhouse import bars, collectors, render
 from powerhouse.clock import NEW_YORK, add_trading_days
+from powerhouse.collectors import monty
 from powerhouse.feeds import load_feeds
 from powerhouse.outcomes import NO_PRICE
 from powerhouse.posture import INPUTS, NOT_ENOUGH
@@ -516,4 +520,519 @@ def record(data_dir: Path, ref: str) -> dict | None:
     return out and _guard({"ref": ref, **out})
 
 
-VIEWS = {"posture": posture}
+MARKET_DAYS = 365  # the market view's widest window, in calendar days
+CSV_DAYS = 2  # trading days before the breadth CSVs are stale
+DIST_SESSIONS, DIST_DROP = 25, -0.002  # a close down 0.2% or more on higher volume
+INDEXES = ("SPY", "QQQ")
+MEAN_DAYS, VOL_DAYS, VOL_HIGH = 50, 20, 60.0  # the crypto regime rule; VOL_HIGH in % a year
+CORR_SESSIONS, MIN_N = 60, 30
+EVENT_DAYS = 14
+FTD_OFF = "not built: needs your OK to compute in the core"
+MACRO_OFF = "macro calendar not connected yet"
+NO_CSV = "no CSV fetched yet"
+SECTORS = {
+    "sec_basicmaterials": "Basic Materials", "sec_communicationservices": "Communication Services",
+    "sec_consumercyclical": "Consumer Cyclical", "sec_consumerdefensive": "Consumer Defensive",
+    "sec_energy": "Energy", "sec_financial": "Financial", "sec_healthcare": "Healthcare",
+    "sec_industrials": "Industrials", "sec_realestate": "Real Estate",
+    "sec_technology": "Technology", "sec_utilities": "Utilities"}
+MINUS = "\u2212"
+
+
+def _signed(x: float, p: int) -> str:
+    return f"{'+' if x > 0 else MINUS if x < 0 else ''}{abs(x):.{p}f}"
+
+
+def _change(x: float, p: int) -> str:
+    return "unchanged" if round(x, p) == 0 else f"{'▲' if x > 0 else '▼'} {abs(x):.{p}f}"
+
+
+def _close(d: date) -> str:
+    return datetime.combine(d, time(16), NEW_YORK).astimezone(UTC).isoformat()
+
+
+def _strict(feeds: dict, names) -> dict:
+    """The licence of values derived from several feeds: the strictest of each tag."""
+    lics = [_lic(feeds, n) for n in names] or [OWN]
+    return {"personal_ok": all(x["personal_ok"] for x in lics),
+            "no_train": any(x["no_train"] for x in lics),
+            "purge_on_cancel": any(x["purge_on_cancel"] for x in lics)}
+
+
+def _tail(flag: list, state: str) -> list | None:
+    if flag and state in ("stale", "blind"):
+        flag[-1] = STALE if state == "stale" else BLIND
+    return flag if any(flag) else None
+
+
+def _lane(sid: str, label: str, mark: str, src: str, pts: list, state: str = "ok",
+          note: str | None = None, **unit) -> dict:
+    """A day series from [(day, value, asof)]; a None value is flagged no data."""
+    flag = [0 if v is not None else NO_DATA for _, v, _ in pts]
+    return {"id": sid, "label": label, "mark": mark, **unit, "src": src,
+            "t": [d for d, _, _ in pts], "v": [v for _, v, _ in pts],
+            "asof": [a for _, _, a in pts], "srcs": None, "flag": _tail(flag, state),
+            "note": note}
+
+
+def _csv(data: Path, now: datetime, status: dict, feeds: dict, live: bool) -> tuple:
+    """The breadth CSVs as known at now: ({feed: [rows]}, {key: source}, {feed: state})."""
+    rows, fetched = monty.latest(data, now)
+    blind = status.get("monty", {}).get("blind", False)
+    out, sources, states = {}, {}, {}
+    for feed, key, label, file in (
+            ("breadth", "breadth_csv", "Monty breadth data", "market_breadth_data.csv"),
+            ("uptrend", "uptrend_csv", "Monty uptrend ratios", "uptrend_ratio_timeseries.csv")):
+        col = monty.FILES[feed][2]
+        mine = sorted((r for (f, _, _), r in rows.items() if f == feed),
+                      key=lambda r: (r["payload"][col], r["symbol"] or ""))
+        out[feed] = mine
+        if not mine:
+            states[feed] = "no data"
+            sources[key] = source(label, file, None, now, limit=f"{CSV_DAYS} trading days",
+                                  state="no data", licence=_lic(feeds, "monty"), note=NO_CSV)
+            continue
+        last = date.fromisoformat(mine[-1]["payload"][col])
+        received = fetched.get(feed) or max(r["received_ts"] for r in mine)
+        stale_at = render._ts(_utc(add_trading_days(last, CSV_DAYS) + timedelta(days=1)))
+        state, since, note = "ok", None, "no data licence stated, personal use only"
+        if live and blind:
+            state, since = "blind", status["monty"]["last_tick"]
+            note = "Monty CSVs blind: no good fetch within 2 trading days"
+        elif live and now >= stale_at:
+            state, since, note = "stale", stale_at.isoformat(), f"no data after {_day(last)}"
+        states[feed] = state
+        sources[key] = source(label, file, last.isoformat(), now, received=received,
+                              limit=f"{CSV_DAYS} trading days", stale_at=stale_at, state=state,
+                              since=since, licence=_lic(feeds, "monty"), note=note)
+    return out, sources, states
+
+
+def _fmp(data: Path, symbol: str, now: datetime):
+    """(bars [(day, close, volume)] closed by now, fetched_ts) from FMP's cache, or None."""
+    try:
+        doc = json.loads((data / "cache" / "fmp" / f"{symbol}.json").read_bytes())
+        fetched = render._ts(doc["fetched_ts"])
+        raw = list(doc["bars"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if fetched > now:
+        return None
+    out = []
+    for b in raw:
+        try:
+            d, c, v = date.fromisoformat(b["date"]), float(b["close"]), float(b["volume"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if render._ts(_close(d)) <= now:
+            out.append((d, c, v))
+    return sorted(out), doc["fetched_ts"]
+
+
+def _distribution(data, now, frm, to, status, feeds, live) -> tuple:
+    """Distribution days in 25 sessions for SPY and QQQ from FMP's end-of-day bars."""
+    series, got = [], {}
+    for sym in INDEXES:
+        found = _fmp(data, sym, now)
+        if found and found[0]:
+            got[sym] = found
+    last = max((b[-1][0] for b, _ in got.values()), default=None)
+    stale_at = render._ts(_utc(add_trading_days(last, 1) + timedelta(days=1))) if last else None
+    state, since, note = ("ok" if got else "no data"), None, None
+    if live and got and status.get("fmp", {}).get("blind"):
+        state, since, note = "blind", status["fmp"]["last_tick"], "FMP blind"
+    elif live and got and now >= stale_at:
+        state, since, note = "stale", stale_at.isoformat(), f"no bar after {_day(last)}"
+    for sym in INDEXES:
+        bars_, pts, why = got.get(sym, ([], None))[0], [], None
+        days = [i for i in range(1, len(bars_)) if bars_[i][1] / bars_[i - 1][1] - 1 <= DIST_DROP
+                and bars_[i][2] > bars_[i - 1][2]]
+        for i in range(DIST_SESSIONS, len(bars_)):
+            d = bars_[i][0]
+            if frm <= d <= to:
+                pts.append((d.isoformat(), sum(i - DIST_SESSIONS < k <= i for k in days),
+                            _close(d)))
+        if not bars_:
+            why = f"no {sym} end-of-day bars from FMP"
+        elif not pts:
+            why = f"too little history: {len(bars_)} of {DIST_SESSIONS + 1} sessions"
+        series.append(_lane(f"dist_days_{sym.lower()}",
+                            f"Distribution days, {sym} ({DIST_SESSIONS} sessions)", "step",
+                            "fmp_eod", pts, state, why, unit="count", precision=0))
+    if got:
+        fetched = max(f for _, f in got.values())
+        expires = (render._ts(fetched).date() + timedelta(days=30)).isoformat()
+        src = source("FMP", "end-of-day bars, SPY and QQQ", last.isoformat(), now,
+                     received=fetched, limit="1 trading day", stale_at=stale_at, state=state,
+                     since=since, licence=_lic(feeds, "fmp"), expires=expires,
+                     note=note or "derived values expire after 30 days")
+    else:
+        src = source("FMP", "end-of-day bars, SPY and QQQ", None, now, limit="1 trading day",
+                     state="no data", licence=_lic(feeds, "fmp"),
+                     note="no SPY or QQQ end-of-day bars" + (
+                         "" if "fmp" in status else ": FMP is off, no key"))
+    return series, src
+
+
+def _regime(data, now, frm, to, status, feeds, live) -> tuple:
+    """BTC's crypto regime, computed by Powerhouse from your own Coinbase or Kraken tape."""
+    start = frm - timedelta(days=MEAN_DAYS + 30)
+    rows = [r for r in bars.daily_many(data, ["BTC-USD"], True, start, to, now)["BTC-USD"]
+            if date.fromisoformat(r["day"]) < now.astimezone(UTC).date()]  # whole UTC days
+    closes = [r["c"] for r in rows]
+    vs, vol, words, gapped = [], [], [], False
+    for i in range(MEAN_DAYS - 1, len(rows)):
+        if not frm <= date.fromisoformat(rows[i]["day"]) <= to:
+            continue
+        span = date.fromisoformat(rows[i]["day"]) - date.fromisoformat(rows[i - MEAN_DAYS + 1]["day"])
+        if span != timedelta(days=MEAN_DAYS - 1):  # rows are days with ticks: a hole skips it
+            gapped = True
+            continue
+        mean = statistics.fmean(closes[i - MEAN_DAYS + 1:i + 1])
+        rets = [math.log(closes[k] / closes[k - 1]) for k in range(i - VOL_DAYS + 1, i + 1)]
+        above = round((closes[i] / mean - 1) * 100, 2)
+        sd = round(statistics.stdev(rets) * math.sqrt(365) * 100, 1)
+        at = (rows[i]["day"], rows[i]["asof"])
+        vs.append((at[0], above, at[1]))
+        vol.append((at[0], sd, at[1]))
+        words.append((at[0], f"{'above' if above > 0 else 'below'} its 50-day mean, "
+                      f"{'volatile' if sd >= VOL_HIGH else 'calm'}", at[1]))
+    used = sorted({r["src"] for r in rows}) or ["coinbase"]
+    blind = [n for n in render.CRYPTO if live and rows and status.get(n, {}).get("blind")]
+    last = date.fromisoformat(rows[-1]["day"]) if rows else None
+    stale_at = datetime.combine(last + timedelta(days=2), time(), UTC) if last else None
+    state, since, note = ("ok" if rows else "no data"), None, None
+    if blind and len(blind) == len([n for n in render.CRYPTO if n in status]):
+        state, note = "blind", f"price feed blind: {', '.join(render.LABEL[n] for n in blind)}"
+        since = min(status[n]["last_tick"] for n in blind if status[n]["last_tick"]) if any(
+            status[n]["last_tick"] for n in blind) else None
+    elif live and rows and now >= stale_at:
+        state, since, note = "stale", stale_at.isoformat(), f"no bar after {_day(last)}"
+    why = None if words else (f"gap in your tape: needs {MEAN_DAYS} consecutive days" if gapped
+                              else f"too little history: {len(rows)} of {MEAN_DAYS} days")
+    rule = (f"BTC's close against its {MEAN_DAYS}-day mean, and its {VOL_DAYS}-day realised"
+            f" volatility a year against {VOL_HIGH:.0f}%")
+    src = source("computed by Powerhouse from your tape",
+                 "BTC-USD daily closes, " + " or ".join(render.LABEL[n] for n in used)
+                 + " ticks by UTC day", rows[-1]["asof"] if rows else None, now,
+                 limit="1 day", stale_at=stale_at, state=state, since=since,
+                 licence=_strict(feeds, used), note=note or (rule if rows else NO_HISTORY))
+    series = [
+        _lane("crypto_regime", "Crypto regime, computed by Powerhouse from your tape", "state",
+              "crypto_regime", words, state, why),
+        _lane("btc_vs_mean", f"BTC against its {MEAN_DAYS}-day mean", "line", "crypto_regime",
+              vs, state, why, unit="pct", precision=1),
+        _lane("btc_vol", f"BTC {VOL_DAYS}-day realised volatility, a year", "line",
+              "crypto_regime", vol, state, why, unit="pct", precision=0)]
+    return series, src, words, why
+
+
+def _plans(journal: Path, today: date) -> list[tuple[str, str]]:
+    """(plan id, symbol) of your live plans, as Today lists them."""
+    return [(r["id"], r["symbol"]) for r in render._rows(
+        journal, "SELECT id, symbol FROM plans p WHERE stage != 'invalidated'"
+        " AND expiry_day >= ? AND version = (SELECT max(version) FROM plans WHERE id = p.id)"
+        " ORDER BY id", (today.isoformat(),))]
+
+
+def _correlation(data, now, to, names, feeds, live) -> tuple:
+    """Pearson on daily log returns over up to 60 shared sessions per pair."""
+    pairs = {s.replace("/", "-") for n in render.CRYPTO for s in feeds[n].get("symbols") or []}
+    start = add_trading_days(to, -(CORR_SESSIONS + 3))
+    closes: dict[str, dict] = {}
+    for crypto in (False, True):
+        mine = [n for n in names if (n in pairs) == crypto]
+        if not mine:
+            continue
+        for sym, rows in bars.daily_many(data, mine, crypto, start, to, now).items():
+            done = (lambda d: d < now.astimezone(UTC).date()) if crypto else (
+                lambda d: render._ts(_close(d)) <= now)
+            closes[sym] = {r["day"]: r for r in rows if done(date.fromisoformat(r["day"]))}
+    a, b, v, n, asof, flag, used = [], [], [], [], [], [], set()
+    as_of = now.astimezone(UTC).replace(second=0, microsecond=0).isoformat()
+    for i, x in enumerate(names):
+        for y in names[i + 1:]:
+            cx, cy = closes.get(x, {}), closes.get(y, {})
+            shared = sorted(set(cx) & set(cy))[-(CORR_SESSIONS + 1):]
+            k = max(len(shared) - 1, 0)
+            r = None
+            if k >= MIN_N:
+                rx = [math.log(cx[d]["c"] / cx[p]["c"]) for p, d in zip(shared, shared[1:])]
+                ry = [math.log(cy[d]["c"] / cy[p]["c"]) for p, d in zip(shared, shared[1:])]
+                try:
+                    r = round(statistics.correlation(rx, ry), 4)
+                except statistics.StatisticsError:  # a flat series has no correlation
+                    r = None
+                used |= {cx[d]["src"] for d in shared} | {cy[d]["src"] for d in shared}
+            latest = [c[shared[-1]]["asof"] for c in (cx, cy)] if shared else [
+                r_["asof"] for c in (cx, cy) for r_ in c.values()]
+            a.append(x)
+            b.append(y)
+            v.append(r)
+            n.append(k)
+            asof.append(max(latest, default=as_of))
+            flag.append(0 if r is not None else NO_DATA)
+    every = [r for c in closes.values() for r in c.values()]
+    srcs = sorted(used or {r["src"] for r in every})
+    label = " and ".join(render.LABEL[s] for s in srcs) + " closes" if srcs else "your tape"
+    newest = max((r["asof"] for r in every), default=None)
+    last = render._ts(newest).astimezone(NEW_YORK).date() if newest else None
+    stale_at = render._ts(_utc(add_trading_days(last, 1) + timedelta(days=1))) if last else None
+    stale = bool(live and every and now >= stale_at)
+    src = source(label, "your tape, last print per session (crypto: per UTC day)", newest,
+                 now, limit="1 trading day", stale_at=stale_at,
+                 state="stale" if stale else "ok" if every else "no data",
+                 since=stale_at.isoformat() if stale else None, licence=_strict(feeds, srcs),
+                 note=f"no close after {_day(last)}" if stale else
+                 f"a pair needs {MIN_N} shared sessions; nothing is estimated")
+    valued = [(abs(r), x, y, r, k) for x, y, r, k in zip(a, b, v, n) if r is not None]
+    if len(names) < 2:
+        head = "Correlation: fewer than 2 names · write a plan or add to your watchlist"
+        state = "empty"
+        text = "plan symbols and watchlist names, daily closes from your tape"
+    elif not valued:
+        head = f"Too few shared sessions: a pair needs {MIN_N}, the most so far is {max(n)}"
+        state, text = "empty", f"{len(a)} pairs, none with {MIN_N} shared sessions yet"
+    else:
+        _, x, y, r, k = max(valued)
+        head = f"Strongest pair: {x} and {y}, {_signed(r, 2)} over {k} sessions"
+        short = len(a) - len(valued)
+        if short:
+            head += f" · {short} of {_n(len(a), 'pair')} under {MIN_N} shared sessions"
+        state = "ok" if not short else "partial"
+        text = "daily closes, log returns; n is the shared sessions per pair"
+    if stale:
+        head = f"Stale · closes to {_day(last)} · {head}"
+    chart = {"id": "market.correlation", "title": f"Correlation, last {CORR_SESSIONS} sessions",
+             "headline": head, "kind": "matrix", "y": {"kind": "category", "values": names},
+             "state": state, "state_text": text, "n": max(n, default=0),
+             "series": [{"id": "corr", "label": "Correlation", "mark": "cell", "unit": "coef",
+                         "precision": 2, "src": "tape_closes", "a": a, "b": b, "v": v, "n": n,
+                         "asof": asof, "srcs": None, "flag": flag if any(flag) else None,
+                         "note": None}],
+             "markers": [], "table": {"caption": "Correlation by pair"}}
+    return chart, src
+
+
+def _sectors(rows: list, frm: date, to: date, state: str, said: str | None) -> dict:
+    """The share of each sector's stocks in an uptrend, the last session of each week."""
+    cells: dict[tuple[str, date], tuple] = {}
+    for r in rows:
+        name = SECTORS.get(r["symbol"] or "")
+        try:
+            d, v = date.fromisoformat(r["payload"]["date"]), float(r["payload"]["ratio"]) * 100
+        except (KeyError, TypeError, ValueError):
+            continue
+        week = d - timedelta(days=d.weekday())
+        if not name or not frm <= d <= to:
+            continue
+        if (name, week) not in cells or cells[name, week][0] < d:
+            cells[name, week] = (d, round(v, 1), r["source_ts"])
+    weeks = sorted({w for _, w in cells})
+    last = {s: cells.get((s, weeks[-1]), (None, None))[1] for s, _ in cells} if weeks else {}
+    order = sorted(last, key=lambda s: (last[s] is None, -(last[s] or 0), s))
+    t, y, v, asof, flag = [], [], [], [], []
+    for w in weeks:
+        newest = max(c[2] for (_, ww), c in cells.items() if ww == w)
+        for s in order:
+            c = cells.get((s, w))
+            t.append(w.isoformat())
+            y.append(s)
+            v.append(c[1] if c else None)
+            asof.append(c[2] if c else newest)
+            flag.append(0 if c else NO_DATA)
+    if weeks and state in ("stale", "blind"):
+        for i, w in enumerate(t):
+            if w == weeks[-1].isoformat():
+                flag[i] = STALE if state == "stale" else BLIND
+    if not order:
+        head, chart_state = "Sectors: no uptrend CSV on your tape yet", "empty"
+        text = "share of each sector's stocks in an uptrend · " + NO_CSV
+    else:
+        top, bot = order[0], [s for s in order if last[s] is not None][-1]
+        rise = {s: last[s] - cells[s, weeks[-5]][1] for s in order
+                if len(weeks) >= 5 and last[s] is not None and (s, weeks[-5]) in cells}
+        up = max(rise, key=lambda s: (rise[s], s)) if rise else None
+        gain = f"▲ {rise[up]:.0f} pts over 4 weeks" if up and round(rise[up]) > 0 else None
+        head = f"{top} leads at {last[top]:.0f}%" + (f", {gain}" if gain and up == top else "")
+        if gain and up != top:
+            head += f"; {up} rose most, {gain}"
+        head += f"; {bot} trails at {last[bot]:.0f}%"
+        if said:
+            head = f"{said} · {head}"
+        chart_state = "ok" if all(f == 0 for f in flag) else "partial"
+        text = "share of each sector's stocks in an uptrend, last session of each week;" \
+            " not sector returns"
+    return {"id": "market.sectors", "title": "Sector participation by week",
+            "headline": head, "kind": "heatmap",
+            "x": {"kind": "week", "from": frm.isoformat(), "to": to.isoformat()},
+            "y": {"kind": "category", "values": order}, "state": chart_state,
+            "state_text": text, "n": len(weeks),
+            "series": [{"id": "sector_week", "label": "Uptrend ratio", "mark": "cell",
+                        "unit": "pct", "precision": 0, "src": "uptrend_csv", "t": t, "y": y,
+                        "v": v, "asof": asof, "srcs": None, "flag": flag if any(flag) else None,
+                        "note": None}],
+            "markers": [], "table": {"caption": "Sectors by week"}}
+
+
+def _events(data, now, today, plans, watch, status, feeds) -> tuple:
+    """The next 14 days of Finnhub earnings dates on your tape, and whose names they touch."""
+    seen, window = {}, None
+    for day in _span(today - timedelta(days=31), now.astimezone(UTC).date()):
+        for rec in bars.records(data, "finnhub", day, feed="earnings") + bars.records(
+                data, "finnhub", day, feed="earnings_window"):
+            try:
+                if render._ts(rec["received_ts"]) > now:
+                    continue
+                p = rec["payload"]
+                if rec["feed"] == "earnings_window":
+                    window = rec if not window or rec["received_ts"] >= window["received_ts"] \
+                        else window
+                else:
+                    seen[p["symbol"], p["year"], p["quarter"]] = (day, rec)
+            except (KeyError, TypeError, ValueError):
+                continue
+    last = today + timedelta(days=EVENT_DAYS)
+    markers = []
+    for day, rec in seen.values():
+        p = rec["payload"]
+        try:
+            when = date.fromisoformat(p["date"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not today <= when <= last:
+            continue
+        sym = p["symbol"]
+        markers.append({"t": when.isoformat(), "kind": "earnings",
+                        "label": f"{sym} earnings" + HOUR.get(p.get("hour"), ""),
+                        "src": "finnhub_cal", "asof": _iso(rec["received_ts"]),
+                        "ref": bars.ref("finnhub", day, rec["sha256"]), "symbols": [sym],
+                        "touches": {"holdings": [], "plans": [i for i, s in plans if s == sym],
+                                    "watchlist": [sym] if sym in watch else []}})
+    markers.sort(key=lambda m: (m["t"], m["symbols"][0]))
+    if window:
+        received = window["received_ts"]
+        stale_at = render._ts(received) + timedelta(days=2)
+        stale = now >= stale_at
+        src = source("Finnhub", "earnings calendar, 30 days ahead", _iso(received), now,
+                     limit="2 days", stale_at=stale_at, state="stale" if stale else "ok",
+                     since=stale_at.isoformat() if stale else None,
+                     licence=_lic(feeds, "finnhub"),
+                     note="purged if the Finnhub key is cancelled")
+        touch = sum(bool(m["touches"]["plans"]) for m in markers)
+        head = (f"{_n(len(markers), 'earnings date')} in the next 2 weeks, "
+                + (f"{touch} touching your plans" if touch else "none touching your plans")
+                if markers else "No earnings dates for your names in the next 2 weeks")
+        if stale:
+            head = f"Stale · calendar from {_day(render._ts(received).date())} · {head}"
+        state, text = "partial", MACRO_OFF
+    else:
+        why = "no earnings calendar on your tape yet" if "finnhub" in status else \
+            "Finnhub is off: no key"
+        src = source("Finnhub", "earnings calendar, 30 days ahead", None, now, limit="2 days",
+                     state="no data", licence=_lic(feeds, "finnhub"), note=why)
+        head, state, text = f"Next 2 weeks: {why}", "empty", f"{why} · {MACRO_OFF}"
+    chart = {"id": "market.events", "title": "Next 2 weeks", "headline": f"{head} · {MACRO_OFF}",
+             "kind": "timeline", "x": {"kind": "day", "from": today.isoformat(),
+                                       "to": last.isoformat()},
+             "state": state, "state_text": text, "n": len(markers), "series": [],
+             "markers": markers, "table": {"caption": "Events by day"}}
+    return chart, src
+
+
+def market(data_dir: Path, now: datetime, frm: date | None = None,
+           to: date | None = None) -> dict:
+    """The market view: breadth and regime lanes on one daily axis, sectors by week, the
+    correlation of your names, and the next two weeks of events. Every chart's headline
+    states its finding or the honest reason it has none."""
+    data = Path(data_dir)
+    feeds, today = load_feeds(), now.astimezone(NEW_YORK).date()
+    to = to or today
+    first = to - timedelta(days=MARKET_DAYS)
+    frm = max(frm or first, first)
+    live = to >= today
+    status, lag = render._feeds(data, now)
+    csv_rows, sources, states = _csv(data, now, status, feeds, live)
+
+    def days(feed, symbol, col, scale, nd):
+        pts = []
+        for r in csv_rows[feed]:
+            p = r["payload"]
+            if r["symbol"] != symbol or not frm.isoformat() <= p[col[0]] <= to.isoformat():
+                continue
+            try:
+                v = round(float(p[col[1]]) * scale, nd)
+            except (KeyError, TypeError, ValueError):
+                v = None
+            pts.append((p[col[0]], v, r["source_ts"]))
+        return pts
+
+    breadth = days("breadth", None, ("Date", "Breadth_Index_8MA"), 1, 4)
+    uptrend = days("uptrend", "all", ("date", "ratio"), 100, 2)
+    dist, sources["fmp_eod"] = _distribution(data, now, frm, to, status, feeds, live)
+    crypto, sources["crypto_regime"], words, crypto_why = _regime(
+        data, now, frm, to, status, feeds, live)
+    sources["ftd"] = source("follow-through state", "not built", None, now, state="no data",
+                            note=FTD_OFF)
+    lanes = [_lane("breadth_8ma", "Breadth index, 8-day", "line", "breadth_csv", breadth,
+                   states["breadth"], None if breadth else NO_CSV, unit="ratio", precision=2),
+             _lane("uptrend_all", "Uptrend ratio, all stocks", "line", "uptrend_csv", uptrend,
+                   states["uptrend"], None if uptrend else NO_CSV, unit="pct", precision=1),
+             *dist,
+             _lane("ftd", "Follow-through state", "state", "ftd", [], note=FTD_OFF),
+             *crypto]
+
+    def lead(feed: str) -> str | None:
+        """"Stale · uptrend data to Wed 25 Nov" while a CSV's live tail is stale or blind."""
+        if states[feed] not in ("stale", "blind"):
+            return None
+        when = date.fromisoformat(sources[f"{feed}_csv"]["as_of"])
+        return f"{states[feed].capitalize()} · {feed} data to {_day(when)}"
+
+    said = lead("breadth" if breadth else "uptrend")
+    parts = []
+    vals = [v for _, v, _ in breadth if v is not None]
+    if vals:
+        part = f"Breadth index {vals[-1]:.2f}"
+        if len(vals) > 5:
+            part += f", {_change(vals[-1] - vals[-6], 2)} in 5 sessions"
+        parts.append(part)
+    if [v for _, v, _ in uptrend if v is not None]:
+        parts.append(f"uptrend ratio {[v for _, v, _ in uptrend if v is not None][-1]:.1f}%")
+    for s in dist:
+        if s["v"]:
+            sym = s["id"].rsplit("_", 1)[1].upper()
+            parts.append(f"{_n(s['v'][-1], 'distribution day')} on {sym} in {DIST_SESSIONS}"
+                         " sessions")
+            break
+    if words:
+        parts.append(f"BTC {words[-1][1]}")
+    missing = [f"{s['label']}: {s['note']}" for s in lanes if s["note"] and not s["t"]]
+    if not parts:
+        head = "Not enough market data yet · " + (
+            "breadth CSVs not fetched" if not csv_rows["breadth"] else "no values in range")
+        if crypto_why:
+            head += f" · crypto regime: {crypto_why}"
+    else:
+        head = " · ".join(parts)
+        head = head[0].upper() + head[1:]
+        if said:
+            head = f"{said} · {head}"
+    axis = {d for s in lanes for d in s["t"]}
+    board = {"id": "market.breadth", "title": "Breadth and regime", "headline": head,
+             "kind": "lanes", "x": {"kind": "day", "from": frm.isoformat(), "to": to.isoformat()},
+             "state": "empty" if not axis else "partial" if missing else "ok",
+             "state_text": " · ".join(missing) or None, "n": len(axis), "series": lanes,
+             "markers": [], "table": {"caption": "Breadth and regime by day"}}
+
+    plans = _plans(data / "state" / "journal.db", today)
+    watch = collectors.watchlist(data)
+    names = list(dict.fromkeys([s for _, s in plans] + watch))
+    corr, sources["tape_closes"] = _correlation(data, now, to, names, feeds, live)
+    events, sources["finnhub_cal"] = _events(data, now, today, plans, watch, status, feeds)
+    sectors = _sectors(csv_rows["uptrend"], frm, to, states["uptrend"], lead("uptrend"))
+    return envelope("market", now, frm, to, render._banner(status, lag), sources,
+                    [board, sectors, corr, events])
+
+
+VIEWS = {"posture": posture, "market": market}

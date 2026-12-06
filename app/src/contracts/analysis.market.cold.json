@@ -1,0 +1,374 @@
+{
+  "schema": "powerhouse.analysis/1",
+  "view": "market",
+  "as_of": "2026-12-01T14:42:00+00:00",
+  "tz": "America/New_York",
+  "range": {
+    "from": "2025-12-01",
+    "to": "2026-12-01"
+  },
+  "banner": null,
+  "disclaimer": "Analysis and education, not financial advice.",
+  "flags": [
+    "ok",
+    "stale",
+    "blind",
+    "no data",
+    "expired"
+  ],
+  "sources": {
+    "breadth_csv": {
+      "label": "Monty breadth data",
+      "feed": "market_breadth_data.csv",
+      "as_of": null,
+      "received": null,
+      "age": null,
+      "limit": "2 trading days",
+      "ring": 1.0,
+      "state": "no data",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": true,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": "no CSV fetched yet"
+    },
+    "uptrend_csv": {
+      "label": "Monty uptrend ratios",
+      "feed": "uptrend_ratio_timeseries.csv",
+      "as_of": null,
+      "received": null,
+      "age": null,
+      "limit": "2 trading days",
+      "ring": 1.0,
+      "state": "no data",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": true,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": "no CSV fetched yet"
+    },
+    "fmp_eod": {
+      "label": "FMP",
+      "feed": "end-of-day bars, SPY and QQQ",
+      "as_of": null,
+      "received": null,
+      "age": null,
+      "limit": "1 trading day",
+      "ring": 1.0,
+      "state": "no data",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": true,
+        "purge_on_cancel": true
+      },
+      "expires": null,
+      "note": "no SPY or QQQ end-of-day bars: FMP is off, no key"
+    },
+    "crypto_regime": {
+      "label": "computed by Powerhouse from your tape",
+      "feed": "BTC-USD daily closes, Coinbase ticks by UTC day",
+      "as_of": "2026-11-30T23:00:00+00:00",
+      "received": "2026-11-30T23:00:00+00:00",
+      "age": "15h",
+      "limit": "1 day",
+      "ring": 0.628,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": true,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": "BTC's close against its 50-day mean, and its 20-day realised volatility a year against 60%"
+    },
+    "ftd": {
+      "label": "follow-through state",
+      "feed": "not built",
+      "as_of": null,
+      "received": null,
+      "age": null,
+      "limit": null,
+      "ring": 1.0,
+      "state": "no data",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": "not built: needs your OK to compute in the core"
+    },
+    "tape_closes": {
+      "label": "your tape",
+      "feed": "your tape, last print per session (crypto: per UTC day)",
+      "as_of": null,
+      "received": null,
+      "age": null,
+      "limit": "1 trading day",
+      "ring": 1.0,
+      "state": "no data",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": "a pair needs 30 shared sessions; nothing is estimated"
+    },
+    "finnhub_cal": {
+      "label": "Finnhub",
+      "feed": "earnings calendar, 30 days ahead",
+      "as_of": null,
+      "received": null,
+      "age": null,
+      "limit": "2 days",
+      "ring": 1.0,
+      "state": "no data",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": true,
+        "purge_on_cancel": true
+      },
+      "expires": null,
+      "note": "Finnhub is off: no key"
+    }
+  },
+  "charts": [
+    {
+      "id": "market.breadth",
+      "title": "Breadth and regime",
+      "headline": "Not enough market data yet · breadth CSVs not fetched · crypto regime: too little history: 5 of 50 days",
+      "kind": "lanes",
+      "x": {
+        "kind": "day",
+        "from": "2025-12-01",
+        "to": "2026-12-01"
+      },
+      "state": "empty",
+      "state_text": "Breadth index, 8-day: no CSV fetched yet · Uptrend ratio, all stocks: no CSV fetched yet · Distribution days, SPY (25 sessions): no SPY end-of-day bars from FMP · Distribution days, QQQ (25 sessions): no QQQ end-of-day bars from FMP · Follow-through state: not built: needs your OK to compute in the core · Crypto regime, computed by Powerhouse from your tape: too little history: 5 of 50 days · BTC against its 50-day mean: too little history: 5 of 50 days · BTC 20-day realised volatility, a year: too little history: 5 of 50 days",
+      "n": 0,
+      "series": [
+        {
+          "id": "breadth_8ma",
+          "label": "Breadth index, 8-day",
+          "mark": "line",
+          "unit": "ratio",
+          "precision": 2,
+          "src": "breadth_csv",
+          "t": [],
+          "v": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "no CSV fetched yet"
+        },
+        {
+          "id": "uptrend_all",
+          "label": "Uptrend ratio, all stocks",
+          "mark": "line",
+          "unit": "pct",
+          "precision": 1,
+          "src": "uptrend_csv",
+          "t": [],
+          "v": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "no CSV fetched yet"
+        },
+        {
+          "id": "dist_days_spy",
+          "label": "Distribution days, SPY (25 sessions)",
+          "mark": "step",
+          "unit": "count",
+          "precision": 0,
+          "src": "fmp_eod",
+          "t": [],
+          "v": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "no SPY end-of-day bars from FMP"
+        },
+        {
+          "id": "dist_days_qqq",
+          "label": "Distribution days, QQQ (25 sessions)",
+          "mark": "step",
+          "unit": "count",
+          "precision": 0,
+          "src": "fmp_eod",
+          "t": [],
+          "v": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "no QQQ end-of-day bars from FMP"
+        },
+        {
+          "id": "ftd",
+          "label": "Follow-through state",
+          "mark": "state",
+          "src": "ftd",
+          "t": [],
+          "v": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "not built: needs your OK to compute in the core"
+        },
+        {
+          "id": "crypto_regime",
+          "label": "Crypto regime, computed by Powerhouse from your tape",
+          "mark": "state",
+          "src": "crypto_regime",
+          "t": [],
+          "v": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "too little history: 5 of 50 days"
+        },
+        {
+          "id": "btc_vs_mean",
+          "label": "BTC against its 50-day mean",
+          "mark": "line",
+          "unit": "pct",
+          "precision": 1,
+          "src": "crypto_regime",
+          "t": [],
+          "v": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "too little history: 5 of 50 days"
+        },
+        {
+          "id": "btc_vol",
+          "label": "BTC 20-day realised volatility, a year",
+          "mark": "line",
+          "unit": "pct",
+          "precision": 0,
+          "src": "crypto_regime",
+          "t": [],
+          "v": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "too little history: 5 of 50 days"
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "Breadth and regime by day"
+      }
+    },
+    {
+      "id": "market.sectors",
+      "title": "Sector participation by week",
+      "headline": "Sectors: no uptrend CSV on your tape yet",
+      "kind": "heatmap",
+      "x": {
+        "kind": "week",
+        "from": "2025-12-01",
+        "to": "2026-12-01"
+      },
+      "y": {
+        "kind": "category",
+        "values": []
+      },
+      "state": "empty",
+      "state_text": "share of each sector's stocks in an uptrend · no CSV fetched yet",
+      "n": 0,
+      "series": [
+        {
+          "id": "sector_week",
+          "label": "Uptrend ratio",
+          "mark": "cell",
+          "unit": "pct",
+          "precision": 0,
+          "src": "uptrend_csv",
+          "t": [],
+          "y": [],
+          "v": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": null
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "Sectors by week"
+      }
+    },
+    {
+      "id": "market.correlation",
+      "title": "Correlation, last 60 sessions",
+      "headline": "Correlation: fewer than 2 names · write a plan or add to your watchlist",
+      "kind": "matrix",
+      "y": {
+        "kind": "category",
+        "values": []
+      },
+      "state": "empty",
+      "state_text": "plan symbols and watchlist names, daily closes from your tape",
+      "n": 0,
+      "series": [
+        {
+          "id": "corr",
+          "label": "Correlation",
+          "mark": "cell",
+          "unit": "coef",
+          "precision": 2,
+          "src": "tape_closes",
+          "a": [],
+          "b": [],
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": null
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "Correlation by pair"
+      }
+    },
+    {
+      "id": "market.events",
+      "title": "Next 2 weeks",
+      "headline": "Next 2 weeks: Finnhub is off: no key · macro calendar not connected yet",
+      "kind": "timeline",
+      "x": {
+        "kind": "day",
+        "from": "2026-12-01",
+        "to": "2026-12-15"
+      },
+      "state": "empty",
+      "state_text": "Finnhub is off: no key · macro calendar not connected yet",
+      "n": 0,
+      "series": [],
+      "markers": [],
+      "table": {
+        "caption": "Events by day"
+      }
+    }
+  ],
+  "explain": {
+    "state": "off",
+    "text": null
+  }
+}
