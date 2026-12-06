@@ -48,6 +48,8 @@ export type Series = {
   asof?: When[] | null;
   /** Each point's source key, when the points mix sources. */
   srcs?: string[] | null;
+  /** Each point's record, for GET /record/<ref>. */
+  refs?: string[] | null;
   flag?: number[] | null;
 };
 
@@ -82,6 +84,38 @@ export type Chart = {
   table?: { caption: string };
 };
 
+/** One of your plan's levels; invalidation is drawn only when it is a number. */
+export type Level = {
+  kind: "entry_zone" | "stop" | "target" | "invalidation";
+  value?: number | null;
+  lo?: number;
+  hi?: number;
+  text?: string | null;
+  label?: string;
+  src: string;
+  asof: When;
+  ref: string;
+  /** Stop only: the one level that may turn red. */
+  breached?: boolean;
+};
+
+/** Stop at 0, target at 1. distance is the core's words ("0.3 ATR"). */
+export type PlanRail = { pos: number | null; entry_lo: number; entry_hi: number; atr?: number | null; atr_src?: string; distance?: string | null };
+
+/** Your plan as you wrote it: every field yours, none filled in by the AI. Its source is "plan". */
+export type PlanMeta = {
+  id: string;
+  symbol: string;
+  side: string;
+  stage?: string | null;
+  version: number;
+  written: When;
+  edited?: number;
+  updated?: When;
+  expires?: string | null;
+  thesis?: string | null;
+};
+
 export type Analysis = {
   schema: "powerhouse.analysis/1";
   view: string;
@@ -94,4 +128,8 @@ export type Analysis = {
   sources: Record<string, Source>;
   charts?: Chart[];
   explain?: { state: string; text: string | null };
+  /** The plan view (plan/<id>) only. */
+  plan?: PlanMeta;
+  levels?: Level[];
+  rail?: PlanRail | null;
 };

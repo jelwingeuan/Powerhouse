@@ -28,10 +28,19 @@ export function tailOf(chart: Chart): Tail | null {
   return from === Infinity ? null : { from, kind: blind ? "blind" : "stale" };
 }
 
-/** Hatches (stale) or fogs (blind) from `left` to the plot's right edge, with the word; at least 12 px wide. */
-export function TailOverlay({ tail, left }: { tail: Tail; left: string }) {
+/** One bar of the chart's x, in seconds (0 for time charts with no bucket). */
+export const barOf = (chart: Chart) => STEP[chart.x?.kind ?? ""] ?? chart.x?.bucket_s ?? 0;
+
+/** Where the live tail ends: at the view's as_of, and at least one bar after it starts. Past
+ *  that the plot may run on (a plan's ahead area), which is never hatched or fogged. */
+export const tailEnd = (chart: Chart, tail: Tail, asOf: string) => Math.max(toSec(asOf), tail.from + barOf(chart));
+
+/** Hatches (stale) or fogs (blind) from `left` to the plot's right edge, or for `width` when
+ *  given, with the word; at least 12 px wide. */
+export function TailOverlay({ tail, left, width, end }: { tail: Tail; left: string; width?: string; end?: number }) {
+  const style = { left: `min(${left}, calc(100% - 12px))`, ...(width && { right: "auto", width: `max(12px, ${width})` }) };
   return (
-    <div className={`kit-tail ${tail.kind === "blind" ? "fog" : "hatch"}`} style={{ left: `min(${left}, calc(100% - 12px))` }} data-tail={tail.kind}>
+    <div className={`kit-tail ${tail.kind === "blind" ? "fog" : "hatch"}`} style={style} data-tail={tail.kind} data-end={end}>
       <span className="meta">{tail.kind}</span>
     </div>
   );

@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type uPlot from "uplot";
 import { ticks } from "d3-array";
 import { MIN_N, valueText } from "./ChartFrame";
 import { fmt, ringFill, toSec, when } from "./format";
-import { tailOf, TailOverlay } from "./overlays";
+import { tailEnd, tailOf, TailOverlay } from "./overlays";
 import { pointAge, pointSource, said, Tip, type TipRow } from "./Provenance";
 import { Ring } from "./Ring";
 import { linear } from "./scale";
@@ -13,7 +13,7 @@ import { onTokens, tokens } from "./tokens";
 import { FLAG, type Analysis, type Chart } from "./types";
 import "./kit.css";
 
-const PAD: uPlot.Padding = [10, 56, 22, 0]; // top, right (y labels), bottom (x labels), left
+export const PAD = { top: 10, right: 56, bottom: 22 }; // y labels on the right, x labels below
 
 /** The series on one x (epoch seconds): each value where the point is ok and its group n 30 or more, else a gap. */
 function align(chart: Chart) {
@@ -29,7 +29,12 @@ function align(chart: Chart) {
       return out;
     }, new Array(xs.length).fill(null)),
   );
-  return { series, xs, ys, index };
+  // Daily ranges: the first series with highs and lows, at its ok points only.
+  const r = series.find((s) => s.h && s.l);
+  const ranges = r
+    ? r.t!.flatMap((t, i) => ((r.flag?.[i] ?? FLAG.ok) === FLAG.ok && r.h![i] != null && r.l![i] != null ? [[toSec(t), r.l![i], r.h![i]]] : []))
+    : [];
+  return { series, xs, ys, index, ranges };
 }
 
 const nearest = (xs: number[], v: number) => {
@@ -46,16 +51,36 @@ const nearest = (xs: number[], v: number) => {
  * shared selection, so every chart moves together. Drag to zoom, double-click to reset.
  * Keyboard (mockup A): focus starts the cursor on the newest point and reads it; ←/→ move a
  * point, with Shift five; Home, End; + and − zoom, 0 resets; T shows the table; Esc or
- * leaving clears. Only keyboard moves are read aloud.
+ * leaving clears. Only keyboard moves are read aloud. A click without a drag picks the
+ * nearest point (onPick). Optional: a fixed y domain, an x end past the data (`to`, e.g. a
+ * plan's expiry), a wider right margin, and DOM children drawn over the plot area.
  */
-export function TimeChart({ analysis, chart, height = 220 }: { analysis: Analysis; chart: Chart; height?: number }) {
+export function TimeChart({
+  analysis,
+  chart,
+  height = 220,
+  y: yDomain,
+  to,
+  right = PAD.right,
+  onPick,
+  children,
+}: {
+  analysis: Analysis;
+  chart: Chart;
+  height?: number;
+  y?: [number, number];
+  to?: number;
+  right?: number;
+  onPick?: (x: number) => void;
+  children?: ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [u, setU] = useState<uPlot | null>(null);
   const [, drawn] = useState(0);
   const [drag, setDrag] = useState<[number, number] | null>(null);
   const [heard, setHeard] = useState("");
   const { cursor, range } = useSelection();
-  const { series, xs, ys, index } = useMemo(() => align(chart), [chart]);
+  const { series, xs, ys, index, ranges } = useMemo(() => align(chart), [chart]);
   const tail = tailOf(chart);
 
   useEffect(() => {
@@ -68,11 +93,11 @@ export function TimeChart({ analysis, chart, height = 220 }: { analysis: Analysi
         {
           width: el.clientWidth || 600,
           height,
-          padding: PAD,
+          padding: [PAD.top, right, PAD.bottom, 0],
           legend: { show: false },
           cursor: { show: false },
           select: { show: false, left: 0, top: 0, width: 0, height: 0 },
-          scales: { x: { time: false } },
+          scales: { x: { time: false }, ...(yDomain && { y: { range: yDomain } }) },
           axes: [{ show: false }, { show: false }],
           series: [
             {},
@@ -83,7 +108,27 @@ export function TimeChart({ analysis, chart, height = 220 }: { analysis: Analysi
               paths: s.mark === "step" ? UPlot.paths.stepped?.({ align: 1 }) : undefined,
             })),
           ],
-          hooks: { draw: [() => drawn((n) => n + 1)] },
+          hooks: {
+            // Ranges under the close line, as plain vertical marks.
+            drawAxes: [
+              (p: uPlot) => {
+                if (!ranges.length) return;
+                const ctx = p.ctx;
+                ctx.save();
+                ctx.strokeStyle = tokens().inkOff;
+                ctx.lineWidth = devicePixelRatio || 1;
+                ctx.beginPath();
+                for (const [x, l, h] of ranges) {
+                  const px = Math.round(p.valToPos(x, "x", true)) + 0.5;
+                  ctx.moveTo(px, p.valToPos(h, "y", true));
+                  ctx.lineTo(px, p.valToPos(l, "y", true));
+                }
+                ctx.stroke();
+                ctx.restore();
+              },
+            ],
+            draw: [() => drawn((n) => n + 1)],
+          },
         },
         [xs, ...ys] as uPlot.AlignedData,
         el,
@@ -100,14 +145,14 @@ export function TimeChart({ analysis, chart, height = 220 }: { analysis: Analysi
       made?.destroy();
       setU(null);
     };
-  }, [series, xs, ys, height]);
+  }, [series, xs, ys, ranges, height, right, yDomain?.[0], yDomain?.[1]]);
 
+  const full: [number, number] = [xs[0], Math.max(xs[xs.length - 1], to ?? -Infinity)];
   // The shared range is the zoom.
   useEffect(() => {
-    if (u && xs.length) u.setScale("x", range ? { min: range[0], max: range[1] } : { min: xs[0], max: xs[xs.length - 1] });
-  }, [u, range, xs]);
+    if (u && xs.length) u.setScale("x", range ? { min: range[0], max: range[1] } : { min: full[0], max: full[1] });
+  }, [u, range, xs, full[0], full[1]]);
 
-  const full: [number, number] = [xs[0], xs[xs.length - 1]];
   const [lo, hi] = range ?? full;
   const visible = xs.map((_, i) => i).filter((i) => xs[i] >= lo && xs[i] <= hi);
   const i = cursor === null || !xs.length ? -1 : nearest(xs, cursor);
@@ -159,7 +204,7 @@ export function TimeChart({ analysis, chart, height = 220 }: { analysis: Analysi
     if (drag && Math.abs(drag[1] - drag[0]) > 4) {
       const [a, b] = [u!.posToVal(Math.min(...drag), "x"), u!.posToVal(Math.max(...drag), "x")];
       setRange(a, b);
-    }
+    } else if (drag && onPick && xs.length) onPick(xs[nearest(xs, u!.posToVal(drag[0], "x"))]);
     setDrag(null);
   };
 
@@ -210,7 +255,14 @@ export function TimeChart({ analysis, chart, height = 220 }: { analysis: Analysi
                   {when(x, chart.x?.kind, analysis.tz)}
                 </span>
               ))}
-            {tail && <TailOverlay tail={tail} left={`${px(tail.from)}px`} />}
+            {tail && (
+              <TailOverlay
+                tail={tail}
+                left={`${px(tail.from)}px`}
+                width={`min(${px(tailEnd(chart, tail, analysis.as_of)) - px(tail.from)}px, calc(100% - ${px(tail.from)}px))`}
+                end={tailEnd(chart, tail, analysis.as_of)}
+              />
+            )}
             {lastOk >= 0 && !tail && (
               <span className="kit-ring" style={{ left: px(xs[lastOk]), top: u.valToPos(ys[0][lastOk]!, "y") }}>
                 <Ring fill={src?.ring ?? ringFill(src?.age, src?.limit)} />
@@ -222,6 +274,7 @@ export function TimeChart({ analysis, chart, height = 220 }: { analysis: Analysi
                 <Tip at={(px(xs[i]) / width) * 100} title={when(xs[i], chart.x?.kind, analysis.tz)} rows={rowsAt(i)} />
               </>
             )}
+            {children}
             {drag && <div className="kit-brush" style={{ left: Math.min(...drag), width: Math.abs(drag[1] - drag[0]) }} />}
           </div>,
           u.over,
