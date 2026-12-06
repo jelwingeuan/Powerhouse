@@ -1,0 +1,281 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { coreGet } from "./core";
+import { inspector } from "./inspect";
+import { Inspector } from "./Inspector";
+import { selection } from "./kit/selection";
+import { toSec } from "./kit/format";
+import type { Analysis } from "./kit/types";
+import PlanDetail, { Plan } from "./PlanDetail";
+import type { TodayModel } from "./useToday";
+
+vi.mock("./core", () => ({ coreGet: vi.fn() }));
+
+// uPlot draws on a canvas, which jsdom lacks: a stand-in with its API and linear scales.
+const { made, FakeUPlot } = vi.hoisted(() => {
+  const made: unknown[] = [];
+  class FakeUPlot {
+    over = document.createElement("div");
+    scales = { x: { min: 0, max: 1 }, y: { min: 0, max: 1 } };
+    destroy = vi.fn();
+    setSize = vi.fn();
+    redraw = vi.fn();
+    setScale = vi.fn((_: string, r: { min: number; max: number }) => (this.scales.x = r));
+    constructor(
+      public opts: { scales: { y?: { range: [number, number] } } },
+      public data: number[][],
+      target: HTMLElement,
+    ) {
+      target.appendChild(this.over);
+      if (opts.scales.y) this.scales.y = { min: opts.scales.y.range[0], max: opts.scales.y.range[1] };
+      made.push(this);
+    }
+    valToPos(v: number, key: "x" | "y") {
+      const { min, max } = this.scales[key];
+      return ((v - min) / (max - min || 1)) * 500;
+    }
+    posToVal(px: number) {
+      const { min, max } = this.scales.x;
+      return min + (px / 500) * (max - min);
+    }
+  }
+  return { made, FakeUPlot };
+});
+vi.mock("uplot", () => ({ default: FakeUPlot }));
+
+// Written by the core's pytest, one per scenario (synthetic data); read as they are.
+const goldens = import.meta.glob("./contracts/analysis.plan.*.json", { eager: true, import: "default" }) as Record<string, Analysis>;
+const golden = (name: string) => goldens[`./contracts/analysis.plan.${name}.json`];
+const BANNED = /buy|sell|trade|send|execute|place/i;
+
+beforeEach(() => {
+  vi.mocked(coreGet).mockReset(); // in braces: a function returned from beforeEach runs as its teardown
+});
+afterEach(() => {
+  cleanup();
+  selection.clear();
+  inspector.show(null);
+  made.length = 0;
+});
+
+/** A live row from /today for the plan, as the Your plans list passes it. */
+const live = (a: Analysis, value: number): TodayModel["closest"][number] => ({
+  plan_id: a.plan!.id,
+  symbol: a.plan!.symbol,
+  side: "LONG",
+  stop: 0,
+  entry: 0,
+  target: null,
+  price: { value, text: value.toLocaleString("en-US", { minimumFractionDigits: 2 }), source: "Coinbase", age: "3s", ring: 0.1, stale: false, blind: false },
+  rail: { pos: 0.4, entry_lo: 0.3, entry_hi: 0.4 },
+});
+
+async function plan(a: Analysis, row: TodayModel["closest"][number] | null = null) {
+  const view = render(
+    <>
+      <Plan a={a} row={row} />
+      <Inspector />
+    </>,
+  );
+  if (a.charts?.[0].state !== "empty") await waitFor(() => expect(view.container.querySelector(".plan-labels")).toBeTruthy());
+  return view.container;
+}
+
+test("the goldens cover cold, quiet, regular, stale and blind", () => {
+  expect(Object.keys(goldens).map((p) => p.split(".").slice(-2)[0]).sort()).toEqual(["blind", "cold", "quiet", "regular", "stale"]);
+});
+
+describe.each(Object.keys(goldens))("%s", (path) => {
+  const a = goldens[path];
+  const chart = a.charts![0];
+
+  test("one 17 pt finding from the core, the disclaimer-free body says no banned verb, no green", async () => {
+    const c = await plan(a);
+    expect(c.querySelectorAll(".kit-headline")).toHaveLength(1);
+    expect(c.querySelector(".kit-headline")!.textContent).toBe(chart.headline);
+    expect(c.querySelector("h1")!.textContent).toContain(a.plan!.symbol);
+    const said = [c.textContent, ...[...c.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"))].join("\n");
+    expect(said).not.toMatch(BANNED);
+    expect(c.innerHTML).not.toMatch(/green/i);
+    expect(c.textContent).toContain("Explain this chart");
+    expect(c.textContent).toContain("AI off");
+  });
+
+  test("the stop is ink unless the core says it was breached; nothing else is red", async () => {
+    const c = await plan(a);
+    const breached = a.levels!.some((l) => l.kind === "stop" && l.breached);
+    expect(c.querySelectorAll(".critical, .breached").length > 0).toBe(breached);
+  });
+
+  test("every value has its source and age", async () => {
+    const c = await plan(a, live(a, 60_900));
+    for (const v of c.querySelectorAll(".pv")) {
+      expect(v.getAttribute("data-src")).toBeTruthy();
+      expect(v.getAttribute("data-age")).toBeTruthy();
+    }
+    if (chart.state === "empty") return;
+    fireEvent.click(screen.getByRole("button", { name: "Show as table" }));
+    const rows = [...c.querySelectorAll(".kit-table tbody tr")];
+    expect(rows.length).toBe(chart.series[0].t!.length + chart.markers!.length);
+    for (const r of rows) {
+      const cells = [...r.querySelectorAll("td")].map((td) => td.textContent);
+      expect(cells[3]).toBeTruthy(); // Source
+      expect(cells[4]).toBeTruthy(); // Age
+    }
+  });
+
+  test("markers are neutral pills that open their record in the inspector", async () => {
+    const c = await plan(a);
+    if (chart.state === "empty") return;
+    const all = [...c.querySelectorAll<HTMLButtonElement>(".pill")];
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.map((p) => p.textContent).join("")).not.toMatch(/[▲▼△▽◀▶←→↑↓]/);
+    if (!all.some((p) => !p.classList.contains("count"))) fireEvent.click(all[0]); // zoom in to them
+    const pills = [...c.querySelectorAll<HTMLButtonElement>(".pill:not(.count)")];
+    expect(pills.map((p) => p.textContent).join("")).not.toMatch(/[▲▼△▽◀▶←→↑↓]/);
+    const m = chart.markers!.find((m) => m.label === pills[0].textContent)!;
+    vi.mocked(coreGet).mockResolvedValue({ ref: m.ref, source: "the record's source", feed: "f", as_of: "2026-11-24T21:05:00+00:00", received_ts: "2026-11-24T21:06:40+00:00", sha256: "9a1e", licence: { personal_ok: true, no_train: true, purge_on_cancel: false } });
+    fireEvent.click(pills[0]);
+    const insp = screen.getByLabelText("Inspector");
+    expect(insp.querySelector("h2")!.textContent).toBe(m.label);
+    expect(vi.mocked(coreGet)).toHaveBeenCalledWith(`/record/${encodeURIComponent(m.ref)}`);
+    const s = a.sources[m.src];
+    // From the view at once: source, as of and licence; then the record itself.
+    expect(insp.textContent).toContain(s.label);
+    expect(insp.textContent).toContain(String(m.asof));
+    expect(insp.textContent).toMatch(/personal use ok|not for personal use/);
+    await waitFor(() => expect(insp.textContent).toContain("the record's source"));
+    for (const k of ["As of", "Received", "Licence", "Record id", m.ref]) expect(insp.textContent).toContain(k);
+  });
+});
+
+test("cold: the honest empty state, with your plan, levels as text and no chart", async () => {
+  const a = golden("cold");
+  const c = await plan(a);
+  expect(c.querySelector(".kit-blank")!.textContent).toBe(a.charts![0].state_text);
+  expect(made).toHaveLength(0); // uPlot never loads
+  expect(c.querySelector(".plantext")!.textContent).toContain("STOP 3.80");
+});
+
+test("regular: close, ranges, your levels on the chart and the rail, the ahead area to expiry", async () => {
+  const a = golden("regular");
+  const c = await plan(a, live(a, 60_900));
+  expect(c.querySelector(".plan-zone")).toBeTruthy();
+  for (const k of ["stop", "target", "invalidation"]) expect(c.querySelector(`.plan-lv.${k}`)).toBeTruthy();
+  const labels = c.querySelector(".plan-labels")!.textContent!;
+  for (const t of ["60,500.00–61,200.00", "58,800.00", "66,000.00", "58,000.00", "60,900.00"]) expect(labels).toContain(t);
+  expect(c.querySelector(".plan-ahead")!.textContent).toBe("Ahead · nothing drawn");
+  expect([...c.querySelectorAll(".plan-rule")].map((r) => r.textContent)).toContain("expires");
+  expect(c.querySelector(".plan-rail .dot")).toBeTruthy();
+  expect(c.querySelector(".plan-rail")!.getAttribute("aria-label")).toContain("stop 58,800.00");
+  // The rail shares the chart's price scale: the stop cap sits where the stop line does.
+  const top = (sel: string) => (c.querySelector(sel) as HTMLElement).style.top;
+  expect(top(".plan-rail .cap.stop")).toBe(top(".plan-lv.stop"));
+  const u = made[0] as { data: number[][] };
+  expect(u.data[1].length).toBe(a.charts![0].series[0].t!.length); // the close line only
+  expect(c.querySelector(".kit-overview")).toBeTruthy();
+});
+
+test("a stale or blind tail hides the last price and its rail dot", async () => {
+  const a = golden("stale");
+  const row = { ...live(a, 60_100), price: { value: null, text: "stale 41s", source: "Coinbase", age: "41s", ring: 1, stale: true, blind: false } };
+  const c = await plan(a, row);
+  expect(c.querySelector(".plan-rail .dot")).toBeNull();
+  expect(c.querySelector(".plan-labels .blank")!.textContent).toBe("stale 41s");
+  expect(c.querySelector("[data-tail]")!.getAttribute("data-tail")).toBe("stale");
+});
+
+test("a breached stop is the one red line, with a word and a glyph", async () => {
+  const a = golden("regular");
+  const b = { ...a, levels: a.levels!.map((l) => (l.kind === "stop" ? { ...l, breached: true } : l)) };
+  const c = await plan(b);
+  expect(c.querySelector(".plan-lv.stop.breached")).toBeTruthy();
+  expect(c.querySelector(".plan-labels .critical")!.textContent).toContain("✕ stop breached");
+});
+
+test("a point picked on the chart opens its record", async () => {
+  const a = golden("regular");
+  vi.mocked(coreGet).mockResolvedValue({});
+  const c = await plan(a);
+  const hit = c.querySelector(".kit-hit")!;
+  fireEvent.pointerDown(hit, { button: 0, clientX: 10 });
+  fireEvent.pointerUp(hit, { clientX: 10 });
+  const insp = screen.getByLabelText("Inspector");
+  expect(insp.textContent).toContain("Price, daily");
+  expect(vi.mocked(coreGet).mock.lastCall![0]).toMatch(/^\/record\/tape%3A/);
+});
+
+test("PlanDetail reads /analysis/plan/<id> and says when it can't", async () => {
+  vi.mocked(coreGet).mockRejectedValue("not found"); // as the Rust side refuses
+  render(<PlanDetail id="P-9" row={null} asOf="x" onBack={() => {}} />);
+  expect(await screen.findByText("Plan P-9 not read: not found")).toBeTruthy();
+  expect(vi.mocked(coreGet).mock.calls).toEqual([["/analysis/plan/P-9"]]);
+  expect(screen.getByText("Analysis and education, not financial advice.")).toBeTruthy();
+  expect(within(document.body).getByRole("button", { name: "‹ Your plans" })).toBeTruthy();
+});
+
+/** Each pill's centre and its lead's x, px. */
+const pillsAndLeads = (c: HTMLElement) =>
+  [...c.querySelectorAll<HTMLElement>(".plan-pills .pill")].map((p) => ({
+    text: p.textContent!,
+    left: parseFloat(p.style.left),
+    at: Number(p.dataset.at),
+    w: p.textContent!.length * 6.2 + 18,
+  }));
+
+test("every pill sits within its own width of its time, or a cluster is one count pill that zooms to it", async () => {
+  const a = golden("regular");
+  const c = await plan(a);
+  const all = (cc: HTMLElement) => {
+    const got = pillsAndLeads(cc);
+    for (const p of got) expect(Math.abs(p.left - p.at)).toBeLessThanOrEqual(p.w);
+    return got;
+  };
+  const whole = all(c);
+  // At the full span the eight markers sit in the last few days: the rest is a count pill.
+  const count = whole.find((p) => /^\d+ markers$/.test(p.text))!;
+  const n = Number(count.text.split(" ")[0]);
+  expect(whole.length - 1 + n).toBe(a.charts![0].markers!.length);
+  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${n} markers,`) }));
+  const insp = screen.getByLabelText("Inspector");
+  expect(insp.querySelector("h2")!.textContent).toBe(`${n} markers`);
+  expect(insp.textContent).toContain(" · your journal · ");
+  const r = selection.get().range!;
+  for (const m of a.charts![0].markers!.slice(-n)) expect(toSec(m.t)).toBeGreaterThanOrEqual(r[0]), expect(toSec(m.t)).toBeLessThanOrEqual(r[1]);
+  // Zoomed in, more pills show and the same rule holds for every one.
+  await waitFor(() => expect(pillsAndLeads(c).length).toBeGreaterThan(whole.length));
+  all(c);
+});
+
+test("a stale or blind tail ends before the ahead area begins", async () => {
+  for (const name of ["stale", "blind"]) {
+    const c = await plan(golden(name));
+    const tail = c.querySelector<HTMLElement>(".kit-tail")!;
+    const ahead = c.querySelector<HTMLElement>(".plan-ahead")!;
+    expect(Number(tail.dataset.end)).toBeLessThanOrEqual(Number(ahead.dataset.from));
+    expect(tail.style.width).toBeTruthy(); // not to the plot's right edge
+    cleanup();
+  }
+});
+
+test("cold: with no price, the markers are a plain list that opens each record", async () => {
+  const a = golden("cold");
+  vi.mocked(coreGet).mockResolvedValue({});
+  const c = await plan(a);
+  const markers = a.charts![0].markers!;
+  const items = [...c.querySelectorAll("section li")].filter((li) => li.querySelector(".kit-link"));
+  expect(items).toHaveLength(markers.length);
+  expect(made).toHaveLength(0); // still no uPlot
+  const m = markers.find((m) => m.kind === "halt")!;
+  fireEvent.click(screen.getByRole("button", { name: `${m.label}, opens its record in the inspector` }));
+  expect(screen.getByLabelText("Inspector").textContent).toContain(a.sources[m.src].label);
+  expect(vi.mocked(coreGet)).toHaveBeenCalledWith(`/record/${encodeURIComponent(m.ref)}`);
+});
+
+test("leaving Plan detail clears its zoom, so the next plan opens whole", async () => {
+  vi.mocked(coreGet).mockReturnValue(new Promise(() => {}));
+  const view = render(<PlanDetail id="P-1" row={null} asOf="x" onBack={() => {}} />);
+  act(() => selection.set({ range: [1, 2] }));
+  view.rerender(<PlanDetail id="P-2" row={null} asOf="x" onBack={() => {}} />);
+  expect(selection.get().range).toBeNull();
+});
