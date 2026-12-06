@@ -1,0 +1,301 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import Analysis from "./Analysis";
+import { coreGet } from "./core";
+import { inspector } from "./inspect";
+import { Inspector } from "./Inspector";
+import { selection } from "./kit/selection";
+import { toSec } from "./kit/format";
+import type { Analysis as Model } from "./kit/types";
+import { Shell } from "./Shell";
+import type { TodayModel } from "./useToday";
+import shellSource from "./Shell.tsx?raw";
+import example from "../../docs/design/ui-v2/analysis-contract.example.json";
+import today from "./contracts/today.regular.json";
+
+vi.mock("./core", () => ({ ack: vi.fn(), coreGet: vi.fn() }));
+
+// uPlot draws on a canvas, which jsdom lacks: a stand-in with its API and linear scales.
+const { made, FakeUPlot } = vi.hoisted(() => {
+  const made: { setScale: { mock: { calls: unknown[][] } } }[] = [];
+  class FakeUPlot {
+    static paths = { stepped: () => null };
+    over = document.createElement("div");
+    scales = { x: { min: 0, max: 1 }, y: { min: 0, max: 1 } };
+    destroy = vi.fn();
+    setSize = vi.fn();
+    redraw = vi.fn();
+    setScale = vi.fn((_: string, r: { min: number; max: number }) => (this.scales.x = r));
+    constructor(_opts: unknown, _data: unknown, target: HTMLElement) {
+      target.appendChild(this.over);
+      made.push(this);
+    }
+    valToPos(v: number, key: "x" | "y") {
+      const { min, max } = this.scales[key];
+      return ((v - min) / (max - min || 1)) * 500;
+    }
+    posToVal(px: number) {
+      const { min, max } = this.scales.x;
+      return min + (px / 500) * (max - min);
+    }
+  }
+  return { made, FakeUPlot };
+});
+vi.mock("uplot", () => ({ default: FakeUPlot }));
+
+const BANNED = /buy|sell|trade|send|execute|place/i;
+/** What a cell shows, without the screen reader's source and age. */
+const seen = (el: Element) => {
+  const c = el.cloneNode(true) as Element;
+  c.querySelectorAll(".sr-only").forEach((x) => x.remove());
+  return c.textContent;
+};
+const last = <T,>(xs: T[]) => xs[xs.length - 1];
+const copy = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
+const market = example.market as unknown as Model;
+/** Cold: a fresh install, every chart empty with the core's reason. */
+const cold: Model = { ...copy(market), charts: market.charts!.map((c) => ({ ...copy(c), state: "empty", state_text: "no history yet", n: 0, series: [], markers: [] })) };
+/** Stale: the breadth CSV stopped, its last points flagged stale. */
+const stale: Model = copy(market);
+stale.sources.breadth_csv.state = "stale";
+stale.charts![0].series[0].flag = [0, 0, 3, 1];
+// The core's goldens, once it writes them (PH_WRITE_GOLDENS), plus the contract's own example.
+const goldens = import.meta.glob("./contracts/analysis.market.*.json", { eager: true, import: "default" }) as Record<string, Model>;
+const views: [string, Model][] = [["example", market], ["cold", cold], ["stale", stale], ...Object.entries(goldens)];
+
+beforeEach(() => {
+  vi.mocked(coreGet).mockReset();
+});
+afterEach(() => {
+  cleanup();
+  selection.clear();
+  inspector.show(null);
+  made.length = 0;
+});
+
+async function show(a: Model, onPlan = vi.fn()) {
+  vi.mocked(coreGet).mockResolvedValue(a);
+  const view = render(
+    <>
+      <Analysis asOf="t" onPlan={onPlan} />
+      <Inspector />
+    </>,
+  );
+  await waitFor(() => expect(view.container.querySelector(".kit-frame, .analysis [role=tabpanel] .kit-blank")).toBeTruthy());
+  const lanes = (a.charts ?? []).filter((c) => c.kind === "lanes" && c.state !== "empty").flatMap((c) => c.series.filter((s) => s.t?.length && s.mark !== "state"));
+  if (lanes.length) await waitFor(() => expect(made.length).toBe(lanes.length));
+  return view.container;
+}
+
+describe.each(views)("%s", (_, a) => {
+  test("renders every chart in its frame, with Show as table and AI off, and the disclaimer", async () => {
+    const el = await show(a);
+    expect(vi.mocked(coreGet)).toHaveBeenCalledWith("/analysis/market");
+    const frames = el.querySelectorAll(".kit-frame");
+    expect(frames).toHaveLength(a.charts!.length);
+    frames.forEach((f, k) => {
+      expect(f.querySelector(".label")!.textContent).toContain(a.charts![k].title);
+      expect(f.textContent).toContain("AI off");
+      if (a.charts![k].state !== "empty") expect(within(f as HTMLElement).getByRole("button", { name: "Show as table" })).toBeTruthy();
+      else expect(f.textContent).toContain(a.charts![k].state_text);
+    });
+    expect(el.textContent).toContain("Analysis and education, not financial advice.");
+  });
+
+  test("no banned word, no green, no arrow or triangle marks", async () => {
+    const el = await show(a);
+    const said = [el.textContent, ...[...el.querySelectorAll("[aria-label], [title]")].map((e) => `${e.getAttribute("aria-label")} ${e.getAttribute("title")}`)].join("\n");
+    expect(said).not.toMatch(BANNED);
+    expect(el.innerHTML).not.toMatch(/green/i);
+    for (const svg of el.querySelectorAll("svg")) expect(svg.outerHTML).not.toMatch(/<(polygon|marker|text)|[▲▼◀▶△▽]/);
+  });
+
+  test("every value has its source and age, on screen and in the table", async () => {
+    const el = await show(a);
+    for (const v of el.querySelectorAll(".pv")) {
+      expect(v.getAttribute("data-src")).toBeTruthy();
+      expect(v.getAttribute("data-age")).toMatch(/^\d+[smhd]$/);
+    }
+    for (const c of el.querySelectorAll("button.mk-cell")) expect(c.getAttribute("title")).toMatch(/ · .+ · \d+[smhd]$/);
+    for (const f of el.querySelectorAll<HTMLElement>(".kit-frame")) {
+      const show = within(f).queryByRole("button", { name: "Show as table" });
+      if (!show) continue;
+      fireEvent.click(show);
+      const heads = [...f.querySelectorAll("th")].map((h) => h.textContent);
+      expect(heads).toEqual(expect.arrayContaining(["Source", "Age"]));
+      for (const r of f.querySelectorAll("tbody tr")) expect(r.children[4].textContent).toMatch(/^\d+[smhd]$|^\w/);
+    }
+  });
+});
+
+test("cold reads honestly: each chart says why it is empty, and nothing is drawn", async () => {
+  const el = await show(cold);
+  expect(el.querySelectorAll(".kit-blank")).toHaveLength(cold.charts!.length);
+  expect(el.querySelectorAll(".mk-cell, .kit-time")).toHaveLength(0);
+  expect(made).toHaveLength(0);
+});
+
+test("the core not reachable reads as such, with no data", async () => {
+  vi.mocked(coreGet).mockRejectedValue("core not reachable");
+  render(<Analysis asOf="t" onPlan={vi.fn()} />);
+  expect(await screen.findByText("Market view not read: core not reachable")).toBeTruthy();
+  expect(document.querySelector(".kit-frame")).toBeNull();
+});
+
+test("the board is one lane per series on one shared axis; the crosshair and brush move every lane", async () => {
+  const el = await show(market);
+  const board = market.charts![0];
+  const lanes = el.querySelectorAll(".mk-lane");
+  expect(lanes).toHaveLength(board.series.length);
+  // One axis: every lane's x scale spans the chart's from–to, whatever its own data covers.
+  const span = { min: toSec(board.x!.from), max: toSec(board.x!.to) };
+  await waitFor(() => made.forEach((u) => expect(last(u.setScale.mock.calls)).toEqual(["x", span])));
+  // Only the bottom lane carries the dates.
+  expect(lanes[0].querySelector(".kit-xtick")).toBeNull();
+  expect(lanes[lanes.length - 1].querySelector(".kit-xtick")).toBeTruthy();
+  const at = toSec("2026-11-26");
+  act(() => selection.set({ cursor: at }));
+  expect(el.querySelectorAll(".kit-xhair")).toHaveLength(lanes.length);
+  // A brush in the first lane zooms them all.
+  const hit = lanes[0].querySelector<HTMLElement>(".kit-hit")!;
+  hit.getBoundingClientRect = () => ({ left: 0 }) as DOMRect;
+  fireEvent.pointerDown(hit, { button: 0, clientX: 100 });
+  fireEvent.pointerMove(hit, { clientX: 400 });
+  fireEvent.pointerUp(hit);
+  const range = selection.get().range!;
+  expect(range).not.toBeNull();
+  for (const u of made) expect(last(u.setScale.mock.calls)).toEqual(["x", { min: range[0], max: range[1] }]);
+});
+
+test("the heatmap prints every value with n hidden rules; a no-data cell is dashed with its word", async () => {
+  const el = await show(market);
+  const frame = el.querySelectorAll(".kit-frame")[1];
+  const cells = [...frame.querySelectorAll(".mk-cell")];
+  expect(cells.map(seen)).toEqual(["29%", "31%", "41%", "39%", "18%", "no data"]);
+  expect(frame.querySelector(".mk-cell.dashed .mk-dash")).toBeTruthy();
+});
+
+test("correlation prints signed values with n, and hides any pair under 30 shared sessions", async () => {
+  const a = copy(market);
+  const s = a.charts![2].series[0];
+  s.v = [0.81, -0.22, 0.5];
+  s.flag = [0, 0, 0]; // even with a value, n 12 is never shown
+  const el = await show(a);
+  const cells = [...el.querySelectorAll(".kit-frame")[2].querySelectorAll(".mk-cell")];
+  expect(cells.map(seen)).toEqual(["+0.81n 58", "−0.22n 41", "n 12"]);
+  expect(cells[2].classList.contains("dashed")).toBe(true);
+  expect(cells[2].getAttribute("aria-label")).toContain("12 shared sessions, under 30, no value shown");
+  expect(el.textContent).not.toContain("0.50");
+});
+
+test("a missing pair is a dashed no-feed cell", async () => {
+  const a = copy(market);
+  const s = a.charts![2].series[0];
+  for (const k of ["a", "b", "v", "n", "flag"] as const) (s[k] as unknown[]).pop();
+  const el = await show(a);
+  const frame = el.querySelectorAll(".kit-frame")[2];
+  expect(within(frame as HTMLElement).getByRole("gridcell", { name: "BTC-USD and AMD: no feed" })).toBeTruthy();
+});
+
+test("light text on ramp steps 4 and 5, where ink fails contrast", async () => {
+  const el = await show(market);
+  const dark = el.querySelector<HTMLElement>('.mk-cell[data-step="5"]')!; // AMD and NVDA, +0.81
+  expect(dark.textContent).toContain("+0.81");
+  const css = (await import("./analysis.css?raw")).default;
+  expect(css).toMatch(/\.mk-cell\[data-step="4"\], \.mk-cell\[data-step="5"\] \{ color: var\(--content\); \}/);
+  expect(el.querySelector('.mk-cell[data-step="1"]')!.textContent).toContain("18%"); // low steps keep ink
+});
+
+test("selecting a cell or an event opens its record in the inspector", async () => {
+  const el = await show(market);
+  fireEvent.click(el.querySelector<HTMLElement>('.mk-cell[data-step="5"]')!);
+  const insp = screen.getByLabelText("Inspector");
+  expect(insp.textContent).toContain("AMD and NVDA");
+  expect(insp.textContent).toContain("Finnhub and Coinbase closes");
+  fireEvent.click(screen.getByRole("button", { name: "CRM earnings, after the close, opens its record in the inspector" }));
+  expect(insp.textContent).toContain("CRM earnings, after the close");
+  await waitFor(() => expect(vi.mocked(coreGet)).toHaveBeenCalledWith(`/record/${encodeURIComponent("tape:finnhub:2026-12-01:5f2c")}`));
+});
+
+test("an event's touches chips: held and watchlist names, and a plan chip opens the plan", async () => {
+  const a = copy(market);
+  a.charts![3].markers![0].touches = { holdings: ["AMD"], plans: ["NVDA-1"], watchlist: ["CRM"] };
+  const onPlan = vi.fn();
+  const el = await show(a, onPlan);
+  const ev = el.querySelector(".mk-ev")!;
+  expect(ev.textContent).toContain("touches");
+  expect(ev.textContent).toContain("● AMD");
+  fireEvent.click(within(ev as HTMLElement).getByRole("button", { name: "your plan NVDA-1, opens it in Your plans" }));
+  expect(onPlan).toHaveBeenCalledWith("NVDA-1");
+});
+
+test("Me says honestly it comes in step 5, with no data", async () => {
+  await show(market);
+  fireEvent.click(screen.getByRole("tab", { name: "Me" }));
+  expect(screen.getByRole("tab", { name: "Me" }).getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("tabpanel").textContent).toBe("Coming in step 5 · needs your entries and exits.");
+  fireEvent.keyDown(screen.getByRole("tab", { name: "Me" }), { key: "ArrowRight" });
+  expect(screen.getByRole("tab", { name: "Market" }).getAttribute("aria-selected")).toBe("true");
+});
+
+test("⌘7 opens Analysis, loaded lazily; Today is unchanged and never asks for the market", async () => {
+  expect(shellSource).toMatch(/lazy\(\(\) => import\("\.\/Analysis"\)\)/);
+  expect(shellSource).not.toMatch(/from "\.\/Analysis"/);
+  vi.mocked(coreGet).mockImplementation((p: string) => (p === "/analysis/market" ? Promise.resolve(market) : new Promise(() => {})) as never);
+  const model = today as unknown as TodayModel;
+  render(<Shell model={model} />);
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(model.verdict.text);
+  expect(vi.mocked(coreGet)).not.toHaveBeenCalledWith("/analysis/market");
+  act(() => void fireEvent.keyDown(window, { key: "7", metaKey: true }));
+  expect(await screen.findByRole("tab", { name: "Market" })).toBeTruthy();
+  await waitFor(() => expect(vi.mocked(coreGet)).toHaveBeenCalledWith("/analysis/market"));
+});
+
+test("a plan chip goes to Your plans with that plan open", async () => {
+  const a = copy(market);
+  a.charts![3].markers![0].touches = { holdings: [], plans: ["NVDA-1"], watchlist: [] };
+  vi.mocked(coreGet).mockImplementation((p: string) => (p === "/analysis/market" ? Promise.resolve(a) : new Promise(() => {})) as never);
+  render(<Shell model={today as unknown as TodayModel} />);
+  act(() => void fireEvent.keyDown(window, { key: "7", metaKey: true }));
+  fireEvent.click(await screen.findByRole("button", { name: "your plan NVDA-1, opens it in Your plans" }));
+  expect(screen.getByRole("button", { current: "page" }).textContent).toContain("Your plans");
+  await waitFor(() => expect(vi.mocked(coreGet)).toHaveBeenCalledWith("/analysis/plan/NVDA-1"));
+});
+
+test("event dates are the day the core gives, with no made-up clock time", async () => {
+  const el = await show(goldens["./contracts/analysis.market.regular.json"]);
+  const crwd = [...el.querySelectorAll(".mk-ev")].find((r) => r.textContent!.includes("CRWD"))!;
+  expect(crwd.querySelector(".mk-when")!.textContent).toBe("Wed 2 Dec");
+  fireEvent.click(within(crwd as HTMLElement).getByRole("button", { name: /^CRWD earnings/ }));
+  const insp = screen.getByLabelText("Inspector");
+  expect(insp.textContent).toContain("WhenWed 2 DecKind");
+});
+
+test("each grid is one Tab stop; arrows, Home and End move inside it", async () => {
+  const el = await show(market);
+  const grids = el.querySelectorAll<HTMLElement>('[role="grid"]');
+  expect(grids).toHaveLength(2);
+  for (const g of grids) expect(g.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+  const heat = grids[0];
+  expect(heat.querySelectorAll('[role="columnheader"]').length).toBeGreaterThan(1);
+  expect(heat.querySelectorAll('[role="rowheader"]').length).toBeGreaterThan(0);
+  const start = heat.querySelector<HTMLElement>('[tabindex="0"]')!;
+  expect(start.dataset.rc).toMatch(/^0\|/); // the top row, newest week
+  start.focus();
+  fireEvent.keyDown(start, { key: "Home" });
+  expect((document.activeElement as HTMLElement).dataset.rc).toBe("0|0");
+  fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+  expect((document.activeElement as HTMLElement).dataset.rc).toBe("1|0");
+  fireEvent.keyDown(document.activeElement!, { key: "End" });
+  const end = document.activeElement as HTMLElement;
+  expect(end.getAttribute("tabindex")).toBe("0");
+  expect(heat.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+  const mat = grids[1];
+  expect(mat.querySelector<HTMLElement>('[tabindex="0"]')!.dataset.rc).toBe("1|0");
+});
+
+test("heatmap row labels stay pinned, and Alt's source and age take the cell's own colour", async () => {
+  const css = (await import("./analysis.css?raw")).default;
+  expect(css).toMatch(/\.mk-scroll \.mk-row \{ position: sticky; left: 0;/);
+  expect(css).toMatch(/:root\.prov \.mk-cell \.pv\[data-src\]::after \{[^}]*color: inherit;/);
+});
