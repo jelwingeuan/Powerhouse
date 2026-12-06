@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
  * rejects with a plain reason, e.g. "core not reachable".
  */
 
-/** Reads an analysis view ("/analysis/posture"); the Rust side refuses any other path. */
+/** Reads an analysis view ("/analysis/posture") or a record ("/record/J-2231"); the Rust side refuses any other path. */
 export const coreGet = <T>(path: string) => invoke<string>("core_get", { path }).then((body) => JSON.parse(body) as T);
 
 /** Acknowledges a Needs you row ("alert:5"), as a phone ack does. */
