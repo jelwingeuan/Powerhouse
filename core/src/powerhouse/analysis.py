@@ -2,25 +2,31 @@
 
 One envelope per view (schema powerhouse.analysis/1, the contract drafted in
 docs/design/ui-v2/analysis-contract.example.json). A point's source is its series' src (or
-srcs[i]) in sources{}, its age as_of minus asof[i]; flag[i] indexes "flags". Only posture
-is built: up to 90 New York trading days of posture calls from the journal, the session's
-last call each day, as the exposure ceiling (a step series) and the verdict (a state series),
-with each flip of the verdict as a marker. A call with too few inputs has no ceiling and
+srcs[i]) in sources{}, its age as_of minus asof[i]; flag[i] indexes "flags". Built:
+plan/{plan_id} (see plan()), and posture: up to 90 New York trading days of posture calls
+from the journal, the session's last call each day, as the exposure ceiling (a step
+series) and the verdict (a state series), with each flip of the verdict as a marker. A call with too few inputs has no ceiling and
 reads "no data". Only the live tail is flagged: stale when the last call is past its limit,
 blind while a posture input's feed is blind; the points before it keep theirs. Every string
 passes render's guard (a banned word is withheld), with raw skill IDs as display labels.
 """
 
+import functools
+import hashlib
+import json
 import os
 import re
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
-from powerhouse import render
+from powerhouse import bars, render
 from powerhouse.clock import NEW_YORK, add_trading_days
+from powerhouse.feeds import load_feeds
+from powerhouse.outcomes import NO_PRICE
 from powerhouse.posture import INPUTS, NOT_ENOUGH
 from powerhouse.router import age
 from powerhouse.skills import VENDOR
+from powerhouse.watchers import ITEM, wilder_atr
 
 SCHEMA = "powerhouse.analysis/1"
 FLAGS = ["ok", "stale", "blind", "no data", "expired"]
@@ -197,6 +203,317 @@ def posture(data_dir: Path, now: datetime, frm: date | None = None,
                                  now, limit="1 trading day", stale_at=stale_at, state=state,
                                  since=since, note=note)}
     return envelope("posture", now, frm, to, render._banner(status, lag), sources, [chart])
+
+
+PLAN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
+TAPE = ("edgar", "halts", "finnhub", "coinbase", "kraken")  # sources a ref may name
+# Tape feeds in words, for sources and records alike (a raw feed name may trip the guard).
+FEED = {"getcurrent": "current filings", "tradehalts": "halts list",
+        "earnings": "earnings calendar", "trade": "regular-session prints", "ticker": "ticks"}
+REF = re.compile(rf"J-[0-9]{{1,18}}|override:[0-9]{{1,18}}|plan:{PLAN_ID.pattern}@[0-9]{{1,9}}"
+                 rf"|tape:(?:{'|'.join(TAPE)}):[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}:[0-9a-f]{{{bars.SHA}}}")
+DAYS = 365  # a plan chart's widest window, in calendar days
+HALT = {"LUDP": "volatility pause", "LUDS": "volatility pause", "T1": "news pending",
+        "T2": "news released", "H10": "SEC suspension"}
+HOUR = {"bmo": ", before the open", "amc": ", after the close"}
+NO_HISTORY = "no history yet"
+
+
+def _iso(ts: str) -> str:
+    return render._ts(ts).astimezone(UTC).isoformat(timespec="seconds")
+
+
+def _day(d: date) -> str:
+    return f"{d:%a} {d.day} {d:%b}"
+
+
+def _lic(feeds: dict, name: str) -> dict:
+    lic = feeds[name]["licence"]
+    return {k: lic[k] for k in ("personal_ok", "no_train", "purge_on_cancel")}
+
+
+def _span(frm: date, last: date):
+    while frm <= last:
+        yield frm
+        frm += timedelta(days=1)
+
+
+def _tape_markers(data: Path, symbol: str, frm: date, x_to: date, now: datetime) -> list:
+    """Filings (EDGAR, by the SEC's CIK map), halts and Finnhub earnings dates for symbol,
+    the newest version of each, received by now."""
+    try:
+        sec = json.loads((data / "cache" / "sec" / "company_tickers.json").read_bytes())
+        ciks = sorted(f"{int(r['cik_str']):010d}" for r in sec.values() if r["ticker"] == symbol)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):  # no map yet
+        ciks = []
+    wanted = (("edgar", "getcurrent", ciks), ("halts", "tradehalts", [symbol]),
+              ("finnhub", "earnings", [symbol]))
+    seen: dict = {}
+    for day in _span(frm - timedelta(days=1), now.astimezone(UTC).date()):
+        for source, feed, symbols in wanted:
+            if not symbols:
+                continue
+            for rec in bars.records(data, source, day, symbols, feed):
+                try:
+                    if render._ts(rec["received_ts"]) > now:
+                        continue
+                    p = rec["payload"]
+                    key = (source, p["id"] if source == "edgar" else (p["HaltDate"], p["HaltTime"])
+                           if source == "halts" else (p["year"], p["quarter"]))
+                    seen[key] = (source, day, rec)  # later records replace earlier ones
+                except (KeyError, TypeError, ValueError):
+                    continue
+    out = []
+    for source, day, rec in seen.values():
+        p, asof = rec["payload"], _iso(rec["received_ts"])
+        try:
+            if source == "finnhub":
+                t, kind, src = date.fromisoformat(p["date"]).isoformat(), "earnings", "finnhub_cal"
+                label = "earnings" + HOUR.get(p.get("hour"), "")
+            else:
+                t, src = _iso(rec["source_ts"]), source
+                if source == "edgar":
+                    items = ", ".join(dict.fromkeys(ITEM.findall(p.get("summary") or "")))
+                    kind, label = "filing", p["form"] + (f" item {items}" if items else "")
+                else:
+                    code = p.get("ReasonCode") or ""
+                    kind, label = "halt", f"halt · {HALT.get(code, code or 'reason not given')}"
+        except (KeyError, TypeError, ValueError):
+            continue
+        if frm.isoformat() <= t[:10] <= x_to.isoformat():
+            out.append({"t": t, "kind": kind, "label": label, "src": src, "asof": asof,
+                        "ref": bars.ref(rec["source"], day, rec["sha256"]), "symbols": [symbol]})
+    return out
+
+
+def _journal_markers(journal: Path, versions: list, frm: date, x_to: date) -> list:
+    """Each plan version, rule check and override of the plan, from your journal."""
+    pid, symbol = versions[-1]["id"], versions[-1]["symbol"]
+    out = []
+    for v in versions:
+        label = "plan written" if v["version"] == 1 else (
+            "plan removed from plans.yaml" if v["stage"] == "invalidated"
+            else f"plan edited, version {v['version']}")
+        out.append(("journal", v["written_ts"], label, f"plan:{pid}@{v['version']}"))
+    for r in render._rows(journal, "SELECT id, ts, verdict, reasoning FROM calls"
+                          " WHERE kind = 'rule_check' AND subject = ? ORDER BY id", (symbol,)):
+        try:
+            if json.loads(r["reasoning"]).get("plan") != pid:
+                continue
+        except (ValueError, TypeError, AttributeError):
+            continue
+        out.append(("journal", r["ts"], f"rule check, {r['verdict']}", f"J-{r['id']}"))
+    for r in render._rows(journal, "SELECT id, ts, gate FROM overrides WHERE plan_id = ?"
+                          " ORDER BY id", (pid,)):
+        out.append(("override", r["ts"], f"override, {r['gate']} gate", f"override:{r['id']}"))
+    return [{"t": _iso(ts), "kind": kind, "label": label, "src": "journal", "asof": _iso(ts),
+             "ref": ref, "symbols": [symbol]} for kind, ts, label, ref in out
+            if frm.isoformat() <= _iso(ts)[:10] <= x_to.isoformat()]
+
+
+def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None = None, *,
+         plan_id: str) -> dict:
+    """One plan's chart: daily close and range from your tape, your levels and markers, no
+    indicators. The live last price is not here: the app joins /today's closest[plan_id].
+    Raises LookupError for a plan the journal doesn't have."""
+    data = Path(data_dir)
+    journal = data / "state" / "journal.db"
+    versions = [dict(r) for r in render._rows(
+        journal, "SELECT * FROM plans WHERE id = ? ORDER BY version", (plan_id,))]
+    if not versions:
+        raise LookupError(plan_id)
+    p, feeds = versions[-1], load_feeds()
+    symbol = p["symbol"]
+    pairs = {s.replace("/", "-") for n in render.CRYPTO for s in feeds[n].get("symbols") or []}
+    crypto = symbol in pairs
+    today = now.astimezone(UTC).date() if crypto else now.astimezone(NEW_YORK).date()
+    to = to or today
+    first = to - timedelta(days=DAYS)
+    frm = max(frm or first, first)
+    expires = date.fromisoformat(p["expiry_day"]) if p["expiry_day"] else None
+    x_to = max(to, expires) if expires else to
+
+    rows = bars.daily(data, symbol, crypto, frm, to, now)
+    status, lag = render._feeds(data, now)
+    watched = render.CRYPTO if crypto else ("finnhub",)
+    live = bool(rows) and to >= today
+    last = date.fromisoformat(rows[-1]["day"]) if rows else None
+    if not last:
+        stale_at = None
+    elif crypto:  # a day's limit: stale once the UTC day after the last bar is over
+        stale_at = datetime.combine(last + timedelta(days=2), time(), UTC)
+    else:  # as posture: from the start of the day after the session that follows
+        stale_at = render._ts(_utc(add_trading_days(last, 1) + timedelta(days=1)))
+    flag = [0] * len(rows)
+    state, since, note, said = "ok", None, None, None
+    blind = [n for n in watched if live and n in status and status[n]["blind"]]
+    if blind and len(blind) == len([n for n in watched if n in status]):
+        state, flag[-1] = "blind", BLIND
+        ticks = [render._ts(status[n]["last_tick"]) for n in blind if status[n]["last_tick"]]
+        since = min(ticks).astimezone(UTC).isoformat(timespec="seconds") if ticks else None
+        names = ", ".join(render.LABEL[n] for n in blind)
+        note, said = f"price feed blind: {names}", f"Blind · {names}"
+    elif live and now >= stale_at:
+        state, flag[-1], since = "stale", STALE, stale_at.isoformat()
+        note, said = f"no bar after {_day(last)}", f"Stale · last bar {_day(last)}"
+
+    sources = {}
+    tape = "your tape, daily bars from " + (
+        "ticks by UTC day" if crypto else "regular-session prints")
+    for name in dict.fromkeys([r["src"] for r in rows] or [watched[0]]):
+        mine = [r for r in rows if r["src"] == name]
+        tail = bool(rows) and rows[-1]["src"] == name
+        lic = feeds[name]["licence"]
+        empty = None if rows else NO_HISTORY if crypto or name in status else NO_PRICE
+        sources[name] = source(
+            render.LABEL[name], tape, mine[-1]["asof"] if mine else None, now,
+            limit="1 day" if crypto else "1 trading day", stale_at=stale_at if tail else None,
+            state=(state if tail else "ok") if rows else "no data",
+            since=since if tail else None, licence=_lic(feeds, name),
+            note=(note if tail else None) or empty or (
+                f"purged if the {render.LABEL[name]} key is cancelled"
+                if lic["purge_on_cancel"] else None))
+
+    at, ref = _iso(p["written_ts"]), f"plan:{plan_id}@{p['version']}"
+    written = date.fromisoformat(_iso(p["written_ts"])[:10]) if crypto else \
+        render._ts(p["written_ts"]).astimezone(NEW_YORK).date()
+    long = p["side"] == "LONG"
+    breached = any(r["l"] <= p["stop"] if long else r["h"] >= p["stop"] for r in rows
+                   if date.fromisoformat(r["day"]) > written)  # whole days after it was written
+    mine = {"src": "plan", "asof": at, "ref": ref}
+    levels = [{"kind": "entry_zone", "lo": p["entry_lo"], "hi": p["entry_hi"],
+               "label": "your entry zone", **mine},
+              {"kind": "stop", "value": p["stop"], "label": "your stop", **mine,
+               "breached": breached}]
+    if p["target"] is not None:
+        levels.append({"kind": "target", "value": p["target"], "label": "your target", **mine})
+    if p["invalidation"]:
+        try:
+            value = float(p["invalidation"])
+        except ValueError:  # free text: shown, never drawn
+            value = None
+        levels.append({"kind": "invalidation", "value": value, "text": p["invalidation"],
+                       "label": "your invalidation", **mine})
+    atr = wilder_atr([{"date": r["day"], "high": r["h"], "low": r["l"], "close": r["c"]}
+                      for r in rows])
+    rail = {**render._rail(p["side"], p["stop"], p["entry_lo"], p["entry_hi"], p["target"],
+                           None),
+            "atr": round(atr, 6) if atr else None, "atr_src": rows[-1]["src"] if atr else None}
+
+    markers = sorted(_journal_markers(journal, versions, frm, x_to)
+                     + _tape_markers(data, symbol, frm, x_to, now), key=lambda m: m["t"])
+    for m in markers:
+        if m["src"] in sources:
+            continue
+        newest = max(x["asof"] for x in markers if x["src"] == m["src"])
+        if m["src"] == "journal":
+            sources["journal"] = source("your journal", "plan versions, rule checks, overrides",
+                                        newest, now)
+        else:
+            name = "finnhub" if m["src"] == "finnhub_cal" else m["src"]
+            feed = FEED[{"edgar": "getcurrent", "halts": "tradehalts",
+                         "finnhub": "earnings"}[name]]
+            sources[m["src"]] = source(render.LABEL[name], feed, newest, now,
+                                       licence=_lic(feeds, name))
+    sources["plan"] = source(f"your plan {plan_id}, version {p['version']}", "plans.yaml", at,
+                             now)
+
+    precision = 2 if not rows or min(r["l"] for r in rows) >= 1 else 6
+    srcs = [r["src"] for r in rows]
+    series = {"id": "price_1d", "label": "Price, daily", "mark": "ohlc", "unit": "price",
+              "precision": precision, "src": srcs[-1] if rows else watched[0],
+              "t": [r["day"] for r in rows], **{k: [r[k] for r in rows] for k in "ohlc"},
+              "asof": [r["asof"] for r in rows], "srcs": srcs if len(set(srcs)) > 1 else None,
+              "refs": [r["ref"] for r in rows], "flag": flag if any(flag) else None}
+    if rows:
+        head = f"{symbol}: {_n(len(rows), 'day')} on your tape since " \
+            f"{_day(date.fromisoformat(rows[0]['day']))}"
+        if breached:
+            head += " · your stop was crossed"
+        if said:
+            head = f"{said} · {head}"
+        chart_state, text = "ok", "daily close and range from your tape, no indicators"
+    else:
+        chart_state = "empty"
+        text = NO_HISTORY if crypto or "finnhub" in status else NO_PRICE
+        head = f"{symbol}: {text}"
+    chart = {"id": "plan.price", "title": "Daily close and range, your levels",
+             "headline": head, "kind": "price",
+             "x": {"kind": "day", "from": frm.isoformat(), "to": x_to.isoformat()},
+             "state": chart_state, "state_text": text, "n": len(rows), "series": [series],
+             "markers": markers, "table": {"caption": f"{symbol} by day"}}
+    model = envelope(f"plan/{plan_id}", now, frm, to, render._banner(status, lag), sources,
+                     [chart])
+    edits = sum(v["stage"] != "invalidated" for v in versions) - 1
+    model.update(_guard({
+        "plan": {"id": plan_id, "symbol": symbol, "side": p["side"], "stage": p["stage"],
+                 "version": p["version"], "written": _iso(versions[0]["written_ts"]),
+                 "edited": edits, "updated": at, "expires": p["expiry_day"],
+                 "thesis": p["thesis"]},
+        "levels": levels, "rail": rail}))
+    return model
+
+
+def find(view: str):
+    """The function serving a view name, or None."""
+    if view.startswith("plan/"):
+        pid = view.removeprefix("plan/")
+        return functools.partial(plan, plan_id=pid) if PLAN_ID.fullmatch(pid) else None
+    return VIEWS.get(view)
+
+
+def _own(feed: str, as_of: str, payload: dict) -> dict:
+    body = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return {"source": "your journal", "feed": feed, "symbol": payload.get("symbol") or
+            payload.get("subject"), "as_of": as_of, "received_ts": as_of,
+            "sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(), "licence": OWN,
+            "payload": payload, "note": None}
+
+
+def record(data_dir: Path, ref: str) -> dict | None:
+    """GET /record/{ref}: the L3 record behind a marker or point, None if there is none. A
+    vendor payload shows only where its licence allows relaying it (relay_ok); else it reads
+    "not shown" with the reason. Your own journal rows always show."""
+    data = Path(data_dir)
+    journal = data / "state" / "journal.db"
+    kind, _, rest = ref.partition(":") if not ref.startswith("J-") else ("J", "", ref[2:])
+    if kind == "J":
+        rows = render._rows(journal, "SELECT * FROM calls WHERE id = ?", (int(rest),))
+        if not rows:
+            return None
+        c = dict(rows[0])
+        inputs = render._rows(journal, "SELECT source, as_of, sha256 FROM inputs"
+                              " WHERE snapshot_id = ? ORDER BY id", (c["snapshot_id"],))
+        out = _own("calls", c["ts"], {k: c[k] for k in (
+            "kind", "subject", "verdict", "reasoning", "prob_pct", "snapshot_id")}
+            | {"inputs": [dict(i) for i in inputs]})
+    elif kind == "override":
+        rows = render._rows(journal, "SELECT * FROM overrides WHERE id = ?", (int(rest),))
+        out = _own("overrides", rows[0]["ts"], dict(rows[0])) if rows else None
+    elif kind == "plan":
+        pid, _, version = rest.rpartition("@")
+        rows = render._rows(journal, "SELECT * FROM plans WHERE id = ? AND version = ?",
+                            (pid, int(version)))
+        out = _own("plans.yaml", rows[0]["written_ts"], dict(rows[0])) if rows else None
+    else:
+        source, day, sha = rest.split(":")
+        try:
+            day = date.fromisoformat(day)
+        except ValueError:
+            return None
+        found = bars.records(data, source, day, sha=sha)
+        if not found:
+            return None
+        rec, lic = found[0], load_feeds()[source]["licence"]
+        shown = bool(lic.get("relay_ok"))
+        name = render.LABEL[source]
+        out = {"source": name, "feed": FEED.get(rec["feed"], rec["feed"]), "symbol": rec["symbol"],
+               "as_of": rec["source_ts"], "received_ts": rec["received_ts"],
+               "sha256": rec["sha256"], "licence": _lic({source: {"licence": lic}}, source),
+               "payload": rec["payload"] if shown else None,
+               "note": None if shown else f"not shown: the {name} licence is for personal use,"
+               " with no relaying of its data"}
+    return out and _guard({"ref": ref, **out})
 
 
 VIEWS = {"posture": posture}

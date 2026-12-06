@@ -14,7 +14,12 @@ refused, so no web page can make one.
 GET /analysis/{view}?from=&to= (New York dates) serves an analysis view (analysis.py),
 computed off the event loop and cached until its input files or the minute change, with an
 ETag (If-None-Match gets a 304). Like the writes, it refuses a browser Origin other than
-the app's own. Views not built yet answer 404.
+the app's own. Views not built yet, and plans the journal doesn't have, answer 404.
+
+GET /record/{ref} serves the L3 record behind a marker or a point (analysis.record): a
+journal row, or a tape record with its payload only where its licence allows relaying it.
+Read-only, with the same token and Origin rule; a ref outside analysis.REF answers 400, an
+unknown one 404.
 """
 
 import asyncio
@@ -70,10 +75,11 @@ def _match(given: str, token: str) -> bool:
 
 @web.middleware
 async def _origin(request: web.Request, handler):
-    """Writes (every POST) and /analysis reads: a request with an Origin must come from the
+    """Writes (every POST) and /analysis and /record reads: a request with an Origin must come from the
     app's webview, and its CORS preflight (which carries no token) is answered here. No
     Origin: not a browser."""
-    if request.method not in ("POST", "OPTIONS") and not request.path.startswith("/analysis/"):
+    if request.method not in ("POST", "OPTIONS") and not request.path.startswith(
+            ("/analysis/", "/record/")):
         return await handler(request)
     origin = request.headers.get("Origin")
     if (origin is not None and origin not in TAURI) or (request.method == "OPTIONS" and not origin):
@@ -142,7 +148,7 @@ def _answer(app: web.Application, view: str, frm, to, now: datetime) -> tuple[by
     hit = app[CACHE].get(view)
     if hit and hit[0] == key:
         return hit[1], hit[2]
-    model = analysis.VIEWS[view](app[DATA], now, frm, to)
+    model = analysis.find(view)(app[DATA], now, frm, to)  # LookupError: no such plan
     body = json.dumps(model, ensure_ascii=False).encode("utf-8")
     etag = f'"{hashlib.sha256(body).hexdigest()[:32]}"'
     app[CACHE][view] = (key, body, etag)
@@ -151,8 +157,8 @@ def _answer(app: web.Application, view: str, frm, to, now: datetime) -> tuple[by
 
 async def _analysis(request: web.Request) -> web.Response:
     view = request.match_info["view"]
-    if view not in analysis.VIEWS:
-        return _no(404, "Not built yet.")
+    if analysis.find(view) is None:
+        return _no(404, "No such plan." if view.startswith("plan/") else "Not built yet.")
     now = datetime.now(UTC)
     try:
         frm, to = (date.fromisoformat(request.query[k]) if k in request.query else None
@@ -163,12 +169,25 @@ async def _analysis(request: web.Request) -> web.Response:
         return _no(400, "from and to must fall between 1990 and 2100.")
     if frm and frm > (to or now.astimezone(NEW_YORK).date()):
         return _no(400, "from is after to.")
-    body, etag = await asyncio.to_thread(_answer, request.app, view, frm, to, now)
+    try:
+        body, etag = await asyncio.to_thread(_answer, request.app, view, frm, to, now)
+    except LookupError:
+        return _no(404, "No such plan.")
     asked = request.headers.get("If-None-Match", "").split(",")
     if etag in (a.strip().removeprefix("W/") for a in asked):
         return web.Response(status=304, headers={"ETag": etag})
     return web.Response(body=body, content_type="application/json", charset="utf-8",
                         headers={"ETag": etag})
+
+
+async def _record(request: web.Request) -> web.Response:
+    ref = request.match_info["ref"]
+    if not analysis.REF.fullmatch(ref):
+        return _no(400, "Not a record reference.")
+    rec = await asyncio.to_thread(analysis.record, request.app[DATA], ref)
+    if rec is None:
+        return _no(404, "No such record.")
+    return web.json_response(rec)
 
 
 def ack(data_dir: Path, rid: int, now: datetime) -> int:
@@ -270,6 +289,7 @@ async def start(data_dir: Path, prices: dict | None = None, port: int | None = N
     app.router.add_get("/today", _today)
     app.router.add_get("/ws", _ws)
     app.router.add_get("/analysis/{view:.+}", _analysis)
+    app.router.add_get("/record/{ref}", _record)
     app.router.add_post("/ack/{id}", _ack)
     app.router.add_post("/mode/safer", _safer)
     app.cleanup_ctx.append(_pusher)
