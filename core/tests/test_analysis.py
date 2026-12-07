@@ -214,7 +214,9 @@ def test_analysis_takes_the_token_and_the_app_origin_and_answers_304_on_its_etag
         for query in ("?from=2026-13-01", "?from=2026-12-02&to=2026-12-01", "?to=9999-12-31"):
             async with s.get(posture + query, headers=auth) as r:
                 assert r.status == 400
-        for view in ("market", "me", "health"):
+        async with s.get(f"{url}/analysis/market", headers={**auth, "Origin": APP}) as r:
+            assert r.status == 200 and (await r.json())["view"] == "market"
+        for view in ("me", "health"):
             async with s.get(f"{url}/analysis/{view}", headers=auth) as r:
                 assert (r.status, await r.json()) == (404, {"error": "Not built yet."})
         async with s.get(f"{url}/analysis/plan/P-0142", headers=auth) as r:

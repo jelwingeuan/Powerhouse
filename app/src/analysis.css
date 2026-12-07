@@ -1,0 +1,48 @@
+/* Analysis (⌘7). Grey ramp cells per mockup A, every value printed; light text on steps 4–5,
+   where ink fails contrast. Nothing animates. */
+.analysis { max-width: 1100px; padding: 0 20px 20px; }
+.mk-tabs { display: flex; gap: 4px; margin: 8px 0 4px; }
+.mk-tabs button { font: inherit; padding: 4px 16px; border: 1px solid var(--hairline); border-radius: 6px; background: none; color: var(--ink); }
+.mk-tabs button[aria-selected="true"] { background: color-mix(in srgb, var(--ink) 10%, transparent); font-weight: 600; }
+.mk-tabs button:focus-visible, .mk-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.mk-lane { margin-top: 10px; }
+.mk-lane-label { font-size: var(--meta); font-weight: 400; color: var(--ink-2); margin: 0 0 2px; }
+.mk-lane-label .strong { font-weight: 600; color: var(--ink); }
+.mk-marks { margin-top: 26px; }
+
+.mk-scroll { overflow-x: auto; margin-top: 8px; }
+.mk-grid { display: grid; gap: 2px; width: max-content; font-variant-numeric: tabular-nums; }
+.mk-tr { display: contents; }
+.mk-col { text-align: center; white-space: nowrap; padding-bottom: 2px; }
+.mk-row { display: flex; align-items: center; padding-right: 8px; white-space: nowrap; }
+.mk-scroll .mk-row { position: sticky; left: 0; z-index: 1; background: var(--content); }
+.mk-diag { display: flex; align-items: center; justify-content: center; }
+.mk-cell { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 40px;
+  padding: 2px; border: 0; background: none; font: inherit; color: var(--ink); text-align: center; }
+.mk-ramp { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.mk-cell > :not(svg) { position: relative; }
+.mk-dash { fill: none; stroke: var(--ink-off); stroke-dasharray: 2 2; }
+.mk-cell[data-step="4"], .mk-cell[data-step="5"] { color: var(--content); }
+.mk-cell .n, .mk-cell .word { font-size: var(--meta); }
+.mk-cell .word { color: var(--ink-2); }
+:root.prov .mk-cell .pv[data-src]::after { display: block; content: attr(data-src) " · " attr(data-age); color: inherit; }
+.mk-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin-top: 8px; }
+.mk-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.mk-legend .mk-ramp { position: static; width: 22px; height: 10px; }
+
+.mk-events { margin-top: 8px; }
+.mk-ev { flex-wrap: wrap; gap: 4px 12px; border-bottom: 1px solid var(--hairline); padding: 4px 0; }
+.mk-when { width: 11ch; }
+.mk-what { flex: 1; min-width: 16ch; }
+.mk-touch { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.tkc { font: inherit; font-size: var(--meta); font-weight: 600; letter-spacing: 0.04em; border: 1px solid var(--hairline); border-radius: 4px;
+  padding: 0 5px; line-height: 16px; background: none; color: var(--ink); }
+.tkc.held { border-color: var(--ink-2); }
+button.tkc { color: var(--link-ink); }
+
+@media (forced-colors: active) {
+  .mk-ramp rect { fill: Canvas !important; stroke: CanvasText; }
+  .mk-cell[data-step] { color: CanvasText; }
+  .tkc { border-color: CanvasText; }
+}

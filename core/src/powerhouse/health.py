@@ -4,10 +4,10 @@ import json
 import logging
 import os
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 
-from powerhouse.clock import session_state
+from powerhouse.clock import NEW_YORK, add_trading_days, session_state
 
 log = logging.getLogger(__name__)
 
@@ -29,7 +29,9 @@ class Health:
     def __init__(self, data_dir: Path, cadence: dict[str, dict[str, int]], now=None):
         """cadence: {feed: {"regular": s, "extended": s, "closed": s}} of allowed silence.
 
-        None means no limit: the feed can't go blind in that session.
+        None means no limit: the feed can't go blind in that session. A daily feed sets
+        {"trading_days": n} instead: blind at the end of the nth New York trading day after
+        the one its silence started on.
         """
         self.state = Path(data_dir) / "state"
         self.cadence = cadence
@@ -68,19 +70,30 @@ class Health:
         now = self.now()
         key = CADENCE_KEY[session_state("us_equity", now)]
         newly = []
-        for feed, cadence in self.cadence.items():
+        for feed in self.cadence:
             last = self.last.get(feed)
             age = self._silence(feed, now)
-            limit = cadence[key]
+            limit = self._limit(feed, key)
             if limit is not None and age > limit and feed not in self.blind | self.idling:
                 newly.append(feed)
                 self._go_blind(now, feed, f"last tick {_age(age) if last else 'never'}")
         self._write_status(self.status())
         return newly
 
+    def _since(self, feed: str) -> datetime:
+        return max(self.last.get(feed, self.started), self.woke.get(feed, self.started))
+
     def _silence(self, feed: str, now: datetime) -> float:
-        since = max(self.last.get(feed, self.started), self.woke.get(feed, self.started))
-        return (now - since).total_seconds()
+        return (now - self._since(feed)).total_seconds()
+
+    def _limit(self, feed: str, key: str) -> float | None:
+        cadence = self.cadence[feed]
+        if "trading_days" not in cadence:
+            return cadence[key]
+        since = self._since(feed)
+        day = add_trading_days(since.astimezone(NEW_YORK).date(), cadence["trading_days"])
+        end = datetime.combine(day + timedelta(days=1), time(), NEW_YORK)
+        return (end - since).total_seconds()
 
     def _go_blind(self, now: datetime, feed: str, why: str) -> None:
         self.blind.add(feed)
@@ -92,12 +105,12 @@ class Health:
         now = self.now()
         session = session_state("us_equity", now)
         feeds = {}
-        for feed, cadence in self.cadence.items():
+        for feed in self.cadence:
             last = self.last.get(feed)
             feeds[feed] = {
                 "last_tick": last.isoformat() if last else None,
                 "age_s": round(self._silence(feed, now), 1),
-                "limit_s": cadence[CADENCE_KEY[session]],
+                "limit_s": self._limit(feed, CADENCE_KEY[session]),
                 "blind": feed in self.blind,
                 "idle": feed in self.idling,
             }
