@@ -64,6 +64,8 @@ export type Marker = {
   asof: When;
   ref: string;
   symbols: string[];
+  /** An event's reach into your names (the market view's timeline). Plans are plan ids. */
+  touches?: { holdings: string[]; plans: string[]; watchlist: string[] };
 };
 
 export type ChartState = "ok" | "partial" | "empty" | "hidden" | "stale" | "blind";

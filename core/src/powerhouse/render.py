@@ -27,7 +27,7 @@ from powerhouse.watchers import LABEL as FEED_LABEL
 from powerhouse.watchers import PRICE
 
 NOT_ADVICE = "Analysis and education, not financial advice."
-LABEL = {**FEED_LABEL, "fred": "FRED", "fmp": "FMP"}
+LABEL = {**FEED_LABEL, "fred": "FRED", "fmp": "FMP", "monty": "Monty CSVs"}
 CRYPTO = ("coinbase", "kraken")
 STALE_S = {"us": 60, "crypto": 30}  # a price's limit (UI spec): US regular hours, crypto
 SINCE = timedelta(hours=24)

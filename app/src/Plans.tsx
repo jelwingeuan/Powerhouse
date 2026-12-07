@@ -9,8 +9,8 @@ const PlanDetail = lazy(() => import("./PlanDetail"));
  * Your plans: the plans /today lists, by distance, never confidence. A ticker opens Plan
  * detail. The groups (Near, Watching, Triggered...) and the watchlist come in a later step.
  */
-export function Plans({ model }: { model: TodayModel | null }) {
-  const [open, setOpen] = useState<string | null>(null);
+export function Plans({ model, initial = null }: { model: TodayModel | null; initial?: string | null }) {
+  const [open, setOpen] = useState<string | null>(initial); // initial: a plan chip in Analysis
   const plans = model?.closest ?? [];
   if (open)
     return (

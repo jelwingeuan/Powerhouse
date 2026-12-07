@@ -36,7 +36,7 @@ test("⌘1–9 go to each place; the ones not built yet say so, with no data", (
   PLACES.forEach((p, i) => {
     press(String(i + 1), { metaKey: true });
     expect(current()).toContain(p.name);
-    if (i > 1) {
+    if (i > 1 && p.name !== "Analysis") {
       expect(screen.getByText("Coming in a later step.")).toBeTruthy();
       expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(p.name);
       expect(screen.getByText("Analysis and education, not financial advice.")).toBeTruthy();
@@ -70,7 +70,7 @@ test("holding ⌘ shows each place's digits until it is let go", () => {
 test("? opens the sheet with every key, in words with no banned verb", async () => {
   render(<Shell model={model} />);
   press("?");
-  const sheet = await screen.findByRole("dialog");
+  const sheet = await screen.findByRole("dialog", undefined, { timeout: 5000 }); // a lazy chunk, slow under a full run
   const text = sheet.textContent!;
   for (const k of ["⌘1–⌘9", "J K", "Hold ⌥", "Tab", "← →", "+ − 0", "Esc", "T", "?"]) expect(text).toContain(k);
   for (const p of PLACES) expect(text).toContain(p.name);

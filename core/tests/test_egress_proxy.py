@@ -57,5 +57,5 @@ def test_a_skill_reaches_a_listed_host_through_the_proxy_and_no_other(tmp_path, 
 def test_skills_may_reach_the_feed_and_skill_hosts_but_not_the_alert_channels():
     hosts = egress_proxy.hosts()
     assert hosts["financialmodelingprep.com"] == "fmp"
-    assert hosts["tradermonty.github.io"] == hosts["raw.githubusercontent.com"] == "tradermonty"
+    assert hosts["tradermonty.github.io"] == hosts["raw.githubusercontent.com"] == "monty"
     assert "api.telegram.org" not in hosts

@@ -19,8 +19,10 @@ export const PLACES = [
   { group: "System", name: "Health" },
 ] as const;
 
-// The ? sheet (react-aria's modal) loads the first time it opens.
+// The ? sheet (react-aria's modal) loads the first time it opens; Analysis and its charts
+// the first time ⌘7 is pressed, so Today never pays for them.
 const KeySheet = lazy(() => import("./KeySheet"));
+const Analysis = lazy(() => import("./Analysis"));
 
 export const windows = () => document.documentElement.dataset.os === "windows";
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input, textarea, select, [contenteditable]");
@@ -42,7 +44,12 @@ function Later({ name }: { name: string }) {
  * record shows it in the inspector.
  */
 export function Shell({ model }: { model: TodayModel | null }) {
-  const [at, setAt] = useState(0);
+  const [at, go] = useState(0);
+  const [plan, setPlan] = useState<string | null>(null); // a plan another place asked to open
+  const setAt = (i: number) => {
+    setPlan(null);
+    go(i);
+  };
   const [digits, setDigits] = useState(false);
   const [sheet, setSheet] = useState(false);
   const inspecting = useInspected() !== null;
@@ -100,8 +107,20 @@ export function Shell({ model }: { model: TodayModel | null }) {
     body = (
       <>
         <BlindBanner model={model} />
-        <Plans model={model} />
+        <Plans key={plan ?? ""} model={model} initial={plan} />
       </>
+    );
+  else if (at === 6)
+    body = (
+      <Suspense fallback={<p className="meta pad">Reading the market view…</p>}>
+        <Analysis
+          asOf={model?.as_of ?? ""}
+          onPlan={(id) => {
+            go(1);
+            setPlan(id);
+          }}
+        />
+      </Suspense>
     );
   else body = <Later name={place} />;
 

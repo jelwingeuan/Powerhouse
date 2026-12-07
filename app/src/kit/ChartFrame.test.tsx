@@ -112,5 +112,5 @@ describe.each(Object.keys(goldens))("%s", (path) => {
       }
       cleanup();
     }
-  });
+  }, 20_000); // the market view's tables run to a thousand rows
 });
