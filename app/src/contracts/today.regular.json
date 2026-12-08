@@ -29,7 +29,8 @@
       "source": "Finnhub",
       "age": "2m",
       "row": "J-4",
-      "ack": true
+      "ack": true,
+      "rating": null
     },
     {
       "id": "eod:2026-11-30",
@@ -123,7 +124,8 @@
     "items": [
       {
         "id": "alert:2",
-        "text": "MSFT · S-3 · SEC EDGAR · 6m"
+        "text": "MSFT · S-3 · SEC EDGAR · 6m",
+        "rating": "useful"
       },
       {
         "id": "alert:1",

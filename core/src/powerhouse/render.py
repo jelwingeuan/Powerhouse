@@ -199,6 +199,8 @@ def _record(journal: Path, verdict: str, band: int | None) -> str:
 def _alerts(data: Path, now: datetime) -> tuple[list, list, list]:
     """(needs you, since you last looked, open P0 rows) from the outbox."""
     needs, since, p0 = [], [], []
+    rated = {r["outbox_id"]: r["rating"] for r in _rows(
+        data / "state" / "journal.db", "SELECT outbox_id, rating FROM alert_ratings ORDER BY id")}
     for r in _rows(data / "state" / "state.db",
                    "SELECT * FROM outbox WHERE status != 'suppressed' AND (created_ts >= ?"
                    " OR (priority = 'P0' AND status != 'acked' AND kind IS NOT 'blind'))"
@@ -214,16 +216,18 @@ def _alerts(data: Path, now: datetime) -> tuple[list, list, list]:
         created = _ts(r["created_ts"])
         when = age((now - created).total_seconds())
         p, item = r["priority"], f"alert:{r['id']}"
+        # A P1 or P2 alert carries your latest rating (null: not rated yet) for Useful/Noise.
+        rating = {"rating": rated.get(r["id"])} if p in ("P1", "P2") and not blind else {}
         # A blind P0 is never pinned: no ack clears it on the $0 stack, and the banner and
         # tray say the blindness for exactly as long as it lasts.
         if r["status"] != "acked" and r["kind"] != "blind" and (
                 p == "P0" or p == "P1" and now - created < P1_EXPIRE):
             needs.append({"id": item, "glyph": "◉" if p == "P0" else "!", "text": text,
-                          "source": source, "age": when, "row": f"J-{r['id']}", "ack": True})
+                          "source": source, "age": when, "row": f"J-{r['id']}", "ack": True, **rating})
             if p == "P0":
                 p0.append((r, text))
         else:
-            since.append({"id": item, "text": f"{text} · {source} · {when}"})
+            since.append({"id": item, "text": f"{text} · {source} · {when}", **rating})
     needs.sort(key=lambda n: n["glyph"] != "◉")  # P0 first; newest first within each
     return needs, since, p0
 
