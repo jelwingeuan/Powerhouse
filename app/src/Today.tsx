@@ -1,11 +1,11 @@
 import { useId, useState, type ReactNode } from "react";
 import { Button, Group, Meter } from "react-aria-components";
-import { ack } from "./core";
+import { ack, rate } from "./core";
 import { spoken } from "./kit/format";
 import { Ring } from "./kit/Ring";
 import { PostureBand } from "./PostureBand";
 import { EodSheet } from "./Sheets";
-import type { Price, TodayModel } from "./useToday";
+import type { Price, Rating, TodayModel } from "./useToday";
 
 export { Ring, spoken };
 export const DISCLAIMER = "Analysis and education, not financial advice.";
@@ -129,6 +129,35 @@ export function AckButton({ id, describedBy }: { id: string; describedBy?: strin
   );
 }
 
+/** Useful or Noise on a P1 or P2 alert, through the core; the pressed one is your rating. A failure says why. */
+export function RateButtons({ id, rating, describedBy }: { id: string; rating: Rating | null; describedBy?: string }) {
+  const [mine, setMine] = useState<Rating | null>(rating);
+  const [why, setWhy] = useState<string | null>(null);
+  const press = async (r: Rating) => {
+    setWhy(null);
+    try {
+      await rate(id, r);
+      setMine(r);
+    } catch (e) {
+      setWhy(`Not rated: ${e}`);
+    }
+  };
+  return (
+    <span className="rate" role="group" aria-label="Rate this alert" aria-describedby={describedBy}>
+      {(["useful", "noise"] as const).map((r) => (
+        <Button key={r} className="action" aria-pressed={mine === r} onPress={() => press(r)}>
+          {r === "useful" ? "Useful" : "Noise"}
+        </Button>
+      ))}
+      {why && (
+        <span className="meta why" role="alert">
+          {why}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function AlertRow({ n }: { n: TodayModel["needs_you"][number] }) {
   const tid = useId(); // names which alert its Acknowledge clears
   return (
@@ -139,6 +168,7 @@ export function AlertRow({ n }: { n: TodayModel["needs_you"][number] }) {
       <span className="text" id={tid}>{n.text}</span>
       <span className="meta">{`${n.source} · ${n.age} · ${n.row}`}</span>
       {n.ack && <AckButton id={n.id} describedBy={tid} />}
+      {n.rating !== undefined && <RateButtons id={n.id} rating={n.rating} describedBy={tid} />}
       {n.sheet && <EodButton n={n} describedBy={tid} />}
     </li>
   );
@@ -191,13 +221,23 @@ export function SinceLastLooked({ since }: { since: TodayModel["since"] }) {
     <Section label={`Since you last looked · ${since.items.length}`}>
       <ul>
         {since.items.map((s) => (
-          <li key={s.id} className="row" data-item tabIndex={-1}>
-            {s.text}
-          </li>
+          <SinceRow key={s.id} s={s} />
         ))}
       </ul>
       {since.caught_up && <p className="meta">You're caught up.</p>}
     </Section>
+  );
+}
+
+function SinceRow({ s }: { s: TodayModel["since"]["items"][number] }) {
+  const tid = useId();
+  return (
+    <li className="row" data-item tabIndex={-1}>
+      <span className="text" id={tid}>
+        {s.text}
+      </span>
+      {s.rating !== undefined && <RateButtons id={s.id} rating={s.rating} describedBy={tid} />}
+    </li>
   );
 }
 

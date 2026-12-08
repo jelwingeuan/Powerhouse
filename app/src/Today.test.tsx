@@ -1,11 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { ack } from "./core";
+import { ack, rate } from "./core";
 import css from "./today.css?raw";
 import { NeedsYou, railText, spoken, Today } from "./Today";
 import type { TodayModel } from "./useToday";
 
-vi.mock("./core", () => ({ ack: vi.fn(), coreGet: vi.fn(() => new Promise(() => {})) }));
+vi.mock("./core", () => ({ ack: vi.fn(), rate: vi.fn(), coreGet: vi.fn(() => new Promise(() => {})) }));
 
 // Written by the core's pytest from render.today(), one per scenario; read as they are.
 const goldens = import.meta.glob("./contracts/today.*.json", { eager: true, import: "default" }) as Record<
@@ -135,4 +135,30 @@ test("Acknowledge sits on alert rows only, sends the row id, and says why when r
   expect(ack).toHaveBeenCalledWith("alert:5");
   await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Not acknowledged: core not reachable"));
   expect(buttons[0].hasAttribute("disabled")).toBe(false); // free to try again
+});
+
+test("Useful and Noise sit on P1 and P2 alerts only, in Needs you and Since, and call core_rate", async () => {
+  const m = golden("regular"); // the core sends rating on P1 and P2 alerts: null, or your newest
+  vi.mocked(rate).mockResolvedValue(undefined);
+  const { container } = render(<Today model={m} />);
+  const groups = screen.getAllByRole("group", { name: "Rate this alert" });
+  const rated = m.since.items.filter((s) => s.rating !== undefined);
+  expect(rated.map((s) => s.rating)).toEqual(["useful"]);
+  expect(groups).toHaveLength(m.needs_you.filter((n) => n.rating !== undefined).length + rated.length);
+  // Not on a P0, a gate or the end-of-day row.
+  for (const n of m.needs_you.filter((n) => n.rating === undefined)) {
+    const li = screen.getByText(n.text).closest("li")!;
+    expect(within(li).queryByRole("group", { name: "Rate this alert" })).toBeNull();
+  }
+  const p1 = m.needs_you.find((n) => n.rating !== undefined)!;
+  const li = screen.getByText(p1.text).closest("li")!;
+  fireEvent.click(within(li).getByRole("button", { name: "Useful" }));
+  await waitFor(() => expect(rate).toHaveBeenCalledWith(p1.id, "useful"));
+  await waitFor(() => expect(within(li).getByRole("button", { name: "Useful" }).getAttribute("aria-pressed")).toBe("true"));
+  const since = screen.getByText(rated[0].text).closest("li")!;
+  expect(within(since).getByRole("button", { name: "Useful" }).getAttribute("aria-pressed")).toBe("true");
+  vi.mocked(rate).mockRejectedValueOnce("core not reachable");
+  fireEvent.click(within(since).getByRole("button", { name: "Noise" }));
+  expect(await within(since).findByRole("alert")).toHaveProperty("textContent", "Not rated: core not reachable");
+  expect(container.textContent).not.toMatch(BANNED);
 });
