@@ -131,3 +131,38 @@ def daily_many(data_dir: Path, symbols: list[str], crypto: bool, frm: date, to: 
                         "c": b["c"], "asof": b["last"].isoformat(timespec="seconds"),
                         "src": b["src"], "ref": b["ref"]} for day, b in sorted(out.items())]
     return result
+
+
+def extremes(data_dir: Path, symbol: str, crypto: bool, start: datetime, end: datetime,
+             now: datetime) -> tuple | None:
+    """(low, high, n, src) of symbol's prices on the tape from start to end, both included,
+    as on the tape by now: US names from regular-session Finnhub prints, crypto from Coinbase
+    else Kraken (the first source with any). None when the tape has none."""
+    names = sorted({_norm(symbol), _norm(symbol).replace("-", "/")})
+    con = duckdb.connect()
+    try:
+        for (source, feed), field in PRICE.items():
+            if (source != "finnhub") != crypto:
+                continue
+            lo = hi = None
+            n = 0
+            d = start.astimezone(UTC).date()  # a file holds a tick by its received day
+            while d <= min(end.astimezone(UTC).date() + timedelta(days=1),
+                           now.astimezone(UTC).date()):
+                for rec in records(data_dir, source, d, names, feed, con=con):
+                    try:
+                        ts = datetime.fromisoformat(rec["source_ts"]).astimezone(UTC)
+                        price = float(rec["payload"][field])
+                        late = datetime.fromisoformat(rec["received_ts"]) > now
+                    except (TypeError, ValueError, KeyError):
+                        continue
+                    if late or not start <= ts <= end or (
+                            not crypto and not _regular(ts.replace(second=0, microsecond=0))):
+                        continue
+                    lo, hi, n = min(price, lo or price), max(price, hi or price), n + 1
+                d += timedelta(days=1)
+            if n:
+                return lo, hi, n, source
+    finally:
+        con.close()
+    return None
