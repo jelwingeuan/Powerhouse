@@ -46,3 +46,48 @@ button.tkc { color: var(--link-ink); }
   .mk-cell[data-step] { color: CanvasText; }
   .tkc { border-color: CanvasText; }
 }
+
+/* Analysis › Me. Signed R on the grey ramp, every value printed; the selected bar, bin or
+   cell takes the accent outline (selection), never a colour of its own. */
+.me-chips { margin-top: 8px; }
+.me-chip { display: inline-flex; gap: 6px; align-items: center; min-height: var(--row); padding: 0 8px; color: var(--ink); }
+.me-lane { margin-right: 56px; }
+.me-lane-label { margin: 22px 0 2px; }
+.me-hist { display: flex; align-items: flex-end; gap: 3px; height: 160px; margin-top: 10px; padding-bottom: 30px; }
+.me-bin { position: relative; flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+  border: 0; padding: 0; background: none; font: inherit; color: var(--ink); min-width: 28px; }
+.me-bar { position: relative; display: block; width: 100%; min-height: 1px; }
+.me-count { order: -1; font-size: var(--meta); }
+.me-edge { position: absolute; top: calc(100% + 4px); left: 0; white-space: nowrap; }
+.me-bin[aria-pressed="true"], .me-gbar[aria-pressed="true"], .mk-cell[aria-selected="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.me-bin:focus-visible, .me-gbar:focus-visible, .me-seg button:focus-visible, .me-scatter svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.me-seg { display: inline-flex; gap: 4px; margin: 8px 0 4px; }
+.me-seg button { font: inherit; min-height: var(--row); padding: 0 12px; border: 1px solid var(--hairline); border-radius: 6px; background: none; color: var(--ink); }
+.me-seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 10%, transparent); font-weight: 600; }
+.me-groups { margin-top: 8px; font-variant-numeric: tabular-nums; }
+.me-group { display: grid; grid-template-columns: 12em minmax(120px, 1fr) minmax(16em, auto); gap: 12px; align-items: center; min-height: var(--row); }
+.me-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-gbar { position: relative; display: block; height: 16px; border: 0; padding: 0; background: none; }
+.me-fill { position: absolute; top: 0; bottom: 0; }
+.me-zero { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--hairline); }
+.me-val .strong, .me-pos .strong { font-weight: 600; }
+.me-scatter { position: relative; margin: 10px 56px 22px 0; }
+.me-scatter svg { display: block; width: 100%; touch-action: none; user-select: none; cursor: crosshair; }
+.me-pt { fill: var(--ink); stroke: var(--ink); stroke-width: 1.2; }
+.me-pt.hollow { fill: var(--content); }
+.me-pt.dim { opacity: 0.25; }
+.me-pt.focus { stroke: var(--accent); stroke-width: 3; }
+.me-brush { fill: color-mix(in srgb, var(--accent) 9%, transparent); stroke: var(--accent); stroke-width: 1; }
+.me-xt { position: absolute; top: calc(100% + 4px); transform: translateX(-50%); }
+.me-yt { position: absolute; left: calc(100% + 6px); transform: translateY(-50%); }
+.me-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.me-cal { display: grid; grid-template-columns: 200px 1fr; gap: 20px; align-items: start; margin-top: 8px; }
+.me-cal svg { width: 200px; height: 200px; }
+.me-pos { flex-wrap: wrap; gap: 4px 12px; border-bottom: 1px solid var(--hairline); padding: 4px 0; }
+.me-r { min-width: 6ch; text-align: right; }
+@media (forced-colors: active) {
+  .me-pt { fill: CanvasText; stroke: CanvasText; }
+  .me-pt.hollow { fill: Canvas; }
+  .me-pt.focus { stroke: Highlight; }
+  .me-zero { background: CanvasText; }
+}

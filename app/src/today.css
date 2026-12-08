@@ -105,6 +105,8 @@ section { margin-top: 24px; }
 .action { font: inherit; font-size: var(--meta); padding: 2px 8px; border: 1px solid var(--hairline); border-radius: 5px; background: var(--raised); color: var(--ink); }
 .action[data-focus-visible], .item[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .action[data-pending] { color: var(--ink-off); }
+.rate { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.action[aria-pressed="true"] { border-color: var(--ink-2); font-weight: 600; }
 .row.alert { flex-wrap: wrap; }
 .why { flex-basis: 100%; padding-bottom: 4px; color: var(--ink); font-weight: 600; }
 .notice { margin: 0; padding: 4px 20px; font-weight: 600; border-bottom: 1px solid var(--hairline); }

@@ -11,6 +11,9 @@ export const coreGet = <T>(path: string) => invoke<string>("core_get", { path })
 /** Acknowledges a Needs you row ("alert:5"), as a phone ack does. */
 export const ack = (rowId: string) => invoke<void>("core_ack", { id: Number(rowId.replace(/^alert:/, "")) });
 
+/** Rates a P1 or P2 alert ("alert:5") Useful or Noise; the Sunday review reports the ratio per watcher. */
+export const rate = (rowId: string, rating: "useful" | "noise") => invoke<void>("core_rate", { id: Number(rowId.replace(/^alert:/, "")), rating });
+
 /** Only ever safer: a pause added, or FULL_STOP. */
 export const safer = (to: "PAUSE_ALERTS" | "PAUSE_LLM" | "FULL_STOP") => invoke<void>("core_safer", { to });
 

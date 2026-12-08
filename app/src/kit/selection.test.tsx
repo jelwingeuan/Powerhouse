@@ -25,10 +25,10 @@ test("two subscribers see the same cursor and range", () => {
   expect(screen.getByTestId("b").textContent).toBe("1764600000 10-20");
 });
 
-test("Esc clears the cursor and the range", () => {
+test("Esc clears the cursor, the range and the picked positions", () => {
   render(<Reader name="a" />);
-  act(() => selection.set({ cursor: 5, range: [1, 9] }));
+  act(() => selection.set({ cursor: 5, range: [1, 9], ids: ["E-1"], label: "a bin", from: "me.r_hist" }));
   fireEvent.keyDown(window, { key: "Escape" });
   expect(screen.getByTestId("a").textContent).toBe("none all");
-  expect(selection.get()).toEqual({ cursor: null, range: null });
+  expect(selection.get()).toEqual({ cursor: null, range: null, ids: null, label: null, from: null });
 });

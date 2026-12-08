@@ -185,7 +185,7 @@ test("correlation prints signed values with n, and hides any pair under 30 share
   expect(cells.map(seen)).toEqual(["+0.81n 58", "−0.22n 41", "n 12"]);
   expect(cells[2].classList.contains("dashed")).toBe(true);
   expect(cells[2].getAttribute("aria-label")).toContain("12 shared sessions, under 30, no value shown");
-  expect(el.textContent).not.toContain("0.50");
+  expect(el.querySelectorAll(".kit-frame")[2].textContent).not.toContain("0.50"); // the n 12 pair's value
 });
 
 test("a missing pair is a dashed no-feed cell", async () => {
@@ -229,11 +229,12 @@ test("an event's touches chips: held and watchlist names, and a plan chip opens 
   expect(onPlan).toHaveBeenCalledWith("NVDA-1");
 });
 
-test("Me says honestly it comes in step 5, with no data", async () => {
+test("Me is read only when its tab opens, and arrows switch tabs", async () => {
   await show(market);
+  expect(vi.mocked(coreGet)).not.toHaveBeenCalledWith("/analysis/me");
   fireEvent.click(screen.getByRole("tab", { name: "Me" }));
   expect(screen.getByRole("tab", { name: "Me" }).getAttribute("aria-selected")).toBe("true");
-  expect(screen.getByRole("tabpanel").textContent).toBe("Coming in step 5 · needs your entries and exits.");
+  await waitFor(() => expect(vi.mocked(coreGet)).toHaveBeenCalledWith("/analysis/me"));
   fireEvent.keyDown(screen.getByRole("tab", { name: "Me" }), { key: "ArrowRight" });
   expect(screen.getByRole("tab", { name: "Market" }).getAttribute("aria-selected")).toBe("true");
 });

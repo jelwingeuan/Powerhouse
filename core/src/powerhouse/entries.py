@@ -310,6 +310,32 @@ def excursion(q, p: dict) -> dict | None:
     return dict(rows[0]) if rows else None
 
 
+# --- alert ratings ----------------------------------------------------------------------
+
+RATINGS = ("useful", "noise")
+
+
+def rate(j, outbox_id: int, body, source: str = "app") -> dict:
+    """{rating: useful|noise} on a P1 or P2 alert; a new row each time, the newest counting.
+    LookupError for no such alert; Invalid for a P0 (or anything else) and a bad rating."""
+    from powerhouse.render import _rows  # render imports this module
+    _keys(body, {"rating"}, {"rating"})
+    if body["rating"] not in RATINGS:
+        raise Invalid("rating is useful or noise.")
+    row = _rows(j.data / "state" / "state.db", "SELECT priority FROM outbox WHERE id = ?",
+                (outbox_id,))
+    if not row:
+        raise LookupError(outbox_id)
+    if row[0]["priority"] not in ("P1", "P2"):
+        raise Invalid("Only a P1 or P2 alert can be rated.")
+    now = _utc(j.now())
+    with j.db:
+        cur = j.db.execute("INSERT INTO alert_ratings(ts, outbox_id, rating, source)"
+                           " VALUES (?, ?, ?, ?)", (now, outbox_id, body["rating"], source))
+    return {"rating": cur.lastrowid, "alert": f"alert:{outbox_id}", "rated": body["rating"],
+            "ts": now}
+
+
 # --- the end-of-day sheet ---------------------------------------------------------------
 
 def sheet_day(now: datetime) -> date | None:
@@ -403,7 +429,9 @@ def labels(q) -> dict:
                 "SELECT * FROM eod_answers WHERE source = 'app' ORDER BY id")],
             "plan_events": [dict(r) for r in q(
                 "SELECT * FROM plan_events WHERE source = 'app' ORDER BY id")],
-            "fills": [dict(r) for r in q("SELECT * FROM fills WHERE source = 'app' ORDER BY id")]}
+            "fills": [dict(r) for r in q("SELECT * FROM fills WHERE source = 'app' ORDER BY id")],
+            "alert_ratings": [dict(r) for r in q(
+                "SELECT * FROM alert_ratings WHERE source = 'app' ORDER BY id")]}
 
 
 def sheet_row(q, now: datetime) -> dict | None:

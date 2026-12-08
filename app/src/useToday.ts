@@ -35,8 +35,10 @@ export type TodayModel = {
     row: string;
     ack: boolean;
     sheet?: EodSheetModel;
+    /** P1 and P2 alerts only: your rating so far, null when unrated. Absent: not rateable. */
+    rating?: Rating | null;
   }[];
-  since: { items: { id: string; text: string }[]; caught_up: boolean };
+  since: { items: { id: string; text: string; rating?: Rating | null }[]; caught_up: boolean };
   closest: {
     plan_id: string;
     symbol: string;
@@ -65,6 +67,8 @@ export type TodayModel = {
   };
   disclaimer: string;
 };
+
+export type Rating = "useful" | "noise";
 
 export type EodSheetModel = {
   day: string;

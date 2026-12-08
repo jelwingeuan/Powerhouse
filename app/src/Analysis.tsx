@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "react-aria-components";
 import { inspector, licenceText } from "./inspect";
 import { ChartFrame, MIN_N, signed, valueText } from "./kit/ChartFrame";
 import { fmt, toSec, when } from "./kit/format";
 import { pointAge, pointSource, Value } from "./kit/Provenance";
+import { useRoving } from "./kit/roving";
 import { selection } from "./kit/selection";
 import { TimeChart } from "./kit/TimeChart";
 import { FLAG, type Analysis as Model, type Chart, type Marker, type Series } from "./kit/types";
@@ -171,41 +172,6 @@ const cellRows = (a: Model, s: Series, c: Cell): [string, string][] => [
   ...sourceRows(a, s, c.i),
 ];
 
-/**
- * One Tab stop per grid (roving tabindex): arrows move between cells, Home and End go to the
- * row's ends, Enter or Space opens the cell. Cells carry data-rc="row|col".
- */
-function useRoving(first: string, chart: Chart) {
-  const [active, setActive] = useState<string | null>(null);
-  useEffect(() => setActive(null), [chart]);
-  const cur = active ?? first;
-  const key = (e: KeyboardEvent<HTMLElement>) => {
-    const from = (e.target as HTMLElement).closest<HTMLElement>("[data-rc]");
-    if (!from || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
-    const [r, c] = from.dataset.rc!.split("|").map(Number);
-    const all = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-rc]")];
-    const rowOf = (k: number) => all.filter((x) => x.dataset.rc!.startsWith(`${k}|`));
-    const col = (x: HTMLElement) => Number(x.dataset.rc!.split("|")[1]);
-    const row = rowOf(r);
-    let to: HTMLElement | undefined;
-    if (e.key === "Home") to = row[0];
-    else if (e.key === "End") to = row[row.length - 1];
-    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") to = row[row.indexOf(from) + (e.key === "ArrowLeft" ? -1 : 1)];
-    else {
-      const rows = [...new Set(all.map((x) => Number(x.dataset.rc!.split("|")[0])))].sort((p, q) => p - q);
-      const k = rows[rows.indexOf(r) + (e.key === "ArrowUp" ? -1 : 1)];
-      const next = k === undefined ? [] : rowOf(k);
-      to = [...next].reverse().find((x) => col(x) <= c) ?? next[0];
-    }
-    e.preventDefault();
-    if (to) {
-      to.focus();
-      setActive(to.dataset.rc!);
-    }
-  };
-  return { cur, go: setActive, key };
-}
-
 /** Sector heatmap: rows are the y categories, columns the weeks, newest at the right. */
 function Heatmap({ a, chart }: { a: Model; chart: Chart }) {
   const s = chart.series[0];
@@ -368,17 +334,32 @@ function Market({ a, onPlan }: { a: Model; onPlan: (id: string) => void }) {
   );
 }
 
+const MeCharts = lazy(() => import("./Me"));
+
+/** Me: GET /analysis/me, read only while the tab is open, held in memory only. */
+function MeTab({ asOf }: { asOf: string }) {
+  const got = useAnalysis("/analysis/me", asOf);
+  if (!got) return <p className="meta">Reading your journal…</p>;
+  if ("error" in got) return <p className="kit-blank">Me view not read: {got.error}</p>;
+  return (
+    <Suspense fallback={<p className="meta">Reading your journal…</p>}>
+      <MeCharts a={got.data} />
+    </Suspense>
+  );
+}
+
 const TABS = ["Market", "Me"] as const;
 
 /**
- * Analysis (⌘7): Market, then Me. Market is GET /analysis/market, held in memory only and read
- * again when Today's as_of changes; every value is the core's, with its source and age.
+ * Analysis (⌘7): Market, then Me. Each is GET /analysis/{market,me}, read only while its tab
+ * is open, held in memory only and read again when Today's as_of changes; every value is the
+ * core's or derived from the core's rows, with its source and age.
  */
 export default function Analysis({ asOf, onPlan }: { asOf: string; onPlan: (id: string) => void }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Market");
   const got = useAnalysis("/analysis/market", asOf);
   const a = got && "data" in got ? got.data : null;
-  useEffect(() => () => selection.clear(), []); // the board's zoom stays here
+  useEffect(() => () => selection.clear(), [tab]); // a zoom or a selection stays in its tab
   const key = (e: KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
@@ -398,7 +379,7 @@ export default function Analysis({ asOf, onPlan }: { asOf: string; onPlan: (id: 
       </div>
       <div role="tabpanel" id={`an-panel-${tab}`} aria-labelledby={`an-tab-${tab}`}>
         {tab === "Me" ? (
-          <p className="kit-blank">Coming in step 5 · needs your entries and exits.</p>
+          <MeTab asOf={asOf} />
         ) : !got ? (
           <p className="meta">Reading the market view…</p>
         ) : "error" in got ? (

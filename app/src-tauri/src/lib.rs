@@ -269,6 +269,21 @@ async fn core_ack(id: u64) -> Result<(), String> {
         .map_err(|e| e.to_string())?
 }
 
+/// POST /alert/{id}/rate {"rating": "useful" | "noise"}: the owner's rating of a P1 or P2 alert.
+fn rate_request(id: u64, rating: &str) -> Result<(String, String), String> {
+    if !["useful", "noise"].contains(&rating) {
+        return Err(format!("{rating} is not Useful or Noise"));
+    }
+    Ok((format!("/alert/{id}/rate"), object(&[("rating", Some(js(rating)))])))
+}
+
+/// Rates outbox row `id` Useful or Noise; the core keeps it per watcher for the Sunday review.
+#[tauri::command]
+async fn core_rate(id: u64, rating: String) -> Result<(), String> {
+    let (path, body) = rate_request(id, &rating)?;
+    write(Ok(path), Ok(body)).await
+}
+
 #[tauri::command]
 async fn core_safer(to: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || safer(&to))
@@ -330,6 +345,7 @@ pub fn run() {
             core_get,
             core_ack,
             core_safer,
+            core_rate,
             core_copy,
             core_took_it,
             core_skip,
@@ -387,6 +403,18 @@ mod tests {
             Err(NOT_REACHABLE.into())
         );
         assert!(safer("RUN").is_err());
+    }
+
+    #[test]
+    fn a_rating_is_useful_or_noise_on_one_alert() {
+        assert_eq!(rate_request(7, "useful"), Ok(("/alert/7/rate".into(), r#"{"rating":"useful"}"#.into())));
+        assert_eq!(rate_request(7, "noise"), Ok(("/alert/7/rate".into(), r#"{"rating":"noise"}"#.into())));
+        assert!(rate_request(7, "Useful\"").is_err());
+        let (port, core) = serve("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+        assert_eq!(write_to(port, "t0k", "/alert/7/rate", r#"{"rating":"noise"}"#), Ok(()));
+        let req = core.join().unwrap();
+        assert!(req.starts_with("POST /alert/7/rate HTTP/1.1\r\n"), "{req}");
+        assert!(req.ends_with(r#"{"rating":"noise"}"#));
     }
 
     #[test]

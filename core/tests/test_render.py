@@ -112,6 +112,9 @@ def regular(data: Path) -> Path:
           "Finnhub", 2)
     alert(db, "P0", "plan", "AAPL", "stop breached at 189.4", "your plan P-9", "Finnhub", 4 / 60)
     db.close()
+    with contextlib.closing(Journal(data, now=lambda: NOW)) as j:  # J-2 rated, J-4 not yet
+        entries.rate(j, 2, {"rating": "noise"})
+        entries.rate(j, 2, {"rating": "useful"})  # the newest counts
     return data
 
 

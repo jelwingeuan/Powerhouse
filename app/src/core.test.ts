@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
-import { ack, answerEod, coreGet, recordFill, recordSkip, safer, stampCopy } from "./core";
+import { ack, answerEod, coreGet, rate, recordFill, recordSkip, safer, stampCopy } from "./core";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -28,4 +28,9 @@ test("the owner's writes go to their own commands with what was typed", async ()
   const a = { day: "2026-12-08", entered: [["P-0142", "no"]] as [string, string][], what: null, why: "late", feel: "calm" };
   await answerEod(a);
   expect(invoke).toHaveBeenLastCalledWith("core_eod", a);
+});
+
+test("a rating goes to core_rate with the outbox id", async () => {
+  await rate("alert:7", "noise");
+  expect(invoke).toHaveBeenLastCalledWith("core_rate", { id: 7, rating: "noise" });
 });

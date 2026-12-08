@@ -1,0 +1,577 @@
+{
+  "schema": "powerhouse.analysis/1",
+  "view": "me",
+  "as_of": "2026-12-01T14:42:00+00:00",
+  "tz": "America/New_York",
+  "range": {
+    "from": "2025-12-01",
+    "to": "2026-12-01"
+  },
+  "banner": null,
+  "disclaimer": "Analysis and education, not financial advice.",
+  "flags": [
+    "ok",
+    "stale",
+    "blind",
+    "no data",
+    "expired"
+  ],
+  "sources": {
+    "journal": {
+      "label": "your journal",
+      "feed": "fills you typed, plans and overrides",
+      "as_of": null,
+      "received": null,
+      "age": null,
+      "limit": null,
+      "ring": 1.0,
+      "state": "no data",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": "No closed positions yet · record fills with Took it"
+    },
+    "excursions": {
+      "label": "your tape",
+      "feed": "highs and lows while each position was open",
+      "as_of": null,
+      "received": null,
+      "age": null,
+      "limit": null,
+      "ring": 1.0,
+      "state": "no data",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": "MAE and MFE, computed once when a position closed"
+    },
+    "posture": {
+      "label": "your journal",
+      "feed": "posture calls and SPY +5 closes",
+      "as_of": "2026-11-30T14:42:07+00:00",
+      "received": "2026-11-30T14:42:07+00:00",
+      "age": "1d",
+      "limit": "1 trading day",
+      "ring": 0.627,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": null
+    },
+    "ratings": {
+      "label": "your ratings",
+      "feed": "Useful or Noise on P1 and P2 alerts",
+      "as_of": null,
+      "received": null,
+      "age": null,
+      "limit": null,
+      "ring": 1.0,
+      "state": "no data",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": null
+    },
+    "alerts": {
+      "label": "your alerts",
+      "feed": "P1 and P2 alerts from the watchers",
+      "as_of": null,
+      "received": null,
+      "age": null,
+      "limit": null,
+      "ring": 1.0,
+      "state": "no data",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": null
+    }
+  },
+  "charts": [
+    {
+      "id": "me.equity",
+      "title": "Equity in R",
+      "headline": "No closed positions yet · record fills with Took it",
+      "kind": "lanes",
+      "x": {
+        "kind": "time",
+        "from": "2025-12-01",
+        "to": "2026-12-01"
+      },
+      "state": "empty",
+      "state_text": "realised R of each closed position, cumulative by close time; private, stays in the app",
+      "n": 0,
+      "series": [
+        {
+          "id": "equity_r",
+          "label": "Cumulative R",
+          "mark": "step",
+          "unit": "r",
+          "precision": 2,
+          "src": "journal",
+          "t": [],
+          "v": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": null
+        },
+        {
+          "id": "drawdown_r",
+          "label": "Drawdown from the peak, R",
+          "mark": "area",
+          "unit": "r",
+          "precision": 2,
+          "src": "journal",
+          "t": [],
+          "v": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": null
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "Equity in R by close"
+      }
+    },
+    {
+      "id": "me.r_hist",
+      "title": "R-multiples",
+      "headline": "No closed positions yet · record fills with Took it",
+      "kind": "histogram",
+      "state": "empty",
+      "state_text": "how each closed position ended, in 0.5R bins; x is a bin's low edge",
+      "n": 0,
+      "series": [
+        {
+          "id": "r_bins",
+          "label": "Closed positions",
+          "mark": "bar",
+          "unit": "count",
+          "precision": 0,
+          "src": "journal",
+          "x": [],
+          "w": 0.5,
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": null
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "R-multiples by bin"
+      }
+    },
+    {
+      "id": "me.mae_mfe",
+      "title": "Excursions",
+      "headline": "No closed positions yet · record fills with Took it",
+      "kind": "scatter",
+      "state": "empty",
+      "state_text": "worst point (MAE) against best point (MFE), in R",
+      "n": 0,
+      "series": [
+        {
+          "id": "mae_mfe",
+          "label": "MAE against MFE, R",
+          "mark": "point",
+          "unit": "r",
+          "precision": 2,
+          "src": "excursions",
+          "x": [],
+          "v": [],
+          "refs": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": null
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "Excursions by position"
+      }
+    },
+    {
+      "id": "me.setups",
+      "title": "By setup",
+      "headline": "No closed positions yet · record fills with Took it",
+      "kind": "bars",
+      "y": {
+        "kind": "category",
+        "values": []
+      },
+      "state": "empty",
+      "state_text": "win rate and mean R of closed positions; a group shows a value from n 30",
+      "n": 0,
+      "series": [
+        {
+          "id": "win_rate",
+          "label": "Win rate",
+          "mark": "bar",
+          "unit": "pct",
+          "precision": 0,
+          "src": "journal",
+          "y": [],
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "a value needs n 30"
+        },
+        {
+          "id": "expectancy",
+          "label": "Expectancy, mean R",
+          "mark": "bar",
+          "unit": "r",
+          "precision": 2,
+          "src": "journal",
+          "y": [],
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "a value needs n 30"
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "By setup by setup"
+      }
+    },
+    {
+      "id": "me.regimes",
+      "title": "By posture at entry",
+      "headline": "No closed positions yet · record fills with Took it",
+      "kind": "bars",
+      "y": {
+        "kind": "category",
+        "values": []
+      },
+      "state": "empty",
+      "state_text": "win rate and mean R of closed positions; a group shows a value from n 30",
+      "n": 0,
+      "series": [
+        {
+          "id": "win_rate",
+          "label": "Win rate",
+          "mark": "bar",
+          "unit": "pct",
+          "precision": 0,
+          "src": "journal",
+          "y": [],
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "a value needs n 30"
+        },
+        {
+          "id": "expectancy",
+          "label": "Expectancy, mean R",
+          "mark": "bar",
+          "unit": "r",
+          "precision": 2,
+          "src": "journal",
+          "y": [],
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "a value needs n 30"
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "By posture at entry by regime"
+      }
+    },
+    {
+      "id": "me.skills",
+      "title": "By skill",
+      "headline": "No closed positions yet · record fills with Took it",
+      "kind": "bars",
+      "y": {
+        "kind": "category",
+        "values": []
+      },
+      "state": "empty",
+      "state_text": "win rate and mean R of closed positions; a group shows a value from n 30",
+      "n": 0,
+      "series": [
+        {
+          "id": "win_rate",
+          "label": "Win rate",
+          "mark": "bar",
+          "unit": "pct",
+          "precision": 0,
+          "src": "journal",
+          "y": [],
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "a value needs n 30"
+        },
+        {
+          "id": "expectancy",
+          "label": "Expectancy, mean R",
+          "mark": "bar",
+          "unit": "r",
+          "precision": 2,
+          "src": "journal",
+          "y": [],
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "a value needs n 30"
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "By skill by skill"
+      }
+    },
+    {
+      "id": "me.overrides",
+      "title": "Gate overrides against outcome",
+      "headline": "No closed positions yet · record fills with Took it",
+      "kind": "bars",
+      "y": {
+        "kind": "category",
+        "values": []
+      },
+      "state": "empty",
+      "state_text": "win rate and mean R of closed positions; a group shows a value from n 30",
+      "n": 0,
+      "series": [
+        {
+          "id": "win_rate",
+          "label": "Win rate",
+          "mark": "bar",
+          "unit": "pct",
+          "precision": 0,
+          "src": "journal",
+          "y": [],
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "a value needs n 30"
+        },
+        {
+          "id": "expectancy",
+          "label": "Expectancy, mean R",
+          "mark": "bar",
+          "unit": "r",
+          "precision": 2,
+          "src": "journal",
+          "y": [],
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "a value needs n 30"
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "Gate overrides against outcome by group"
+      }
+    },
+    {
+      "id": "me.calibration",
+      "title": "Calibration",
+      "headline": "No posture call states a % yet · the rules.yaml mapping ships empty",
+      "kind": "reliability",
+      "state": "empty",
+      "state_text": "posture calls only, % stated by code, never by the AI; held: SPY's +5 close on the verdict's side",
+      "n": 0,
+      "series": [
+        {
+          "id": "buckets",
+          "label": "Posture calls held",
+          "mark": "point",
+          "unit": "pct",
+          "precision": 0,
+          "src": "posture",
+          "x": [],
+          "w": 10,
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "a bucket needs n 30"
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "Calibration by stated %"
+      }
+    },
+    {
+      "id": "me.ratings",
+      "title": "Alerts, Useful or Noise",
+      "headline": "No P1 or P2 alerts in this range",
+      "kind": "bars",
+      "y": {
+        "kind": "category",
+        "values": []
+      },
+      "state": "empty",
+      "state_text": "P1 and P2 alerts by watcher, your latest rating of each; a share needs n 30 rated",
+      "n": 0,
+      "series": [
+        {
+          "id": "useful",
+          "label": "Useful",
+          "mark": "bar",
+          "unit": "count",
+          "precision": 0,
+          "src": "ratings",
+          "y": [],
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": [],
+          "flag": null,
+          "note": null
+        },
+        {
+          "id": "noise",
+          "label": "Noise",
+          "mark": "bar",
+          "unit": "count",
+          "precision": 0,
+          "src": "ratings",
+          "y": [],
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": [],
+          "flag": null,
+          "note": null
+        },
+        {
+          "id": "useful_pct",
+          "label": "Useful, share of rated",
+          "mark": "bar",
+          "unit": "pct",
+          "precision": 0,
+          "src": "ratings",
+          "y": [],
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": [],
+          "flag": null,
+          "note": null
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "Alerts by watcher"
+      }
+    },
+    {
+      "id": "me.entry_time",
+      "title": "When you enter",
+      "headline": "No closed positions yet · record fills with Took it",
+      "kind": "heatmap",
+      "x": {
+        "kind": "hour",
+        "tz": "America/New_York"
+      },
+      "y": {
+        "kind": "category",
+        "values": []
+      },
+      "state": "empty",
+      "state_text": "mean R by weekday and hour of your first entry, ET, as stamped by Took it; a cell shows a value from n 30",
+      "n": 0,
+      "series": [
+        {
+          "id": "hour_cells",
+          "label": "Mean R",
+          "mark": "cell",
+          "unit": "r",
+          "precision": 2,
+          "src": "journal",
+          "x": [],
+          "y": [],
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": null
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "Mean R by weekday and hour"
+      }
+    }
+  ],
+  "explain": {
+    "state": "off",
+    "text": null
+  },
+  "rows": {
+    "id": [],
+    "plan_id": [],
+    "symbol": [],
+    "side": [],
+    "setup": [],
+    "skill": [],
+    "regime": [],
+    "opened": [],
+    "closed": [],
+    "r": [],
+    "mae_r": [],
+    "mfe_r": [],
+    "gate_override": [],
+    "entered": [],
+    "note": [],
+    "state": [],
+    "src": [],
+    "mae_src": [],
+    "asof": []
+  }
+}
