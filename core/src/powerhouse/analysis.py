@@ -22,7 +22,7 @@ import statistics
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
-from powerhouse import bars, collectors, render
+from powerhouse import bars, collectors, entries, render
 from powerhouse.clock import NEW_YORK, add_trading_days
 from powerhouse.collectors import monty
 from powerhouse.feeds import load_feeds
@@ -214,7 +214,7 @@ TAPE = ("edgar", "halts", "finnhub", "coinbase", "kraken")  # sources a ref may 
 # Tape feeds in words, for sources and records alike (a raw feed name may trip the guard).
 FEED = {"getcurrent": "current filings", "tradehalts": "halts list",
         "earnings": "earnings calendar", "trade": "regular-session prints", "ticker": "ticks"}
-REF = re.compile(rf"J-[0-9]{{1,18}}|override:[0-9]{{1,18}}|plan:{PLAN_ID.pattern}@[0-9]{{1,9}}"
+REF = re.compile(rf"J-[0-9]{{1,18}}|(?:override|event|fill|eod|excursion):[0-9]{{1,18}}|plan:{PLAN_ID.pattern}@[0-9]{{1,9}}"
                  rf"|tape:(?:{'|'.join(TAPE)}):[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}:[0-9a-f]{{{bars.SHA}}}")
 DAYS = 365  # a plan chart's widest window, in calendar days
 HALT = {"LUDP": "volatility pause", "LUDS": "volatility pause", "T1": "news pending",
@@ -494,6 +494,10 @@ def record(data_dir: Path, ref: str) -> dict | None:
     elif kind == "override":
         rows = render._rows(journal, "SELECT * FROM overrides WHERE id = ?", (int(rest),))
         out = _own("overrides", rows[0]["ts"], dict(rows[0])) if rows else None
+    elif kind in entries.REFS:  # what you typed after acting in your own broker
+        table = entries.REFS[kind]
+        rows = render._rows(journal, f"SELECT * FROM {table} WHERE id = ?", (int(rest),))
+        out = _own(table, rows[0]["ts"], dict(rows[0])) if rows else None
     elif kind == "plan":
         pid, _, version = rest.rpartition("@")
         rows = render._rows(journal, "SELECT * FROM plans WHERE id = ? AND version = ?",

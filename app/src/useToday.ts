@@ -24,7 +24,18 @@ export type TodayModel = {
     age: string | null;
   };
   /** ack: an open P0/P1 alert, which Acknowledge clears; false for a failed gate. */
-  needs_you: { id: string; glyph: string; text: string; source: string; age: string; row: string; ack: boolean }[];
+  /** eod:<day>: from 16:15 ET (13:15 on half days) until answered in the app, the end-of-day
+   *  sheet (core entries.py), with its words. */
+  needs_you: {
+    id: string;
+    glyph: string;
+    text: string;
+    source: string;
+    age: string;
+    row: string;
+    ack: boolean;
+    sheet?: EodSheetModel;
+  }[];
   since: { items: { id: string; text: string }[]; caught_up: boolean };
   closest: {
     plan_id: string;
@@ -53,6 +64,18 @@ export type TodayModel = {
     ai: string;
   };
   disclaimer: string;
+};
+
+export type EodSheetModel = {
+  day: string;
+  due: string;
+  /** Copied plans with no "Did you enter it?" yet; copied_at is New York HH:MM. */
+  plans: { plan_id: string; symbol: string; copied: string; copied_at: string }[];
+  entered: { value: string; label: string }[];
+  questions: { id: "what" | "why" | "feel"; text: string }[];
+  moods: { value: string; label: string }[];
+  /** Questions already answered in the app. */
+  answered: string[];
 };
 
 const RETRY_MS = 2000;

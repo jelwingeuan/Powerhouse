@@ -32,6 +32,75 @@
       "ack": true
     },
     {
+      "id": "eod:2026-11-30",
+      "glyph": "!",
+      "text": "End of day · Mon 30 Nov · 3 questions",
+      "source": "your journal",
+      "age": "17h",
+      "row": "16:15 sheet",
+      "ack": false,
+      "sheet": {
+        "day": "2026-11-30",
+        "due": "2026-11-30T21:15:00+00:00",
+        "plans": [],
+        "entered": [
+          {
+            "value": "as_planned",
+            "label": "As planned"
+          },
+          {
+            "value": "changed",
+            "label": "Changed"
+          },
+          {
+            "value": "no",
+            "label": "No"
+          }
+        ],
+        "questions": [
+          {
+            "id": "what",
+            "text": "What did you do?"
+          },
+          {
+            "id": "why",
+            "text": "Why?"
+          },
+          {
+            "id": "feel",
+            "text": "How did you feel?"
+          }
+        ],
+        "moods": [
+          {
+            "value": "calm",
+            "label": "Calm"
+          },
+          {
+            "value": "focused",
+            "label": "Focused"
+          },
+          {
+            "value": "rushed",
+            "label": "Rushed"
+          },
+          {
+            "value": "fomo",
+            "label": "FOMO"
+          },
+          {
+            "value": "frustrated",
+            "label": "Frustrated"
+          },
+          {
+            "value": "tilted",
+            "label": "Tilted"
+          }
+        ],
+        "answered": []
+      }
+    },
+    {
       "id": "gate:P-12",
       "glyph": "✕",
       "text": "NVDA · P-12 · discipline gate · max entries per session reached",

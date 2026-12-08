@@ -1,0 +1,183 @@
+{
+  "as_of": "2026-12-01T21:20:00+00:00",
+  "mode": {
+    "label": "RUN",
+    "words": "Running"
+  },
+  "verdict": {
+    "text": "Posture: not enough data",
+    "rule": null,
+    "record": "too few calls yet",
+    "change": null,
+    "inputs": null,
+    "age": null
+  },
+  "needs_you": [
+    {
+      "id": "eod:2026-12-01",
+      "glyph": "!",
+      "text": "End of day · Tue 1 Dec · did you enter NVDA? · then 3 questions",
+      "source": "your journal",
+      "age": "5m",
+      "row": "16:15 sheet",
+      "ack": false,
+      "sheet": {
+        "day": "2026-12-01",
+        "due": "2026-12-01T21:15:00+00:00",
+        "plans": [
+          {
+            "plan_id": "P-12",
+            "symbol": "NVDA",
+            "copied": "2026-12-01T15:42:00+00:00",
+            "copied_at": "10:42"
+          }
+        ],
+        "entered": [
+          {
+            "value": "as_planned",
+            "label": "As planned"
+          },
+          {
+            "value": "changed",
+            "label": "Changed"
+          },
+          {
+            "value": "no",
+            "label": "No"
+          }
+        ],
+        "questions": [
+          {
+            "id": "what",
+            "text": "What did you do?"
+          },
+          {
+            "id": "why",
+            "text": "Why?"
+          },
+          {
+            "id": "feel",
+            "text": "How did you feel?"
+          }
+        ],
+        "moods": [
+          {
+            "value": "calm",
+            "label": "Calm"
+          },
+          {
+            "value": "focused",
+            "label": "Focused"
+          },
+          {
+            "value": "rushed",
+            "label": "Rushed"
+          },
+          {
+            "value": "fomo",
+            "label": "FOMO"
+          },
+          {
+            "value": "frustrated",
+            "label": "Frustrated"
+          },
+          {
+            "value": "tilted",
+            "label": "Tilted"
+          }
+        ],
+        "answered": []
+      }
+    }
+  ],
+  "since": {
+    "items": [],
+    "caught_up": true
+  },
+  "closest": [
+    {
+      "plan_id": "P-12",
+      "symbol": "NVDA",
+      "side": "LONG",
+      "stop": 137.8,
+      "entry": 141.2,
+      "target": 146.5,
+      "price": {
+        "value": null,
+        "text": "no price source",
+        "source": "Finnhub",
+        "age": "never",
+        "ring": 1.0,
+        "stale": false,
+        "blind": false
+      },
+      "rail": {
+        "pos": null,
+        "entry_lo": 0.3103,
+        "entry_hi": 0.3908
+      }
+    }
+  ],
+  "events": [],
+  "feeds": [
+    {
+      "feed": "Coinbase",
+      "state": "ok",
+      "age": "5s",
+      "ring": 0.008
+    },
+    {
+      "feed": "Kraken",
+      "state": "ok",
+      "age": "7s",
+      "ring": 0.012
+    },
+    {
+      "feed": "Finnhub",
+      "state": "idle",
+      "age": "20m",
+      "ring": 0.0
+    }
+  ],
+  "blind": [],
+  "banner": null,
+  "quiet_line": null,
+  "tray": {
+    "state": "attention",
+    "title": null,
+    "tooltip": "1 needs you: End of day · Tue 1 Dec · did you enter NVDA? · then 3 questions"
+  },
+  "flyout": {
+    "verdict": "Posture: not enough data",
+    "p0": null,
+    "since": 0,
+    "closest": [
+      {
+        "plan_id": "P-12",
+        "symbol": "NVDA",
+        "side": "LONG",
+        "stop": 137.8,
+        "entry": 141.2,
+        "target": 146.5,
+        "price": {
+          "value": null,
+          "text": "no price source",
+          "source": "Finnhub",
+          "age": "never",
+          "ring": 1.0,
+          "stale": false,
+          "blind": false
+        },
+        "rail": {
+          "pos": null,
+          "entry_lo": 0.3103,
+          "entry_hi": 0.3908
+        }
+      }
+    ],
+    "next_event": null,
+    "mode": "Running",
+    "ai": "AI off"
+  },
+  "disclaimer": "Analysis and education, not financial advice."
+}

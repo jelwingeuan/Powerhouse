@@ -20,6 +20,15 @@ GET /record/{ref} serves the L3 record behind a marker or a point (analysis.reco
 journal row, or a tape record with its payload only where its licence allows relaying it.
 Read-only, with the same token and Origin rule; a ref outside analysis.REF answers 400, an
 unknown one 404.
+
+The journal's writes for entries and exits (entries.py), each what the owner did in their
+own broker, typed in after the fact: POST /plan/{id}/copy (a copy stamp), /plan/{id}/took-it
+(one fill they state), /plan/{id}/skip ({reason} optional), /fill/{id}/correct (a new row)
+and /eod (the end-of-day sheet's answers). Same token, Origin rule and JSON only; refused
+with 400 and the reason, 404 for an unknown plan or fill. None of them can place, route or
+reach anything: they only append journal rows. Logged by route, id and status only.
+GET /journal lists those rows and plan versions, newest first, as final strings; read-only,
+with the same token and Origin rule.
 """
 
 import asyncio
@@ -37,7 +46,8 @@ from pathlib import Path
 
 from aiohttp import WSCloseCode, web
 
-from powerhouse import analysis, render
+from powerhouse import analysis, entries, render
+from powerhouse.journal import Journal
 from powerhouse.clock import NEW_YORK
 from powerhouse.mode import read_mode, trip
 
@@ -79,7 +89,7 @@ async def _origin(request: web.Request, handler):
     app's webview, and its CORS preflight (which carries no token) is answered here. No
     Origin: not a browser."""
     if request.method not in ("POST", "OPTIONS") and not request.path.startswith(
-            ("/analysis/", "/record/")):
+            ("/analysis/", "/record/")) and request.path != "/journal":
         return await handler(request)
     origin = request.headers.get("Origin")
     if (origin is not None and origin not in TAURI) or (request.method == "OPTIONS" and not origin):
@@ -248,6 +258,60 @@ async def _safer(request: web.Request) -> web.Response:
     return web.json_response({"mode": read_mode(data)})
 
 
+async def _journal(request: web.Request) -> web.Response:
+    path = request.app[DATA] / "state" / "journal.db"
+    model = await asyncio.to_thread(
+        entries.journal, lambda sql, args=(): render._rows(path, sql, args), datetime.now(UTC))
+    return web.json_response(model)
+
+
+WRITES = {"copy": entries.copy, "took-it": entries.took_it, "skip": entries.skip}
+
+
+def _journal_write(data: Path, fn, *args):
+    j = Journal(data)
+    try:
+        return fn(j, *args)
+    finally:
+        j.close()
+
+
+async def _entries(request: web.Request) -> web.Response:
+    """POST /plan/{id}/{copy|took-it|skip}, /fill/{id}/correct and /eod."""
+    what, key = request.match_info.get("what", "eod"), request.match_info.get("id", "")
+    status = 500
+    try:
+        if request.content_type != "application/json":
+            status = 415
+            return _no(415, "JSON only.")
+        try:
+            body = await request.json()
+        except ValueError:
+            status = 400
+            return _no(400, "The body is not JSON.")
+        if what == "correct":
+            if not re.fullmatch(r"[0-9]{1,18}", key):
+                raise LookupError(key)
+            fn, args = entries.correct, (int(key), body)
+        elif what == "eod":
+            fn, args = entries.eod, (body,)
+        else:
+            if not analysis.PLAN_ID.fullmatch(key):
+                raise LookupError(key)
+            fn, args = WRITES[what], (key, body)
+        out = await asyncio.to_thread(_journal_write, request.app[DATA], fn, *args)
+        status = 200
+        return web.json_response(out)
+    except entries.Invalid as e:
+        status = 400
+        return _no(400, str(e))
+    except LookupError:
+        status = 404
+        return _no(404, "No such fill." if what == "correct" else "No such plan.")
+    finally:
+        log.warning("app: %s %r -> %d", what, key[:40], status)
+
+
 async def _push(app: web.Application) -> None:
     last = None
     while True:
@@ -290,8 +354,12 @@ async def start(data_dir: Path, prices: dict | None = None, port: int | None = N
     app.router.add_get("/ws", _ws)
     app.router.add_get("/analysis/{view:.+}", _analysis)
     app.router.add_get("/record/{ref}", _record)
+    app.router.add_get("/journal", _journal)
     app.router.add_post("/ack/{id}", _ack)
     app.router.add_post("/mode/safer", _safer)
+    app.router.add_post("/plan/{id}/{what:copy|took-it|skip}", _entries)
+    app.router.add_post("/fill/{id}/{what:correct}", _entries)
+    app.router.add_post("/eod", _entries)
     app.cleanup_ctx.append(_pusher)
     app.on_shutdown.append(_close_clients)
     runner = web.AppRunner(app, access_log=None, shutdown_timeout=2)

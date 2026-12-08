@@ -14,6 +14,19 @@ export const ack = (rowId: string) => invoke<void>("core_ack", { id: Number(rowI
 /** Only ever safer: a pause added, or FULL_STOP. */
 export const safer = (to: "PAUSE_ALERTS" | "PAUSE_LLM" | "FULL_STOP") => invoke<void>("core_safer", { to });
 
+/** Stamps a plan as copied. Copying is not taking it: the 16:15 sheet asks "Did you enter it?". */
+export const stampCopy = (plan: string) => invoke<void>("core_copy", { plan });
+
+/** One fill the owner typed after acting in their own broker. ts: ISO time with its offset. */
+export type Fill = { kind: "entry" | "exit"; side: "LONG" | "SHORT"; qty: number; price: number; ts: string; fees: number | null };
+export const recordFill = (plan: string, f: Fill) => invoke<void>("core_took_it", { plan, ...f });
+
+export const recordSkip = (plan: string, reason: string | null) => invoke<void>("core_skip", { plan, reason });
+
+/** The end-of-day sheet's answers, the label of record. Unanswered ones are left out. */
+export type EodAnswers = { day: string; entered: [string, string][]; what: string | null; why: string | null; feel: string | null };
+export const answerEod = (a: EodAnswers) => invoke<void>("core_eod", a);
+
 export const openMain = () => invoke<void>("open_main");
 
 /** Quits the app; the core and phd keep running. */

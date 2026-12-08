@@ -9,6 +9,11 @@ owner's, written in <data>/plans.yaml (the file the watchers read):
 plus optional side (else from where the stop sits), target, invalidation, expiry_day and
 thesis. A changed plan is a new version row, and so is one removed from the file (stage
 "invalidated"); history is never updated.
+
+What the owner did after acting in their own broker is journalled the same way (entries.py):
+plan_events (copy stamps, took it, skip), fills (what they state they got; a correction is
+a new row pointing at the first), excursions (MAE/MFE, computed once when a position
+closes) and eod_answers (the end-of-day sheet). All four are immutable, like calls and inputs.
 """
 
 import hashlib
@@ -55,6 +60,23 @@ CREATE TABLE IF NOT EXISTS overrides(id INTEGER PRIMARY KEY, ts TEXT NOT NULL,
 CREATE TABLE IF NOT EXISTS positions(id INTEGER PRIMARY KEY, symbol TEXT NOT NULL,
   qty REAL NOT NULL, avg REAL, source TEXT NOT NULL CHECK(source IN ('typed', 'csv')),
   ts TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS plan_events(id INTEGER PRIMARY KEY, ts TEXT NOT NULL,
+  plan_id TEXT NOT NULL, version INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('copy', 'took_it', 'skip')), reason TEXT, fill_id INTEGER,
+  source TEXT NOT NULL CHECK(source IN ('app', 'telegram')));
+CREATE TABLE IF NOT EXISTS fills(id INTEGER PRIMARY KEY, ts TEXT NOT NULL,
+  filled_ts TEXT NOT NULL, plan_id TEXT NOT NULL, version INTEGER NOT NULL,
+  side TEXT NOT NULL CHECK(side IN ('LONG', 'SHORT')),
+  kind TEXT NOT NULL CHECK(kind IN ('entry', 'exit')), qty REAL NOT NULL CHECK(qty > 0),
+  price REAL NOT NULL CHECK(price > 0), fees REAL CHECK(fees IS NULL OR fees >= 0),
+  source TEXT NOT NULL CHECK(source IN ('app', 'telegram')),
+  correction_of INTEGER REFERENCES fills(id));
+CREATE TABLE IF NOT EXISTS excursions(id INTEGER PRIMARY KEY, ts TEXT NOT NULL,
+  plan_id TEXT NOT NULL, fill_ids TEXT NOT NULL, mae REAL, mfe REAL, mae_r REAL, mfe_r REAL,
+  n INTEGER NOT NULL, source TEXT NOT NULL, note TEXT);
+CREATE TABLE IF NOT EXISTS eod_answers(id INTEGER PRIMARY KEY, ts TEXT NOT NULL,
+  day TEXT NOT NULL, question TEXT NOT NULL CHECK(question IN ('entered', 'what', 'why', 'feel')),
+  plan_id TEXT, answer TEXT NOT NULL, source TEXT NOT NULL CHECK(source IN ('app', 'telegram')));
 """
 # REPLACE deletes without firing DELETE triggers (recursive_triggers is off), hence no_replace.
 IMMUTABLE = "".join(f"""
@@ -65,7 +87,7 @@ CREATE TRIGGER IF NOT EXISTS {t}_no_delete BEFORE DELETE ON {t}
 CREATE TRIGGER IF NOT EXISTS {t}_no_replace BEFORE INSERT ON {t}
   WHEN EXISTS (SELECT 1 FROM {t} WHERE id = NEW.id)
   BEGIN SELECT RAISE(ABORT, 'journal {t} are immutable'); END;
-""" for t in ("calls", "inputs"))
+""" for t in ("calls", "inputs", "plan_events", "fills", "excursions", "eod_answers"))
 
 
 def _canon(payload) -> str:

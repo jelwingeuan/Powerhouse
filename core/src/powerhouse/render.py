@@ -8,7 +8,8 @@ symbol's last price. A price past its stale limit becomes "stale 41s" with no va
 a frozen number, and a blind feed blanks its plans' prices. Closest to trigger is sorted by
 distance to the entry zone, never by confidence. Vendor and rules.yaml names are mapped to
 labels, rule wording like "trades" becomes "entries", and upstream text with a banned
-word left is withheld. "flyout" holds the menu-bar panel's and tray flyout's rows.
+word left is withheld. From 16:15 ET (13:15 on half days) the end-of-day sheet is a needs
+you row, with the sheet's questions, until it is answered in the app (entries.py). "flyout" holds the menu-bar panel's and tray flyout's rows.
 """
 
 import json
@@ -17,6 +18,7 @@ import sqlite3
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 
+from powerhouse import entries
 from powerhouse.clock import NEW_YORK, session_state
 from powerhouse.feeds import load_feeds
 from powerhouse.mode import read_mode
@@ -339,7 +341,8 @@ def today(data_dir: Path, now: datetime, prices: dict | None = None) -> dict:
         (now.astimezone(NEW_YORK).date().isoformat(),))]
     status, lag = _feeds(data, now)
     needs, since, p0 = _alerts(data, now)
-    needs += _gates(journal, plans, now)
+    sheet = entries.sheet_row(lambda sql, args=(): _rows(journal, sql, args), now)
+    needs += ([sheet] if sheet else []) + _gates(journal, plans, now)
     blind = [LABEL.get(n, n) for n, f in status.items() if f["blind"]]
     feeds = []
     for name, f in status.items():
