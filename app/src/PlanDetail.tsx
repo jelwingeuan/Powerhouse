@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Button } from "react-aria-components";
+import { Button, Keyboard } from "react-aria-components";
+import { stampCopy } from "./core";
 import { licenceText, inspector } from "./inspect";
 import { ChartFrame, valueText } from "./kit/ChartFrame";
 import { fmt, toSec, when } from "./kit/format";
@@ -10,6 +11,8 @@ import { selection, useSelection } from "./kit/selection";
 import { PAD, TimeChart } from "./kit/TimeChart";
 import { FLAG, type Analysis, type Chart, type Level, type Marker, type Series } from "./kit/types";
 import { Disclaimer } from "./Today";
+import { EditSheet, SkipSheet, TookItSheet } from "./Sheets";
+import { windows } from "./Shell";
 import { useAnalysis } from "./usePosture";
 import type { TodayModel } from "./useToday";
 
@@ -372,6 +375,7 @@ export function Plan({ a, row }: { a: Analysis; row: Row | null }) {
           Plan text · not an order <span className="aside">{src("plan")}</span>
         </h2>
         <pre className="plantext">{planText(a, f)}</pre>
+        <Actions id={plan.id} symbol={plan.symbol} side={plan.side as "LONG" | "SHORT"} text={planText(a, f)} />
       </section>
       {plan.thesis && (
         <section>
@@ -381,6 +385,75 @@ export function Plan({ a, row }: { a: Analysis; row: Row | null }) {
           <p className="thesis">{plan.thesis}</p>
         </section>
       )}
+    </>
+  );
+}
+
+const typingIn = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input, textarea, select, [contenteditable]");
+const hhmm = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+/**
+ * Copy Plan Text ⌘C · Edit… · Took it… · Skip…. Copying puts your text on the clipboard and
+ * stamps the plan: it is not taking it, and 16:15 asks "Did you enter it?". Took it and
+ * Skip journal what you did in your own broker; nothing here reaches a broker.
+ */
+function Actions({ id, symbol, side, text }: { id: string; symbol: string; side: "LONG" | "SHORT"; text: string }) {
+  const [sheet, setSheet] = useState<"edit" | "took" | "skip" | null>(null);
+  const [said, setSaid] = useState<{ text: string; failed?: boolean } | null>(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      return setSaid({ text: `Not copied: ${e}`, failed: true });
+    }
+    try {
+      await stampCopy(id);
+      setSaid({ text: `copied ${hhmm(new Date())}` });
+    } catch (e) {
+      setSaid({ text: `Copied, but not stamped: ${e}`, failed: true });
+    }
+  };
+  // ⌘C (Ctrl+C) copies the plan text unless you've selected text, are typing, or a sheet is open.
+  const latest = useRef(copy);
+  latest.current = copy;
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      const mod = windows() ? e.ctrlKey : e.metaKey;
+      if (!mod || e.altKey || e.shiftKey || e.key.toLowerCase() !== "c" || typingIn(e.target)) return;
+      if (window.getSelection()?.toString() || document.querySelector("[role=dialog]")) return;
+      e.preventDefault();
+      latest.current();
+    };
+    window.addEventListener("keydown", down);
+    return () => window.removeEventListener("keydown", down);
+  }, []);
+  const done = (s: string) => {
+    setSheet(null);
+    setSaid({ text: s });
+  };
+  const key = windows() ? "Ctrl+C" : "⌘C";
+  return (
+    <>
+      <div className="plan-actions">
+        <Button className="action" onPress={copy} aria-keyshortcuts={windows() ? "Control+C" : "Meta+C"}>
+          Copy Plan Text <Keyboard className="kd">{key}</Keyboard>
+        </Button>
+        <Button className="action" onPress={() => setSheet("edit")}>
+          Edit…
+        </Button>
+        <Button className="action" onPress={() => setSheet("took")}>
+          Took it…
+        </Button>
+        <Button className="action" onPress={() => setSheet("skip")}>
+          Skip…
+        </Button>
+      </div>
+      <p className={`meta${said?.failed ? " why" : ""}`} role={said?.failed ? "alert" : "status"}>
+        {said?.text}
+      </p>
+      {sheet === "edit" && <EditSheet plan={id} onClose={() => setSheet(null)} />}
+      {sheet === "took" && <TookItSheet plan={id} symbol={symbol} side={side} onClose={() => setSheet(null)} onDone={done} />}
+      {sheet === "skip" && <SkipSheet plan={id} symbol={symbol} onClose={() => setSheet(null)} onDone={done} />}
     </>
   );
 }

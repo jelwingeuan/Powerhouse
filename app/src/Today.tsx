@@ -4,6 +4,7 @@ import { ack } from "./core";
 import { spoken } from "./kit/format";
 import { Ring } from "./kit/Ring";
 import { PostureBand } from "./PostureBand";
+import { EodSheet } from "./Sheets";
 import type { Price, TodayModel } from "./useToday";
 
 export { Ring, spoken };
@@ -138,7 +139,36 @@ export function AlertRow({ n }: { n: TodayModel["needs_you"][number] }) {
       <span className="text" id={tid}>{n.text}</span>
       <span className="meta">{`${n.source} · ${n.age} · ${n.row}`}</span>
       {n.ack && <AckButton id={n.id} describedBy={tid} />}
+      {n.sheet && <EodButton n={n} describedBy={tid} />}
     </li>
+  );
+}
+
+/** The end-of-day row opens its sheet; the row goes once the core has the answers. */
+function EodButton({ n, describedBy }: { n: TodayModel["needs_you"][number]; describedBy: string }) {
+  const [open, setOpen] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  return (
+    <>
+      <Button className="action" aria-describedby={describedBy} onPress={() => setOpen(true)}>
+        Answer…
+      </Button>
+      {said && (
+        <span className="meta" role="status">
+          {said}
+        </span>
+      )}
+      {open && (
+        <EodSheet
+          row={n}
+          onClose={() => setOpen(false)}
+          onDone={(s) => {
+            setOpen(false);
+            setSaid(s);
+          }}
+        />
+      )}
+    </>
   );
 }
 
