@@ -6,14 +6,16 @@ stated % or input can be re-based on what happened later. Each input carries its
 tags {vendor, adapter, no_train, purge_on_cancel}, from feeds.yaml by source. Plans are the
 owner's, written in <data>/plans.yaml (the file the watchers read):
   - {id: P-0142, symbol: NVDA, entry: [140.5, 141.2], stop: 137.8}
-plus optional side (else from where the stop sits), target, invalidation, expiry_day and
-thesis. A changed plan is a new version row, and so is one removed from the file (stage
+plus optional side (else from where the stop sits), target, invalidation, expiry_day,
+thesis, setup (the owner's name for it, e.g. breakout) and skill (the screen it came from). A changed plan is a new version row, and so is one removed from the file (stage
 "invalidated"); history is never updated.
 
 What the owner did after acting in their own broker is journalled the same way (entries.py):
 plan_events (copy stamps, took it, skip), fills (what they state they got; a correction is
 a new row pointing at the first), excursions (MAE/MFE, computed once when a position
-closes) and eod_answers (the end-of-day sheet). All four are immutable, like calls and inputs.
+closes) and eod_answers (the end-of-day sheet), and alert_ratings (Useful or Noise on a P1
+or P2 alert; a change of mind is a new row, the newest counting). All five are immutable,
+like calls and inputs.
 """
 
 import hashlib
@@ -36,7 +38,7 @@ HORIZONS = (1, 5, 20)  # trading days after the call
 EXPIRY_DAYS = 10  # a plan without expiry_day expires this many trading days after it's written
 MIN_REASON = 20  # characters in a typed override reason
 OWNER_FIELDS = ("symbol", "side", "entry_lo", "entry_hi", "stop", "target", "invalidation",
-                "expiry_day", "thesis")
+                "expiry_day", "thesis", "setup", "skill")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS calls(id INTEGER PRIMARY KEY, ts TEXT NOT NULL, kind TEXT NOT NULL,
@@ -51,7 +53,7 @@ CREATE TABLE IF NOT EXISTS plans(id TEXT NOT NULL, written_ts TEXT NOT NULL, sym
   entry_hi REAL NOT NULL, stop REAL NOT NULL, target REAL, invalidation TEXT, expiry_day TEXT,
   thesis TEXT, stage TEXT NOT NULL DEFAULT 'watching'
   CHECK(stage IN ('watching', 'near', 'triggered', 'invalidated', 'expired')),
-  version INTEGER NOT NULL, PRIMARY KEY(id, version));
+  version INTEGER NOT NULL, setup TEXT, skill TEXT, PRIMARY KEY(id, version));
 CREATE TABLE IF NOT EXISTS outcomes(call_id INTEGER NOT NULL,
   horizon INTEGER NOT NULL CHECK(horizon IN (1, 5, 20)), due_day TEXT NOT NULL, filled_ts TEXT,
   value REAL, note TEXT, PRIMARY KEY(call_id, horizon));
@@ -77,6 +79,9 @@ CREATE TABLE IF NOT EXISTS excursions(id INTEGER PRIMARY KEY, ts TEXT NOT NULL,
 CREATE TABLE IF NOT EXISTS eod_answers(id INTEGER PRIMARY KEY, ts TEXT NOT NULL,
   day TEXT NOT NULL, question TEXT NOT NULL CHECK(question IN ('entered', 'what', 'why', 'feel')),
   plan_id TEXT, answer TEXT NOT NULL, source TEXT NOT NULL CHECK(source IN ('app', 'telegram')));
+CREATE TABLE IF NOT EXISTS alert_ratings(id INTEGER PRIMARY KEY, ts TEXT NOT NULL,
+  outbox_id INTEGER NOT NULL, rating TEXT NOT NULL CHECK(rating IN ('useful', 'noise')),
+  source TEXT NOT NULL CHECK(source IN ('app', 'telegram')));
 """
 # REPLACE deletes without firing DELETE triggers (recursive_triggers is off), hence no_replace.
 IMMUTABLE = "".join(f"""
@@ -87,7 +92,8 @@ CREATE TRIGGER IF NOT EXISTS {t}_no_delete BEFORE DELETE ON {t}
 CREATE TRIGGER IF NOT EXISTS {t}_no_replace BEFORE INSERT ON {t}
   WHEN EXISTS (SELECT 1 FROM {t} WHERE id = NEW.id)
   BEGIN SELECT RAISE(ABORT, 'journal {t} are immutable'); END;
-""" for t in ("calls", "inputs", "plan_events", "fills", "excursions", "eod_answers"))
+""" for t in ("calls", "inputs", "plan_events", "fills", "excursions", "eod_answers",
+           "alert_ratings"))
 
 
 def _canon(payload) -> str:
@@ -126,7 +132,7 @@ def _plan_row(p: dict) -> dict:
     if not pid or side not in ("LONG", "SHORT"):
         raise ValueError("a plan needs an id and a LONG or SHORT side")
     text = {k: str(p[k]).strip() if p.get(k) is not None else None
-            for k in ("invalidation", "thesis")}
+            for k in ("invalidation", "thesis", "setup", "skill")}
     return {
         "id": pid, "symbol": str(p["symbol"]).strip().upper(), "side": side,
         "entry_lo": lo, "entry_hi": hi, "stop": stop,
@@ -149,6 +155,10 @@ class Journal:
         self.db.executescript(SCHEMA)
         if "licence_json" not in {r[1] for r in self.db.execute("PRAGMA table_info(inputs)")}:
             self.db.execute("ALTER TABLE inputs ADD COLUMN licence_json TEXT")  # pre-tag journal
+        have = {r[1] for r in self.db.execute("PRAGMA table_info(plans)")}
+        for col in ("setup", "skill"):  # a journal from before plans had them
+            if col not in have:
+                self.db.execute(f"ALTER TABLE plans ADD COLUMN {col} TEXT")
         self.db.executescript(IMMUTABLE)
 
     def close(self) -> None:
@@ -265,9 +275,9 @@ class Journal:
                     row["expiry_day"] = add_trading_days(today, EXPIRY_DAYS).isoformat()
                 self.db.execute(
                     "INSERT INTO plans(id, written_ts, symbol, side, entry_lo, entry_hi, stop,"
-                    " target, invalidation, expiry_day, thesis, version) VALUES (:id, :ts,"
-                    " :symbol, :side, :entry_lo, :entry_hi, :stop, :target, :invalidation,"
-                    " :expiry_day, :thesis, :version)",
+                    " target, invalidation, expiry_day, thesis, setup, skill, version) VALUES"
+                    " (:id, :ts, :symbol, :side, :entry_lo, :entry_hi, :stop, :target,"
+                    " :invalidation, :expiry_day, :thesis, :setup, :skill, :version)",
                     {**row, "ts": now.astimezone(UTC).isoformat(),
                      "version": last["version"] + 1 if last else 1},
                 )
@@ -280,8 +290,8 @@ class Journal:
                 if pid not in seen:
                     self.db.execute(
                         "INSERT INTO plans SELECT id, ?, symbol, side, entry_lo, entry_hi, stop,"
-                        " target, invalidation, expiry_day, thesis, 'invalidated', version + 1"
-                        " FROM plans WHERE id = ? AND version = ?",
+                        " target, invalidation, expiry_day, thesis, 'invalidated', version + 1,"
+                        " setup, skill FROM plans WHERE id = ? AND version = ?",
                         (now.astimezone(UTC).isoformat(), pid, version),
                     )
         return changed

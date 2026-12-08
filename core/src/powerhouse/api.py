@@ -27,6 +27,8 @@ own broker, typed in after the fact: POST /plan/{id}/copy (a copy stamp), /plan/
 and /eod (the end-of-day sheet's answers). Same token, Origin rule and JSON only; refused
 with 400 and the reason, 404 for an unknown plan or fill. None of them can place, route or
 reach anything: they only append journal rows. Logged by route, id and status only.
+POST /alert/{id}/rate {"rating": "useful" | "noise"} journals the owner's rating of a P1 or
+P2 alert (id: the outbox id or "alert:<id>"), a new row each time; a P0 is refused (400).
 GET /journal lists those rows and plan versions, newest first, as final strings; read-only,
 with the same token and Origin rule.
 """
@@ -277,7 +279,7 @@ def _journal_write(data: Path, fn, *args):
 
 
 async def _entries(request: web.Request) -> web.Response:
-    """POST /plan/{id}/{copy|took-it|skip}, /fill/{id}/correct and /eod."""
+    """POST /plan/{id}/{copy|took-it|skip}, /fill/{id}/correct, /alert/{id}/rate and /eod."""
     what, key = request.match_info.get("what", "eod"), request.match_info.get("id", "")
     status = 500
     try:
@@ -293,6 +295,11 @@ async def _entries(request: web.Request) -> web.Response:
             if not re.fullmatch(r"[0-9]{1,18}", key):
                 raise LookupError(key)
             fn, args = entries.correct, (int(key), body)
+        elif what == "rate":
+            m = re.fullmatch(r"(?:alert:)?([0-9]{1,18})", key)
+            if not m:
+                raise LookupError(key)
+            fn, args = entries.rate, (int(m[1]), body)
         elif what == "eod":
             fn, args = entries.eod, (body,)
         else:
@@ -307,7 +314,8 @@ async def _entries(request: web.Request) -> web.Response:
         return _no(400, str(e))
     except LookupError:
         status = 404
-        return _no(404, "No such fill." if what == "correct" else "No such plan.")
+        return _no(404, {"correct": "No such fill.", "rate": "No such alert."}.get(
+            what, "No such plan."))
     finally:
         log.warning("app: %s %r -> %d", what, key[:40], status)
 
@@ -359,6 +367,7 @@ async def start(data_dir: Path, prices: dict | None = None, port: int | None = N
     app.router.add_post("/mode/safer", _safer)
     app.router.add_post("/plan/{id}/{what:copy|took-it|skip}", _entries)
     app.router.add_post("/fill/{id}/{what:correct}", _entries)
+    app.router.add_post("/alert/{id}/{what:rate}", _entries)
     app.router.add_post("/eod", _entries)
     app.cleanup_ctx.append(_pusher)
     app.on_shutdown.append(_close_clients)
