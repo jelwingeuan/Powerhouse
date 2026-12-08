@@ -216,7 +216,7 @@ def test_analysis_takes_the_token_and_the_app_origin_and_answers_304_on_its_etag
                 assert r.status == 400
         async with s.get(f"{url}/analysis/market", headers={**auth, "Origin": APP}) as r:
             assert r.status == 200 and (await r.json())["view"] == "market"
-        for view in ("me", "health"):
+        for view in ("health",):
             async with s.get(f"{url}/analysis/{view}", headers=auth) as r:
                 assert (r.status, await r.json()) == (404, {"error": "Not built yet."})
         async with s.get(f"{url}/analysis/plan/P-0142", headers=auth) as r:

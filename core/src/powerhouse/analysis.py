@@ -18,6 +18,7 @@ import json
 import math
 import os
 import re
+import sqlite3
 import statistics
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -36,7 +37,8 @@ SCHEMA = "powerhouse.analysis/1"
 FLAGS = ["ok", "stale", "blind", "no data", "expired"]
 STALE, BLIND, NO_DATA = 1, 2, 3
 SESSIONS = 90
-FILES = ("state/journal.db", "state/journal.db-wal", "state/feeds.json")  # what views read
+FILES = ("state/journal.db", "state/journal.db-wal", "state/feeds.json", "state/state.db",
+         "state/state.db-wal")  # what views read
 OWN = {"personal_ok": True, "no_train": False, "purge_on_cancel": False}  # your journal
 # Posture's watched inputs: SPY's quote on the Finnhub tape, and the FMP-backed skills.
 INPUT_FEEDS = ("finnhub", *sorted({VENDOR[s] for s, _ in INPUTS.values() if s in VENDOR}))
@@ -1039,4 +1041,438 @@ def market(data_dir: Path, now: datetime, frm: date | None = None,
                     [board, sectors, corr, events])
 
 
-VIEWS = {"posture": posture, "market": market}
+ME_DAYS = 365  # the me view's default window, in calendar days
+BIN = 0.5  # the R-multiple histogram's bin width, in R
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+WATCHER = {"halt": "halts", "filing": "filings", "plan": "your plans"}  # outbox kind
+NO_CLOSED = "No closed positions yet · record fills with Took it"
+UNDER = f"under n {MIN_N}"
+
+
+def _rr(x: float) -> str:
+    return f"{_signed(x, 2)}R"
+
+
+def _query(journal: Path):
+    """q(sql, args) on one read connection, and its close; a missing table reads as no rows."""
+    if not journal.exists():
+        return (lambda sql, args=(): []), (lambda: None)
+    db = sqlite3.connect(journal, timeout=5)
+    db.row_factory = sqlite3.Row
+
+    def q(sql, args=()):
+        try:
+            return db.execute(sql, args).fetchall()
+        except sqlite3.OperationalError:
+            return []
+    return q, db.close
+
+
+def _positions(q, frm: date, to: date) -> list[dict]:
+    """Closed positions by close time in [frm, to] (New York dates), as the journal rows of
+    the me view: what entries.positions() derives, plus the plan's setup and skill, the
+    posture call in force at the first entry, any gate override before it, MAE/MFE and the
+    owner's end-of-day "Did you enter it?"."""
+    calls = [(r["ts"], r["verdict"]) for r in q(
+        "SELECT ts, verdict FROM calls WHERE kind = 'posture' ORDER BY ts, id")]
+    out = []
+    for (pid,) in q("SELECT DISTINCT plan_id FROM fills ORDER BY plan_id"):
+        for p in entries.positions(q, pid):
+            closed = render._ts(p["closed"]) if p["closed"] else None
+            if not closed or not frm <= closed.astimezone(NEW_YORK).date() <= to:
+                continue
+            plan_ = q("SELECT symbol, setup, skill FROM plans WHERE id = ? AND version = ?",
+                      (pid, p["version"]))[0]
+            opened = render._ts(p["opened"])
+            at = [v for ts, v in calls if render._ts(ts) <= opened]
+            regime = "no posture call" if not at else at[-1] if at[-1] in render.VERDICT \
+                else "not enough data"
+            gate = q("SELECT gate FROM overrides WHERE plan_id = ? AND ts <= ? ORDER BY id"
+                     " DESC LIMIT 1", (pid, opened.astimezone(UTC).isoformat()))
+            said = q("SELECT answer FROM eod_answers WHERE question = 'entered' AND"
+                     " plan_id = ? AND source = 'app' ORDER BY id DESC LIMIT 1", (pid,))
+            ex = entries.excursion(q, p) or {}
+            out.append({
+                "id": f"fill:{p['fill_ids'][-1]}", "plan_id": pid, "symbol": plan_["symbol"],
+                "side": p["side"], "setup": plan_["setup"] or "no setup",
+                "skill": plan_["skill"], "regime": regime,
+                "opened": opened.astimezone(UTC).isoformat(timespec="seconds"),
+                "closed": closed.astimezone(UTC).isoformat(timespec="seconds"), "r": p["r"],
+                "mae_r": ex.get("mae_r"), "mfe_r": ex.get("mfe_r"),
+                "gate_override": gate[0]["gate"] if gate else None,
+                "entered": entries.ENTERED.get(said[0]["answer"]) if said else None,
+                "note": p["note"], "state": "closed", "src": "journal",
+                "mae_src": "excursions" if ex.get("mae_r") is not None else None,
+                "asof": closed.astimezone(UTC).isoformat(timespec="seconds")})
+    return sorted(out, key=lambda r: (r["closed"], r["id"]))
+
+
+def _group(rows: list, key) -> list[tuple]:
+    """(label, n, win %, mean R, newest close) per group, most n first; values None under
+    MIN_N. A group whose key is None is left out (not known)."""
+    by: dict = {}
+    for r in rows:
+        if key(r) is not None:
+            by.setdefault(key(r), []).append(r)
+    out = []
+    for g, rs in by.items():
+        ok = len(rs) >= MIN_N
+        out.append((g, len(rs), round(100 * sum(r["r"] > 0 for r in rs) / len(rs)) if ok
+                    else None, round(statistics.fmean(r["r"] for r in rs), 2) if ok else None,
+                    max(r["asof"] for r in rs)))
+    return sorted(out, key=lambda g: (-g[1], g[0]))
+
+
+def _flag(flag: list) -> list | None:
+    return flag if any(flag) else None
+
+
+def _bars(cid: str, title: str, word: str, rows: list, key, empty: str) -> dict:
+    """Win rate and expectancy (mean R) by group, each with its n."""
+    gs = _group(rows, key)
+    y, n, asof = [g[0] for g in gs], [g[1] for g in gs], [g[4] for g in gs]
+    flag = [0 if g[2] is not None else NO_DATA for g in gs]
+
+    def series(sid, label, unit, precision, v):
+        return {"id": sid, "label": label, "mark": "bar", "unit": unit, "precision": precision,
+                "src": "journal", "y": y, "v": v, "n": n, "asof": asof, "srcs": None,
+                "flag": _flag(flag), "note": f"a value needs n {MIN_N}"}
+    shown = [g for g in gs if g[2] is not None]
+    short = len(gs) - len(shown)
+    if not gs:
+        head, state = empty, "empty"
+    elif shown:
+        g = max(shown, key=lambda g: (g[3], g[0]))
+        head = f"Best expectancy: {g[0]}, {_rr(g[3])} a position, {g[2]}% won, n {g[1]}"
+        if short:
+            head += f" · {short} of {_n(len(gs), word)} {UNDER}"
+    else:
+        head = f"No {word} has n {MIN_N} yet · most is {gs[0][0]}, n {gs[0][1]}"
+    return {"id": cid, "title": title, "headline": head, "kind": "bars",
+            "y": {"kind": "category", "values": y},
+            "state": "empty" if not gs else "partial" if short else "ok",
+            "state_text": "win rate and mean R of closed positions; a group shows a value from"
+            f" n {MIN_N}", "n": sum(n), "series": [
+                series("win_rate", "Win rate", "pct", 0, [g[2] for g in gs]),
+                series("expectancy", "Expectancy, mean R", "r", 2, [g[3] for g in gs])],
+            "markers": [], "table": {"caption": f"{title} by {word}"}}
+
+
+def _equity(rows: list, frm: date, to: date) -> dict:
+    t, eq, dd, asof = [], [], [], []
+    cum = peak = 0.0
+    for r in rows:
+        cum += r["r"]
+        peak = max(peak, cum)
+        t.append(r["closed"])
+        eq.append(round(cum, 4))
+        dd.append(round(cum - peak, 4))
+        asof.append(r["asof"])
+    if rows:
+        head = f"{_rr(cum)} over {_n(len(rows), 'closed position')} · " + (
+            f"deepest drawdown {_rr(min(dd))}" if min(dd) < 0 else "no drawdown")
+    else:
+        head = NO_CLOSED
+
+    def series(sid, label, mark, v):
+        return {"id": sid, "label": label, "mark": mark, "unit": "r", "precision": 2,
+                "src": "journal", "t": t, "v": v, "asof": asof, "srcs": None, "flag": None,
+                "note": None}
+    return {"id": "me.equity", "title": "Equity in R", "headline": head, "kind": "lanes",
+            "x": {"kind": "time", "from": frm.isoformat(), "to": to.isoformat()},
+            "state": "ok" if rows else "empty",
+            "state_text": "realised R of each closed position, cumulative by close time;"
+            " private, stays in the app", "n": len(rows),
+            "series": [series("equity_r", "Cumulative R", "step", eq),
+                       series("drawdown_r", "Drawdown from the peak, R", "area", dd)],
+            "markers": [], "table": {"caption": "Equity in R by close"}}
+
+
+def _histogram(rows: list, as_of: str | None) -> dict:
+    rs = [r["r"] for r in rows]
+    x, v, asof = [], [], []
+    if rs:
+        lo, hi = math.floor(min(rs) / BIN), math.floor(max(rs) / BIN)
+        for k in range(lo, hi + 1):
+            mine = [r for r in rows if math.floor(r["r"] / BIN) == k]
+            x.append(round(k * BIN, 2))
+            v.append(len(mine))
+            asof.append(max((r["asof"] for r in mine), default=as_of))
+    if not rs:
+        head = NO_CLOSED
+    elif len(rs) < MIN_N:
+        head = f"{_n(len(rs), 'closed position')} · a median needs n {MIN_N}"
+    else:
+        won = sum(r > 0 for r in rs)
+        head = f"{won} of {len(rs)} closed above 0R · median {_rr(statistics.median(rs))}"
+    return {"id": "me.r_hist", "title": "R-multiples", "headline": head,
+            "kind": "histogram", "state": "ok" if rs else "empty",
+            "state_text": f"how each closed position ended, in {BIN}R bins; x is a bin's low"
+            " edge", "n": len(rs),
+            "series": [{"id": "r_bins", "label": "Closed positions", "mark": "bar",
+                        "unit": "count", "precision": 0, "src": "journal", "x": x, "w": BIN,
+                        "v": v, "n": v, "asof": asof, "srcs": None, "flag": None,
+                        "note": None}],
+            "markers": [], "table": {"caption": "R-multiples by bin"}}
+
+
+def _excursions(rows: list, total: int, said: str | None, state: str) -> dict:
+    pts = [r for r in rows if r["mae_r"] is not None]
+    flag = [0] * len(pts)
+    if not total:
+        head = NO_CLOSED
+    elif not pts:
+        head = "No MAE or MFE yet · no price on your tape while your positions were open"
+    elif len(pts) < MIN_N:
+        head = f"{_n(len(pts), 'position')} with MAE and MFE · medians need n {MIN_N}"
+    else:
+        head = (f"Median MAE {_rr(statistics.median(r['mae_r'] for r in pts))}, median MFE"
+                f" {_rr(statistics.median(r['mfe_r'] for r in pts))}, n {len(pts)}")
+    if said and total:
+        head = f"{said} · {head}"
+    missing = total - len(pts)
+    return {"id": "me.mae_mfe", "title": "Excursions", "headline": head, "kind": "scatter",
+            "state": "empty" if not pts else "partial" if missing else "ok",
+            "state_text": "worst point (MAE) against best point (MFE), in R" + (
+                f" · {missing} of {_n(total, 'position')} with no price on your tape"
+                if missing else ""), "n": len(pts),
+            "series": [{"id": "mae_mfe", "label": "MAE against MFE, R", "mark": "point",
+                        "unit": "r", "precision": 2, "src": "excursions",
+                        "x": [r["mae_r"] for r in pts], "v": [r["mfe_r"] for r in pts],
+                        "refs": [r["id"] for r in pts], "asof": [r["asof"] for r in pts],
+                        "srcs": None, "flag": _tail(flag, state), "note": None}],
+            "markers": [], "table": {"caption": "Excursions by position"}}
+
+
+def _calibration(q, frm: date, to: date, said: str | None) -> dict:
+    """Posture calls whose % code stated, by 10-point bucket: how often each held (SPY's +5
+    close on the verdict's side of the call's price). A bucket under MIN_N shows only n."""
+    by, pending = {}, 0
+    for r in q("SELECT c.verdict, c.prob_pct, o.value, o.filled_ts, i.payload_json FROM calls c"
+               " JOIN outcomes o ON o.call_id = c.id AND o.horizon = 5"
+               " JOIN inputs i ON i.snapshot_id = c.snapshot_id AND i.source LIKE '%quote'"
+               " WHERE c.kind = 'posture' AND c.prob_pct IS NOT NULL AND c.ts >= ? AND c.ts < ?",
+               (_utc(frm), _utc(to + timedelta(days=1)))):
+        price = json.loads(r["payload_json"]).get("price")
+        if r["verdict"] not in render.VERDICT or price is None:
+            continue
+        if r["value"] is None:
+            pending += 1
+            continue
+        held = r["value"] >= price if r["verdict"] == render.ALLOWED else r["value"] < price
+        by.setdefault(int(r["prob_pct"] // 10 * 10), []).append((held, _iso(r["filled_ts"])))
+    x = sorted(by)
+    n = [len(by[b]) for b in x]
+    v = [round(100 * sum(h for h, _ in by[b]) / len(by[b])) if len(by[b]) >= MIN_N else None
+         for b in x]
+    flag = [0 if k is not None else NO_DATA for k in v]
+    shown = [(b, k, m) for b, k, m in zip(x, v, n) if k is not None]
+    if not x:
+        head = "No posture call states a % yet · the rules.yaml mapping ships empty"
+    elif shown:
+        b, k, m = max(shown, key=lambda s: (s[2], s[0]))
+        head = f"Stated {b}–{b + 9}%: held {k}%, n {m}"
+        if len(shown) < len(x):
+            head += f" · {len(x) - len(shown)} of {_n(len(x), 'bucket')} {UNDER}, hidden"
+    else:
+        head = f"No bucket has n {MIN_N} yet · {_n(sum(n), 'scored call')}"
+    if said:
+        head = f"{said} · {head}"
+    return {"id": "me.calibration", "title": "Calibration", "headline": head,
+            "kind": "reliability", "state": "empty" if not x else "partial"
+            if len(shown) < len(x) else "ok",
+            "state_text": "posture calls only, % stated by code, never by the AI; held: SPY's"
+            " +5 close on the verdict's side" + (
+                f" · {pending} pending, never estimated" if pending else ""), "n": sum(n),
+            "series": [{"id": "buckets", "label": "Posture calls held", "mark": "point",
+                        "unit": "pct", "precision": 0, "src": "posture", "x": x, "w": 10,
+                        "v": v, "n": n, "asof": [max(a for _, a in by[b]) for b in x],
+                        "srcs": None, "flag": _flag(flag), "note": f"a bucket needs n {MIN_N}"}],
+            "markers": [], "table": {"caption": "Calibration by stated %"}}
+
+
+def _ratings(data: Path, q, frm: date, to: date) -> tuple[dict, str | None]:
+    """P1 and P2 alerts per watcher: your latest rating of each, Useful or Noise."""
+    latest = {r["outbox_id"]: (r["rating"], r["ts"]) for r in q(
+        "SELECT outbox_id, rating, ts FROM alert_ratings ORDER BY id")}
+    by: dict = {}
+    for r in render._rows(data / "state" / "state.db",
+                          "SELECT id, kind, created_ts FROM outbox WHERE priority IN ('P1', 'P2')"
+                          " AND created_ts >= ? AND created_ts < ? ORDER BY id",
+                          (_utc(frm), _utc(to + timedelta(days=1)))):
+        by.setdefault(WATCHER.get(r["kind"], r["kind"] or "other"), []).append(
+            (latest.get(r["id"]), _iso(r["created_ts"])))
+    y = sorted(by, key=lambda w: (-len(by[w]), w))
+    useful = [sum(x[0][0] == "useful" for x in by[w] if x[0]) for w in y]
+    noise = [sum(x[0][0] == "noise" for x in by[w] if x[0]) for w in y]
+    rated = [u + k for u, k in zip(useful, noise)]
+    share = [round(100 * u / m) if m >= MIN_N else None for u, m in zip(useful, rated)]
+    asof = [max([_iso(x[0][1]) for x in by[w] if x[0]] or [max(a for _, a in by[w])])
+            for w in y]
+    srcs = ["ratings" if m else "alerts" for m in rated]
+    flag = [0 if k is not None else NO_DATA for k in share]
+    total = sum(len(by[w]) for w in y)
+    if not total:
+        head = "No P1 or P2 alerts in this range"
+    elif not sum(rated):
+        head = f"{_n(total, 'alert')}, none rated yet · rate each Useful or Noise"
+    elif sum(rated) < MIN_N:  # no split under n 30, not even the overall one
+        head = f"{_n(total, 'alert')}, n {sum(rated)} rated · a share needs n {MIN_N} rated"
+    else:
+        head = f"{sum(rated)} of {_n(total, 'alert')} rated: {sum(useful)} useful," \
+            f" {sum(noise)} noise"
+        shown = [(w, k, m) for w, k, m in zip(y, share, rated) if k is not None]
+        if shown:
+            w, k, m = max(shown, key=lambda s: (s[2], s[0]))
+            head += f" · {w}: {k}% useful, n {m}"
+        else:
+            head += f" · a watcher's share needs n {MIN_N} rated"
+
+    def series(sid, label, unit, v, n):
+        return {"id": sid, "label": label, "mark": "bar", "unit": unit, "precision": 0,
+                "src": "ratings", "y": y, "v": v, "n": n, "asof": asof,
+                "srcs": srcs if set(srcs) != {"ratings"} else None,
+                "flag": _flag(flag) if sid == "useful_pct" else None, "note": None}
+    newest = max((a for w in y for _, a in by[w]), default=None)
+    chart = {"id": "me.ratings", "title": "Alerts, Useful or Noise", "headline": head,
+             "kind": "bars", "y": {"kind": "category", "values": y},
+             "state": "empty" if not total else "partial" if None in share else "ok",
+             "state_text": "P1 and P2 alerts by watcher, your latest rating of each; a share"
+             f" needs n {MIN_N} rated", "n": total,
+             "series": [series("useful", "Useful", "count", useful, rated),
+                        series("noise", "Noise", "count", noise, rated),
+                        series("useful_pct", "Useful, share of rated", "pct", share, rated)],
+             "markers": [], "table": {"caption": "Alerts by watcher"}}
+    return chart, newest
+
+
+def _hours(rows: list) -> dict:
+    """Mean R by New York weekday and hour of the first entry, each cell with its n."""
+    cells: dict = {}
+    for r in rows:
+        t = render._ts(r["opened"]).astimezone(NEW_YORK)
+        cells.setdefault((t.weekday(), t.hour), []).append(r)
+    keys = sorted(cells)
+    x, y, v, n, asof, flag = [], [], [], [], [], []
+    for d, h in keys:
+        rs = cells[d, h]
+        ok = len(rs) >= MIN_N
+        x.append(h)
+        y.append(WEEKDAYS[d])
+        n.append(len(rs))
+        v.append(round(statistics.fmean(r["r"] for r in rs), 2) if ok else None)
+        asof.append(max(r["asof"] for r in rs))
+        flag.append(0 if ok else NO_DATA)
+    shown = [i for i, k in enumerate(v) if k is not None]
+    if not keys:
+        head = NO_CLOSED
+    elif shown:
+        i = max(shown, key=lambda i: (n[i], -i))
+        head = f"{y[i]} {x[i]:02d}:00 ET: mean {_rr(v[i])}, n {n[i]}"
+        if len(shown) < len(keys):
+            head += f" · {len(keys) - len(shown)} of {_n(len(keys), 'cell')} {UNDER}"
+    else:
+        i = max(range(len(keys)), key=lambda i: (n[i], -i))
+        head = f"No entry hour has n {MIN_N} yet · busiest is {y[i]} {x[i]:02d}:00 ET, n {n[i]}"
+    return {"id": "me.entry_time", "title": "When you enter", "headline": head,
+            "kind": "heatmap", "x": {"kind": "hour", "tz": NEW_YORK.key},
+            "y": {"kind": "category", "values": [w for k, w in enumerate(WEEKDAYS)
+                                                 if any(d == k for d, _ in keys)]},
+            "state": "empty" if not keys else "partial" if len(shown) < len(keys) else "ok",
+            "state_text": "mean R by weekday and hour of your first entry, ET, as stamped by"
+            f" Took it; a cell shows a value from n {MIN_N}", "n": len(rows),
+            "series": [{"id": "hour_cells", "label": "Mean R", "mark": "cell", "unit": "r",
+                        "precision": 2, "src": "journal", "x": x, "y": y, "v": v, "n": n,
+                        "asof": asof, "srcs": None, "flag": _flag(flag), "note": None}],
+            "markers": [], "table": {"caption": "Mean R by weekday and hour"}}
+
+
+def me(data_dir: Path, now: datetime, frm: date | None = None, to: date | None = None) -> dict:
+    """The me view: your own record from your journal, closed positions in R. Equity and
+    drawdown, R-multiples, MAE/MFE, win rate and expectancy by setup, skill and posture at
+    entry, gate overrides against outcome, calibration of posture calls, alerts rated Useful
+    or Noise, and entry hours. Every group carries its n and no value under n 30. rows: one
+    per closed position, newest first, for the linked journal list, as columns (the
+    contract's shape: {key: [value per position]}). Private: the owner's R
+    curve is served to the app on loopback only."""
+    data = Path(data_dir)
+    today = now.astimezone(NEW_YORK).date()
+    to = to or today
+    frm = frm or to - timedelta(days=ME_DAYS)
+    q, close = _query(data / "state" / "journal.db")
+    try:
+        rows = _positions(q, frm, to)
+        calls = q("SELECT ts FROM calls WHERE kind = 'posture' ORDER BY ts DESC LIMIT 1")
+        status, lag = render._feeds(data, now)
+        live = to >= today
+        last = render._ts(calls[0]["ts"]).astimezone(NEW_YORK).date() if calls else None
+        stale_at = render._ts(_utc(add_trading_days(last, 1) + timedelta(days=1))) if last \
+            else None
+        stale = bool(live and last and now >= stale_at)
+        p_said = f"Stale · last posture call {_day(last)}" if stale else None
+        calibration = _calibration(q, frm, to, p_said)
+        alerts, alerts_asof = _ratings(data, q, frm, to)
+        rated = q("SELECT max(ts) FROM alert_ratings")
+        ex = q("SELECT source, max(ts) AS ts FROM excursions WHERE n > 0 GROUP BY source"
+               " ORDER BY source")
+    finally:
+        close()
+    scored = [r for r in rows if r["r"] is not None]
+    newest = scored[-1]["asof"] if scored else None
+    blind = [n for n in ("finnhub", *render.CRYPTO) if live and status.get(n, {}).get("blind")]
+    x_state, x_since, x_note, x_said = "ok" if ex else "no data", None, None, None
+    if blind:
+        x_state, names = "blind", ", ".join(render.LABEL[n] for n in blind)
+        ticks = [status[n]["last_tick"] for n in blind if status[n]["last_tick"]]
+        x_since = _iso(min(ticks)) if ticks else None
+        x_note, x_said = f"price feed blind: {names}", f"Blind · {names}"
+    sources = {
+        "journal": source("your journal", "fills you typed, plans and overrides", newest, now,
+                          state="ok" if scored else "no data",
+                          note="private: your record stays in the app" if scored
+                          else NO_CLOSED),
+        "excursions": source("your tape", "; ".join(r["source"] for r in ex) or
+                             "highs and lows while each position was open",
+                             _iso(max(r["ts"] for r in ex)) if ex else None, now,
+                             state=x_state, since=x_since,
+                             note=x_note or "MAE and MFE, computed once when a position closed"),
+        "posture": source("your journal", "posture calls and SPY +5 closes",
+                          _iso(calls[0]["ts"]) if calls else None, now, limit="1 trading day",
+                          stale_at=stale_at, state="stale" if stale else "ok" if calls
+                          else "no data", since=stale_at.isoformat() if stale else None,
+                          note=f"no call after {_day(last)}" if stale else None),
+        "ratings": source("your ratings", "Useful or Noise on P1 and P2 alerts",
+                          _iso(rated[0][0]) if rated and rated[0][0] else None, now,
+                          state="ok" if rated and rated[0][0] else "no data"),
+        "alerts": source("your alerts", "P1 and P2 alerts from the watchers", alerts_asof, now,
+                         state="ok" if alerts_asof else "no data"),
+    }
+    overrides = _bars("me.overrides", "Gate overrides against outcome", "group", scored,
+                      lambda r: "with a gate override" if r["gate_override"] else "without",
+                      NO_CLOSED)
+    if scored:  # both sides, each its mean R or only its n
+        overrides["headline"] = " · ".join(
+            f"{g[0].capitalize()}: " + (f"mean {_rr(g[3])}, n {g[1]}" if g[3] is not None
+                                        else f"n {g[1]}, {UNDER}")
+            for g in sorted(_group(scored, lambda r: "with a gate override" if r["gate_override"]
+                                   else "without")))
+    charts = [
+        _equity(scored, frm, to),
+        _histogram(scored, newest),
+        _excursions(scored, len(scored), x_said, x_state),
+        _bars("me.setups", "By setup", "setup", scored, lambda r: r["setup"], NO_CLOSED),
+        _bars("me.regimes", "By posture at entry", "regime", scored, lambda r: r["regime"],
+              NO_CLOSED),
+        _bars("me.skills", "By skill", "skill", scored, lambda r: r["skill"],
+              "No plan names a skill yet · add skill: to a plan in plans.yaml" if scored
+              else NO_CLOSED),
+        overrides, calibration, alerts, _hours(scored)]
+    model = envelope("me", now, frm, to, render._banner(status, lag), sources, charts)
+    keys = ("id", "plan_id", "symbol", "side", "setup", "skill", "regime", "opened", "closed",
+            "r", "mae_r", "mfe_r", "gate_override", "entered", "note", "state", "src",
+            "mae_src", "asof")
+    model["rows"] = _guard({k: [r[k] for r in reversed(rows)] for k in keys})
+    return model
+
+
+VIEWS = {"posture": posture, "market": market, "me": me}
