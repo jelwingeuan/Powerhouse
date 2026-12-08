@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from powerhouse import render
+from powerhouse import entries, render
 from powerhouse.journal import Journal
 from powerhouse.router import insert_alert, open_outbox
 from powerhouse.tape import Tape
@@ -24,14 +24,15 @@ ALLOWED = "5 of 5 inputs · by your posture rule · ceiling {0}% · band {0}"
 NOT_ENOUGH = "3 of 5 inputs · macro regime: no data · market top: no data"
 
 
-def ago(**kw) -> str:
-    return (NOW - timedelta(**kw)).isoformat()
+def ago(at=None, **kw) -> str:
+    return ((at or NOW) - timedelta(**kw)).isoformat()
 
 
-def feeds(data: Path, **states) -> None:
-    """state/feeds.json as the watchdog writes it, 2 s ago. states: name=(age_s, limit_s, state)."""
-    doc = {"ts": ago(seconds=2), "session": "regular", "feeds": {
-        n: {"last_tick": ago(seconds=a + 2), "age_s": a, "limit_s": lim, "blind": s == "blind",
+def feeds(data: Path, at=None, **states) -> None:
+    """state/feeds.json as the watchdog writes it, 2 s before at (NOW).
+    states: name=(age_s, limit_s, state)."""
+    doc = {"ts": ago(at, seconds=2), "session": "regular", "feeds": {
+        n: {"last_tick": ago(at, seconds=a + 2), "age_s": a, "limit_s": lim, "blind": s == "blind",
             "idle": s == "idle"} for n, (a, lim, s) in states.items()}}
     (data / "state").mkdir(parents=True, exist_ok=True)
     (data / "state" / "feeds.json").write_text(json.dumps(doc))
@@ -140,12 +141,26 @@ def blind(data: Path) -> Path:
     return data
 
 
-SCENARIOS = {"regular": regular, "quiet": quiet, "blind": blind}
+EOD = datetime(2026, 12, 1, 21, 20, tzinfo=UTC)  # Tuesday 16:20 in New York
+
+
+def eod(data: Path) -> Path:
+    """After 16:15: NVDA's plan text copied at 10:42 and not answered yet, nor the questions."""
+    feeds(data, EOD, coinbase=(3, 600, "ok"), kraken=(5, 600, "ok"), finnhub=(1200, 300, "idle"))
+    plans(data, "{id: P-12, symbol: NVDA, entry: [140.5, 141.2], stop: 137.8, target: 146.5,"
+          " expiry_day: 2026-12-11}")
+    with contextlib.closing(Journal(data, now=lambda: NOW + timedelta(hours=1))) as j:
+        entries.copy(j, "P-12", {})
+    return data
+
+
+SCENARIOS = {"regular": regular, "quiet": quiet, "blind": blind, "eod": eod}
+WHEN = {"eod": EOD}
 
 
 @pytest.mark.parametrize("name", SCENARIOS)
 def test_goldens_round_trip(tmp_path, name):
-    model = render.today(SCENARIOS[name](tmp_path), NOW)
+    model = render.today(SCENARIOS[name](tmp_path), WHEN.get(name, NOW))
     text = json.dumps(model, indent=2, ensure_ascii=False) + "\n"
     path = CONTRACTS / f"today.{name}.json"
     if os.environ.get("PH_WRITE_GOLDENS") == "1":
@@ -239,7 +254,7 @@ def test_alert_rows_take_an_ack_and_the_flyout_holds_the_panel_rows(tmp_path):
     model = render.today(tmp_path, NOW)
     needs, flyout = model["needs_you"], model["flyout"]
     assert [(n["id"].split(":")[0], n["ack"]) for n in needs] == [
-        ("alert", True)] * 3 + [("gate", False)] * 2  # a gate clears when its check passes
+        ("alert", True)] * 3 + [("eod", False)] + [("gate", False)] * 2  # gates clear on a pass
     assert set(flyout) == {"verdict", "p0", "since", "closest", "next_event", "mode", "ai"}
     assert flyout["p0"] == needs[0] and flyout["p0"]["text"].startswith("TSLA")  # the newest
     assert flyout["closest"] == model["closest"][:2]
