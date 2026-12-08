@@ -109,3 +109,27 @@
   .plan-zone, .plan-labels .blank { border: 1px solid CanvasText; }
   .plan-lv, .plan-rule { border-color: CanvasText; }
 }
+
+/* Plan detail's actions and the owner's sheets: Took it, Skip, Edit, the end-of-day sheet. */
+.plan-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.plan-actions .action, .sheet-foot .action { min-height: 28px; }
+.plan-actions .kd { margin-left: 6px; color: var(--ink-2); font: inherit; }
+.sheet .lead { margin: 6px 0 10px; }
+.sheet-form { display: grid; gap: 12px; margin-top: 8px; }
+.field { display: grid; gap: 3px; }
+.field label, .chips > label { font-weight: 600; }
+.field input, .field textarea { font: inherit; padding: 4px 6px; border: 1px solid var(--hairline); border-radius: 5px; background: var(--content); color: var(--ink); }
+.field input[data-focused], .field textarea[data-focused] { outline: 2px solid var(--accent); outline-offset: 0; }
+.field [data-invalid], .field input[aria-invalid="true"] { border-color: var(--critical); }
+.field .inline { display: flex; gap: 6px; }
+.field .inline input { flex: 1; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips > label { flex-basis: 100%; }
+.chips > .why { flex-basis: 100%; }
+.chip { min-height: 32px; min-width: 32px; display: inline-flex; align-items: center; padding: 0 12px; border: 1px solid var(--hairline); border-radius: 16px; cursor: default; }
+.chips.mood .chip { min-height: 44px; padding: 0 16px; border-radius: 22px; }
+.chip[data-selected] { background: var(--ink); color: var(--content); border-color: var(--ink); }
+.chip[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sheet-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.action.primary { font-weight: 600; }
+.row .kind { min-width: 8ch; }

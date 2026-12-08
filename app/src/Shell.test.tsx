@@ -36,7 +36,7 @@ test("⌘1–9 go to each place; the ones not built yet say so, with no data", (
   PLACES.forEach((p, i) => {
     press(String(i + 1), { metaKey: true });
     expect(current()).toContain(p.name);
-    if (i > 1 && p.name !== "Analysis") {
+    if (i > 1 && p.name !== "Analysis" && p.name !== "Journal") {
       expect(screen.getByText("Coming in a later step.")).toBeTruthy();
       expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(p.name);
       expect(screen.getByText("Analysis and education, not financial advice.")).toBeTruthy();

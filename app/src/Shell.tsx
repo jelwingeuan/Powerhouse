@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { inspector, useInspected } from "./inspect";
 import { Inspector } from "./Inspector";
+import { Journal } from "./Journal";
 import { Plans } from "./Plans";
 import { BlindBanner, Disclaimer, Today } from "./Today";
 import type { TodayModel } from "./useToday";
@@ -110,6 +111,7 @@ export function Shell({ model }: { model: TodayModel | null }) {
         <Plans key={plan ?? ""} model={model} initial={plan} />
       </>
     );
+  else if (at === 5) body = <Journal asOf={model?.as_of ?? ""} />;
   else if (at === 6)
     body = (
       <Suspense fallback={<p className="meta pad">Reading the market view…</p>}>
