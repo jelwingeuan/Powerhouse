@@ -247,7 +247,8 @@ export function TimeChart({
             onPointerLeave={() => !drag && selection.set({ cursor: null })}
             onDoubleClick={() => selection.set({ range: null })}
           >
-            {y?.ticks(4).map((v) => (
+            {/* a short lane gets fewer labels, so none collide */}
+            {y?.ticks(Math.max(2, Math.min(4, Math.floor(height / 40)))).map((v) => (
               <span key={v} className="kit-ytick meta" style={{ top: u.valToPos(v, "y") }}>
                 {fmt(v, first?.unit, first?.precision)}
               </span>

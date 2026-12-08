@@ -118,6 +118,34 @@ export type PlanMeta = {
   thesis?: string | null;
 };
 
+/**
+ * The me view's row-level records, one column per field (analysis-contract.example.json):
+ * your positions, so a brush in one chart can filter the others and the journal list.
+ */
+export type Rows = {
+  id: string[];
+  plan_id: (string | null)[];
+  symbol: string[];
+  setup: (string | null)[];
+  /** The skill or screen that found it, as a display label. */
+  skill?: (string | null)[];
+  screen?: (string | null)[];
+  regime: (string | null)[];
+  side: string[];
+  opened: string[];
+  closed: (string | null)[];
+  r: (number | null)[];
+  mae_r: (number | null)[];
+  mfe_r: (number | null)[];
+  /** The source key of MAE and MFE (your tape). */
+  mae_src?: (string | null)[];
+  gate_override: (string | null)[];
+  state: string[];
+  /** The row's source key ("journal"). */
+  src: string[];
+  asof: string[];
+};
+
 export type Analysis = {
   schema: "powerhouse.analysis/1";
   view: string;
@@ -134,4 +162,6 @@ export type Analysis = {
   plan?: PlanMeta;
   levels?: Level[];
   rail?: PlanRail | null;
+  /** The me view only. */
+  rows?: Rows;
 };

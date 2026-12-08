@@ -8,10 +8,10 @@ import "./kit.css";
 const FLAG_WORD: Record<number, string> = { [FLAG.stale]: "stale", [FLAG.blind]: "blind", [FLAG.noData]: "no data", [FLAG.expired]: "expired" };
 export const MIN_N = 30;
 
-/** A coefficient carries its sign either way (+0.81, −0.22); other units sign only below zero. */
+/** A coefficient or an R carries its sign either way (+0.81, −0.22, +1.8R); other units sign only below zero. */
 export function signed(v: number, s: Series): string {
   const text = fmt(v, s.unit, s.precision);
-  return s.unit === "coef" && v > 0 && text !== fmt(0, s.unit, s.precision) ? `+${text}` : text;
+  return (s.unit === "coef" || s.unit === "r") && v > 0 && text !== fmt(0, s.unit, s.precision) ? `+${text}` : text;
 }
 
 /** Point i as text: a flag's word instead of its value, and a group under n 30 as hidden. */
