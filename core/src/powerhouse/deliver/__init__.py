@@ -320,7 +320,8 @@ class Delivery:
 
         A plan removed from plans.yaml (invalidated) is left out; one past its expiry_day
         reads "expired". The sizing row stays in the app: push text carries no account
-        figures, and a gate reason the push guard would withhold points to the app.
+        figures, so the desk's money rows, and a gate reason the push guard would withhold,
+        point to the app.
         """
         today = datetime.now(NEW_YORK).date().isoformat()
         with contextlib.closing(Journal(self.data_dir)) as j:
@@ -363,7 +364,9 @@ class Delivery:
                     continue
                 unknown = g["reason"] == "earnings date unknown"
                 glyph = "!" if unknown else "✓" if g["ok"] else "✕"
-                reason = "details in the app" if BANNED.search(g["reason"]) else g["reason"]
+                money = g["gate"] in ("max loss", "daily loss", "units", "cash")
+                reason = ("details in the app" if money or BANNED.search(g["reason"])
+                          else g["reason"])
                 out.append(f"{glyph} {g['gate']}: {reason}")
             out.append("")
         return "\n".join(out).strip()
