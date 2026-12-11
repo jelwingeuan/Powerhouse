@@ -2,8 +2,11 @@
 //! made once at start and hidden, placed at the tray icon by a left click, hidden again
 //! when it loses focus.
 
+use crate::chrome::{self, Material};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+use tauri::utils::config::WindowEffectsConfig;
+use tauri::window::Effect;
 use tauri::{AppHandle, Manager, PhysicalPosition, Rect, WebviewUrl, WebviewWindowBuilder, Window};
 
 pub const LABEL: &str = "flyout";
@@ -13,16 +16,32 @@ const SIZE: (f64, f64) = (320.0, 420.0); // logical
 const CLICK_GAP: Duration = Duration::from_millis(400);
 static HIDDEN_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
+/// Made with the panel material this machine allows: Popover on the Mac, Acrylic on
+/// Windows 11, solid otherwise. Its value rows stay opaque (shell.css).
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html?view=flyout".into()))
-        .title("Powerhouse")
-        .inner_size(SIZE.0, SIZE.1)
-        .decorations(false)
-        .resizable(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .visible(false)
-        .build()?;
+    let mut builder =
+        WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html?view=flyout".into()))
+            .title("Powerhouse")
+            .inner_size(SIZE.0, SIZE.1)
+            .decorations(false)
+            .resizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .visible(false);
+    if let Some(m) = chrome::this_machine() {
+        let (effect, name) = match m {
+            Material::Vibrancy => (Effect::Popover, "vibrancy"),
+            Material::Mica => (Effect::Acrylic, "acrylic"),
+        };
+        builder = builder
+            .transparent(true)
+            .effects(WindowEffectsConfig {
+                effects: vec![effect],
+                ..Default::default()
+            })
+            .initialization_script(format!("window.__PH_MATERIAL__ = \"{name}\";"));
+    }
+    builder.build()?;
     Ok(())
 }
 
