@@ -17,8 +17,11 @@ Ported so far:
 - trader-budget: the units for one plan, the smallest of the max loss, position, max order and
   cash caps (`exits.units`). Not its order output.
 - trader-risk: the max loss, daily loss, entries a day, reward:risk, cash and pdt rules, as
-  rule-check gates (`core/src/powerhouse/gates.py`). Not its order checks or its entry
-  window, which needs the time of an entry (planned with triggers).
+  rule-check gates (`core/src/powerhouse/gates.py`). Not its order checks.
+- trader-entry: the orb and level setups, volume confirmation, the trigger time at the bar's
+  close and the entry window with its half-day cutoff (`core/src/powerhouse/triggers.py`),
+  mirrored for shorts; trader-alerts' and trader-exit's flat-by time, moved up on a half day.
+  Not its data source.
 
 ```text
 MIT License
