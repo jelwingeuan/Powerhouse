@@ -89,19 +89,27 @@ def session_state(asset: str, now: datetime) -> str:
     return "closed"
 
 
-def end_of_day(day: date, market: str = "XNYS") -> datetime | None:
-    """When day's end-of-day sheet is due: 15 minutes after its close (16:15 ET, 13:15 ET on
-    a half day, or overrides.yaml's close); None when the market is closed that day."""
+def regular_hours(day: date, market: str = "XNYS") -> tuple[datetime, datetime] | None:
+    """(open, close) of day's regular session (09:30 to 16:00 ET, 13:00 on a half day, or
+    overrides.yaml's times); None when the market is closed that day."""
     override = _overrides(market).get(day)
     if override == "closed":
         return None
     for label, times in _sessions(market, day):
         if label == day:
-            close = dict(times)["market_close"]
-            if override and "market_close" in override:
-                close = datetime.combine(day, override["market_close"], _calendar(market).tz)
-            return close + timedelta(minutes=15)
+            hours = dict(times)
+            for col in ("market_open", "market_close"):
+                if override and col in override:
+                    hours[col] = datetime.combine(day, override[col], _calendar(market).tz)
+            return hours["market_open"], hours["market_close"]
     return None
+
+
+def end_of_day(day: date, market: str = "XNYS") -> datetime | None:
+    """When day's end-of-day sheet is due: 15 minutes after its close (16:15 ET, 13:15 ET on
+    a half day, or overrides.yaml's close); None when the market is closed that day."""
+    hours = regular_hours(day, market)
+    return hours and hours[1] + timedelta(minutes=15)
 
 
 def add_trading_days(d: date, n: int, market: str = "XNYS") -> date:
