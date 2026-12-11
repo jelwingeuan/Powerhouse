@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, ViewTransition, type FocusEvent, type ReactNode } from "react";
 import { inspector, useInspected } from "./inspect";
 import { Inspector } from "./Inspector";
 import { Journal } from "./Journal";
+import { move, PLACE } from "./motion";
 import { Plans } from "./Plans";
 import { BlindBanner, Disclaimer, Today } from "./Today";
 import type { TodayModel } from "./useToday";
@@ -40,17 +41,24 @@ function Later({ name }: { name: string }) {
 
 /**
  * The main window: sidebar, content, inspector. Keyboard first and instant: ⌘1–9 (Ctrl+1–9)
- * go to a place with no transition, holding ⌘ (Ctrl) shows the digits, ? lists every key,
+ * go to a place with no transition (a click crossfades in 200 ms), holding ⌘ (Ctrl) shows the digits, ? lists every key,
  * J/K move through the rows of a list, Esc closes the inspector. Focusing a row that names a
  * record shows it in the inspector.
  */
 export function Shell({ model }: { model: TodayModel | null }) {
   const [at, go] = useState(0);
   const [plan, setPlan] = useState<string | null>(null); // a plan another place asked to open
-  const setAt = (i: number) => {
-    setPlan(null);
-    go(i);
-  };
+  const setAt = (i: number, keyboard: boolean) =>
+    move(() => {
+      setPlan(null);
+      go(i);
+    }, keyboard);
+  // A plan another place asked to open: its row morphs into Plan detail's header.
+  const openPlan = (id: string, keyboard: boolean) =>
+    move(() => {
+      go(1);
+      setPlan(id);
+    }, keyboard, "plan");
   const [digits, setDigits] = useState(false);
   const [sheet, setSheet] = useState(false);
   const inspecting = useInspected() !== null;
@@ -64,7 +72,7 @@ export function Shell({ model }: { model: TodayModel | null }) {
       if (mod && !e.altKey && /^[1-9]$/.test(e.key)) {
         e.preventDefault();
         setDigits(false);
-        setAt(Number(e.key) - 1);
+        setAt(Number(e.key) - 1, true);
         requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
         return;
       }
@@ -103,7 +111,7 @@ export function Shell({ model }: { model: TodayModel | null }) {
   const mod = windows() ? "Ctrl+" : "⌘";
   const place = PLACES[at].name;
   let body: ReactNode;
-  if (at === 0) body = <Today model={model} />;
+  if (at === 0) body = <Today model={model} onPlan={openPlan} />;
   else if (at === 1)
     body = (
       <>
@@ -115,13 +123,7 @@ export function Shell({ model }: { model: TodayModel | null }) {
   else if (at === 6)
     body = (
       <Suspense fallback={<p className="meta pad">Reading the market view…</p>}>
-        <Analysis
-          asOf={model?.as_of ?? ""}
-          onPlan={(id) => {
-            go(1);
-            setPlan(id);
-          }}
-        />
+        <Analysis asOf={model?.as_of ?? ""} onPlan={openPlan} />
       </Suspense>
     );
   else body = <Later name={place} />;
@@ -137,7 +139,7 @@ export function Shell({ model }: { model: TodayModel | null }) {
               className="loc"
               aria-current={i === at ? "page" : undefined}
               aria-keyshortcuts={`${windows() ? "Control" : "Meta"}+${i + 1}`}
-              onClick={() => setAt(i)}
+              onClick={(e) => setAt(i, e.detail === 0) /* detail 0: Enter or Space */}
             >
               <span className="key" aria-hidden="true">
                 {i + 1}
@@ -157,7 +159,12 @@ export function Shell({ model }: { model: TodayModel | null }) {
         </button>
       </nav>
       <div className="content" ref={main} tabIndex={-1} onFocus={focus}>
-        {body}
+        {/* One stable boundary, so a move into a plan keeps the list until Plan detail is ready. */}
+        <Suspense fallback={<p className="meta pad">Reading…</p>}>
+          <ViewTransition default={PLACE}>
+            <div>{body}</div>
+          </ViewTransition>
+        </Suspense>
       </div>
       <Inspector />
       {sheet && (

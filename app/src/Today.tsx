@@ -1,6 +1,7 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, ViewTransition, type ReactNode } from "react";
 import { Button, Group, Meter } from "react-aria-components";
 import { ack, rate } from "./core";
+import { firstOpen, MORPH, planName, reduced, spring, useReducedMotion, useVisible } from "./motion";
 import { spoken } from "./kit/format";
 import { Ring } from "./kit/Ring";
 import { PostureBand } from "./PostureBand";
@@ -81,12 +82,77 @@ export function BlindBanner({ model }: { model: TodayModel | null }) {
   );
 }
 
+/** The sentence as words, so a flip can dissolve them one by one; its text stays the sentence. */
+const words = (text: string) => text.split(" ").map((w, i, all) => <span key={i}>{i < all.length - 1 ? `${w} ` : w}</span>);
+/** "Net exposure up to 60% · …": the ceiling, for the delta glyph's direction. */
+const ceiling = (change: string | null) => Number(/up to (\d+)%/.exec(change ?? "")?.[1] ?? NaN);
+export const FLIP_MS = 300;
+/** The last flip this session: "was: …" stays until the app quits. */
+let flipped: { was: string; dir: number } | null = null;
+
+/**
+ * The verdict. A posture flip is the one orchestrated moment: inside 300 ms the old sentence
+ * dissolves word by word into the new one and the delta glyph slides in from the side the
+ * ceiling moved toward; "was: …" stays for the session. The words are in the DOM at once,
+ * and the numbers snap. Reduce Motion gets a plain 300 ms fade.
+ */
 export function Verdict({ verdict }: { verdict: TodayModel["verdict"] }) {
   const meta = [verdict.record, verdict.rule, verdict.inputs].filter(Boolean).join(" · ");
+  const last = useRef(verdict);
+  const [ghost, setGhost] = useState<string | null>(null);
+  const h1 = useRef<HTMLHeadingElement>(null);
+  const old = useRef<HTMLParagraphElement>(null);
+  const glyph = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const before = last.current;
+    last.current = verdict;
+    if (before.text === verdict.text) return;
+    flipped = { was: before.text.replace(/\.$/, ""), dir: Math.sign(ceiling(verdict.change) - ceiling(before.change)) || 0 };
+    setGhost(before.text);
+  }, [verdict]);
+  useLayoutEffect(() => {
+    if (!ghost) return;
+    const fade = (el: Element | null | undefined, from: number, o: KeyframeAnimationOptions) =>
+      el?.animate?.([{ opacity: from }, { opacity: 1 - from }], { fill: "both", ...o });
+    if (reduced()) {
+      fade(old.current, 1, { duration: FLIP_MS });
+      fade(h1.current, 0, { duration: FLIP_MS });
+      fade(glyph.current, 0, { duration: FLIP_MS });
+    } else {
+      // Old words leave from 0 to 250 ms, new ones arrive from 60 to 300 ms.
+      [...(old.current?.children ?? [])].forEach((w, i) => fade(w, 1, { duration: 150, delay: Math.min(i * 25, 100), easing: "ease-out" }));
+      [...(h1.current?.children ?? [])].forEach((w, i) => fade(w, 0, { duration: 160, delay: Math.min(60 + i * 30, 140), easing: "ease-out" }));
+      const dy = (flipped?.dir ?? 0) > 0 ? 6 : -6; // up: from below
+      glyph.current?.animate?.([{ opacity: 0, transform: `translateY(${dy}px)` }, { opacity: 1, transform: "none" }], {
+        duration: 240,
+        delay: 60,
+        easing: spring(),
+        fill: "both",
+      });
+    }
+    const t = setTimeout(() => setGhost(null), FLIP_MS);
+    return () => clearTimeout(t);
+  }, [ghost]);
+  const dir = flipped?.dir ?? 0;
   return (
     <header className="verdict">
-      <h1>{verdict.text}</h1>
-      {verdict.change && <p>{verdict.change}</p>}
+      <h1 ref={h1}>{words(verdict.text)}</h1>
+      {ghost && (
+        <p className="ghost" ref={old} aria-hidden="true">
+          {words(ghost)}
+        </p>
+      )}
+      {(verdict.change || flipped) && (
+        <p>
+          {flipped && dir !== 0 && (
+            <span className="delta" ref={glyph} role="img" aria-label={dir > 0 ? "up" : "down"}>
+              {dir > 0 ? "▲" : "▼"}{" "}
+            </span>
+          )}
+          {verdict.change}
+          {flipped && !verdict.change?.includes(" · was ") && <span className="meta">{`${verdict.change ? " · " : ""}was: ${flipped.was}`}</span>}
+        </p>
+      )}
       <p className="meta">
         {meta}
         {verdict.age && (
@@ -215,13 +281,14 @@ export function NeedsYou({ items }: { items: TodayModel["needs_you"] }) {
   );
 }
 
+/** Since you last looked: unread rows keep the marker, which fades out once you're caught up. */
 export function SinceLastLooked({ since }: { since: TodayModel["since"] }) {
   if (!since.items.length) return null;
   return (
-    <Section label={`Since you last looked · ${since.items.length}`}>
+    <Section label={`Since you last looked · ${since.items.length}`} aside={since.caught_up ? undefined : "unread"}>
       <ul>
         {since.items.map((s) => (
-          <SinceRow key={s.id} s={s} />
+          <SinceRow key={s.id} s={s} read={since.caught_up} />
         ))}
       </ul>
       {since.caught_up && <p className="meta">You're caught up.</p>}
@@ -229,10 +296,13 @@ export function SinceLastLooked({ since }: { since: TodayModel["since"] }) {
   );
 }
 
-function SinceRow({ s }: { s: TodayModel["since"]["items"][number] }) {
+function SinceRow({ s, read }: { s: TodayModel["since"]["items"][number]; read: boolean }) {
   const tid = useId();
   return (
     <li className="row" data-item tabIndex={-1}>
+      <span className={`unread${read ? " read" : ""}`} aria-hidden="true">
+        ●
+      </span>
       <span className="text" id={tid}>
         {s.text}
       </span>
@@ -241,14 +311,16 @@ function SinceRow({ s }: { s: TodayModel["since"]["items"][number] }) {
   );
 }
 
-/** A plan's row; with onOpen its ticker opens Plan detail. */
-export function PlanRow({ plan: p, onOpen }: { plan: TodayModel["closest"][number]; onOpen?: () => void }) {
+/** A plan's row; with onOpen its ticker opens Plan detail, where it becomes the header. */
+export function PlanRow({ plan: p, onOpen }: { plan: TodayModel["closest"][number]; onOpen?: (keyboard: boolean) => void }) {
   return (
     <li className={`row plan${p.price.blind ? " hatch" : ""}`} data-item tabIndex={-1}>
       {onOpen ? (
-        <Button className="ticker open" onPress={onOpen} aria-label={`${p.symbol}, open your plan ${p.plan_id}`}>
-          {p.symbol}
-        </Button>
+        <ViewTransition name={planName(p.plan_id)} share={MORPH} default="none">
+          <Button className="ticker open" onPress={(e) => onOpen(e.pointerType === "keyboard")} aria-label={`${p.symbol}, open your plan ${p.plan_id}`}>
+            {p.symbol}
+          </Button>
+        </ViewTransition>
       ) : (
         <span className="ticker">{p.symbol}</span>
       )}
@@ -259,14 +331,14 @@ export function PlanRow({ plan: p, onOpen }: { plan: TodayModel["closest"][numbe
   );
 }
 
-export function ClosestToTrigger({ plans }: { plans: TodayModel["closest"] }) {
+export function ClosestToTrigger({ plans, onPlan }: { plans: TodayModel["closest"]; onPlan?: (id: string, keyboard: boolean) => void }) {
   if (!plans.length) return null;
   // In the core's order: by distance, never confidence.
   return (
     <Section label="Closest to trigger" aside="stop ├ entry ▒ ┤ target">
       <ul>
         {plans.map((p) => (
-          <PlanRow key={p.plan_id} plan={p} />
+          <PlanRow key={p.plan_id} plan={p} onOpen={onPlan && ((keyboard) => onPlan(p.plan_id, keyboard))} />
         ))}
       </ul>
     </Section>
@@ -293,11 +365,76 @@ export function Disclaimer() {
   return <p className="meta disclaimer">{DISCLAIMER}</p>;
 }
 
-export function Today({ model }: { model: TodayModel | null }) {
+/** Nothing needs you and no feed is blind: the only state the quiet-day drawing shows in. */
+export const quietDay = (m: TodayModel) =>
+  !!m.quiet_line && !m.needs_you.length && !m.blind.length && !m.banner && m.feeds.every((f) => f.state !== "blind");
+
+const QUIET_FPS = 12;
+
+/**
+ * The quiet-day drawing: slow, low-contrast dots that breathe in a travelling swell, beside
+ * (never behind) the "all feeds checked" line. At most 12 frames a second, paused while the
+ * window is hidden, gone when the day stops being quiet, off under Reduce Motion.
+ */
+function QuietField() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const cv = ref.current;
+    const ctx = cv?.getContext?.("2d");
+    if (!cv || !ctx) return;
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const [W, H] = [cv.clientWidth, cv.clientHeight];
+    cv.width = W * dpr;
+    cv.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = getComputedStyle(cv).color;
+    const [cols, rows] = [Math.floor(W / 8), Math.floor(H / 8)];
+    let raf = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const draw = (ms: number) => {
+      const t = ms / 1000;
+      ctx.clearRect(0, 0, W, H);
+      for (let i = 0; i < cols; i++)
+        for (let j = 0; j < rows; j++) {
+          const swell = Math.sin(i * 0.42 - t * 0.35 + Math.sin(j * 1.3 + t * 0.11) * 1.6);
+          ctx.globalAlpha = 0.1 + 0.08 * swell;
+          ctx.beginPath();
+          ctx.arc(4 + i * 8, 4 + j * 8, 1.1 + 0.5 * swell, 0, 2 * Math.PI);
+          ctx.fill();
+        }
+      timer = setTimeout(() => (raf = requestAnimationFrame(draw)), 1000 / QUIET_FPS);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+  }, []);
+  return <canvas ref={ref} className="calm" aria-hidden="true" />;
+}
+
+/** Today's sections reveal in a stagger the first time it opens each New York day. */
+function useFirstOpen(ready: boolean) {
+  const [on, set] = useState(false);
+  useLayoutEffect(() => {
+    if (ready && firstOpen()) set(true);
+  }, [ready]);
+  useEffect(() => {
+    if (!on) return;
+    const t = setTimeout(() => set(false), 400);
+    return () => clearTimeout(t);
+  }, [on]);
+  return on;
+}
+
+export function Today({ model, onPlan }: { model: TodayModel | null; onPlan?: (id: string, keyboard: boolean) => void }) {
   // The newest P0, without its age, so the alert speaks only when a new one arrives.
   const p0 = model?.needs_you.find((n) => n.glyph === "◉");
+  const reveal = useFirstOpen(model !== null);
+  const still = useReducedMotion();
+  const visible = useVisible();
   return (
-    <main className="today">
+    <main className={`today${reveal ? " reveal" : ""}`}>
       {model && model.mode.label !== "RUN" && (
         <p className="mode">
           <span aria-hidden="true">{model.mode.label === "FULL_STOP" ? "■ " : "‖ "}</span>
@@ -313,9 +450,14 @@ export function Today({ model }: { model: TodayModel | null }) {
           <Verdict verdict={model.verdict} />
           <PostureBand today={model} />
           <NeedsYou items={model.needs_you} />
-          {model.quiet_line && <p className="quiet">{model.quiet_line}</p>}
+          {model.quiet_line && (
+            <div className="quiet">
+              <p>{model.quiet_line}</p>
+              {quietDay(model) && !still && visible && <QuietField />}
+            </div>
+          )}
           <SinceLastLooked since={model.since} />
-          <ClosestToTrigger plans={model.closest} />
+          <ClosestToTrigger plans={model.closest} onPlan={onPlan} />
           <Events events={model.events} />
         </>
       )}

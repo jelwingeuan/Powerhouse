@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, ViewTransition } from "react";
 import { Button, Keyboard } from "react-aria-components";
 import { stampCopy } from "./core";
 import { licenceText, inspector } from "./inspect";
@@ -13,6 +13,7 @@ import { FLAG, type Analysis, type Chart, type Level, type Marker, type Series }
 import { Disclaimer } from "./Today";
 import { EditSheet, SkipSheet, TookItSheet } from "./Sheets";
 import { windows } from "./Shell";
+import { MORPH, planName } from "./motion";
 import { useAnalysis } from "./usePosture";
 import type { TodayModel } from "./useToday";
 
@@ -290,18 +291,29 @@ function MarkerList({ a, markers }: { a: Analysis; markers: Marker[] }) {
  * the daily close with its ranges, your levels and the markers, nothing generated; then the
  * Rule check, the plan text and your thesis, as you wrote them.
  */
-export default function PlanDetail({ id, row, asOf, onBack }: { id: string; row: Row | null; asOf: string; onBack: () => void }) {
+export default function PlanDetail({ id, row, asOf, onBack }: { id: string; row: Row | null; asOf: string; onBack: (keyboard: boolean) => void }) {
   const got = useAnalysis(`/analysis/plan/${encodeURIComponent(id)}`, asOf);
   const a = got && "data" in got ? got.data : null;
   useEffect(() => () => selection.clear(), [id]); // one plan's zoom never carries to the next
   return (
     <main className="today plan">
-      <Button className="kit-link" onPress={onBack}>
+      {/* Focus lands here when a plan opens, so it is never lost in the move. */}
+      <Button className="kit-link" autoFocus onPress={(e) => onBack(e.pointerType === "keyboard")}>
         ‹ Your plans
       </Button>
+      {/* The header the row's ticker morphs into: one h1 that stays mounted while the plan
+          is read, since removing it would cut the running transition short. */}
+      <header>
+        <ViewTransition name={planName(id)} share={MORPH} default="none">
+          <h1 className="label">
+            <span>Your plan · {(a?.plan ? [a.plan.symbol, a.plan.side, a.plan.stage] : [row?.symbol, row?.side]).filter(Boolean).join(" · ") || id}</span>
+            <span className="aside">{id}</span>
+          </h1>
+        </ViewTransition>
+      </header>
       {!got && <p className="meta">Reading your plan {id}…</p>}
       {got && "error" in got && <p className="kit-blank">Plan {id} not read: {got.error}</p>}
-      {a?.plan && <Plan a={a} row={row} />}
+      {a?.plan && <Plan a={a} row={row} titled={false} />}
       <Disclaimer />
     </main>
   );
@@ -322,7 +334,7 @@ function planText(a: Analysis, f: (v: number) => string): string {
     .join("\n");
 }
 
-export function Plan({ a, row }: { a: Analysis; row: Row | null }) {
+export function Plan({ a, row, titled = true }: { a: Analysis; row: Row | null; titled?: boolean }) {
   const plan = a.plan!;
   const chart = a.charts?.[0];
   const src = (k: string) => `${a.sources[k]?.label ?? k} ◔ ${a.sources[k]?.age ?? a.sources[k]?.state ?? ""}`;
@@ -334,10 +346,12 @@ export function Plan({ a, row }: { a: Analysis; row: Row | null }) {
   return (
     <>
       <header>
-        <h1 className="label">
-          <span>Your plan · {[plan.symbol, plan.side, plan.stage].filter(Boolean).join(" · ")}</span>
-          <span className="aside">{plan.id}</span>
-        </h1>
+        {titled && (
+          <h1 className="label">
+            <span>Your plan · {[plan.symbol, plan.side, plan.stage].filter(Boolean).join(" · ")}</span>
+            <span className="aside">{plan.id}</span>
+          </h1>
+        )}
         <p className="meta">
           Written by you {when(plan.written, "time", a.tz)}
           {edited}

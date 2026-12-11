@@ -23,6 +23,11 @@
   --body: 13px;
   --meta: 11px;
   --row: 28px;
+  /* Motion (UI v2): a critically damped spring, response 0.35 s, no bounce, sampled evenly
+     into linear() (worst error 0.008); it settles within 0.1% in 520 ms. Panels, the
+     inspector and sheets use it; values never animate. */
+  --ease-spring: linear(0, 0.035, 0.116, 0.218, 0.325, 0.428, 0.522, 0.605, 0.677, 0.737, 0.788, 0.83, 0.864, 0.892, 0.914, 0.932, 0.947, 0.958, 0.967, 0.974, 0.98, 0.984, 0.988, 0.991, 0.993, 0.994, 0.996, 0.997, 0.997, 0.998, 0.998, 0.999, 1);
+  --dur-spring: 520ms;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -75,6 +80,9 @@ section { margin-top: 24px; }
 .time { min-width: 5ch; }
 .glyph.critical { color: var(--critical); }
 .quiet, .disclaimer { margin-top: 24px; }
+/* The quiet-day drawing sits beside the line, never behind it. */
+.quiet { display: flex; align-items: center; gap: 16px; }
+.calm { flex: none; width: 160px; height: 32px; color: var(--ink); }
 .mode { margin: 0 -20px; padding: 4px 20px; background: var(--paused); color: var(--content); }
 
 .rail { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--ink-2); white-space: pre; }
@@ -129,3 +137,33 @@ section { margin-top: 24px; }
 .flyout nav { display: flex; flex-direction: column; }
 .flyout .item { font: inherit; text-align: left; padding: 0 8px; margin: 0 -8px; min-height: var(--row); border: 0; border-radius: 5px; background: none; color: var(--ink); }
 .flyout .item[data-hovered], .flyout .item[data-pressed] { background: var(--raised); }
+
+/* Motion. Data never animates: values snap. Only reveals, the posture flip, the unread
+   marker, press feedback and panels move, and none of it blocks input. */
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+/* Today's first open of the day: the sections arrive in a stagger, all in by 360 ms. */
+.today.reveal > * { animation: rise 220ms var(--ease-spring) both; }
+.today.reveal > :nth-child(2) { animation-delay: 30ms; }
+.today.reveal > :nth-child(3) { animation-delay: 60ms; }
+.today.reveal > :nth-child(4) { animation-delay: 90ms; }
+.today.reveal > :nth-child(5) { animation-delay: 120ms; }
+.today.reveal > :nth-child(n + 6) { animation-delay: 140ms; }
+/* The posture flip: the old sentence dissolves over the new one (Today.tsx). */
+.verdict { position: relative; }
+.verdict .ghost { position: absolute; top: 20px; left: 0; right: 0; pointer-events: none; }
+.verdict h1, .verdict .ghost { font-size: 28px; font-weight: 600; letter-spacing: -0.4px; font-variant-numeric: proportional-nums; margin: 0 0 4px; }
+:root[data-os="windows"] .verdict .ghost { font-family: "Segoe UI Variable Display", system-ui, sans-serif; letter-spacing: 0; }
+.delta { display: inline-block; }
+/* Since you last looked: the unread marker fades out once you're caught up. */
+.unread { font-size: 8px; color: var(--accent); transition: opacity 250ms ease-out; }
+.unread.read { opacity: 0; }
+/* Feedback on pointer-down. */
+.action, .chip, .ticker.open { transition: transform var(--dur-spring) var(--ease-spring); }
+.action[data-pressed], .chip[data-pressed], .ticker.open[data-pressed] { transform: scale(0.97); }
+/* Reduce Motion (on Windows, Animation effects off): opacity only. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-property: opacity, display !important; }
+  .action[data-pressed], .chip[data-pressed], .ticker.open[data-pressed] { transform: none; opacity: 0.7; }
+}

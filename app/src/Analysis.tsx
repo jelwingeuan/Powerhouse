@@ -259,7 +259,7 @@ function Matrix({ a, chart }: { a: Model; chart: Chart }) {
 }
 
 /** The next two weeks as a list; each event says which of your names it touches. A plan chip opens the plan. */
-function Events({ a, chart, onPlan }: { a: Model; chart: Chart; onPlan: (id: string) => void }) {
+function Events({ a, chart, onPlan }: { a: Model; chart: Chart; onPlan: (id: string, keyboard: boolean) => void }) {
   const ms = [...(chart.markers ?? [])].sort((p, q) => toSec(p.t) - toSec(q.t));
   if (!ms.length) return <p className="kit-blank">Nothing scheduled in this window.</p>;
   return (
@@ -286,7 +286,7 @@ function Events({ a, chart, onPlan }: { a: Model; chart: Chart; onPlan: (id: str
                 </span>
               ))}
               {t.plans.map((p) => (
-                <Button key={`p${p}`} className="tkc" onPress={() => onPlan(p)} aria-label={`your plan ${p}, opens it in Your plans`}>
+                <Button key={`p${p}`} className="tkc" onPress={(e) => onPlan(p, e.pointerType === "keyboard")} aria-label={`your plan ${p}, opens it in Your plans`}>
                   plan {p}
                 </Button>
               ))}
@@ -305,7 +305,7 @@ function Events({ a, chart, onPlan }: { a: Model; chart: Chart; onPlan: (id: str
   );
 }
 
-function Market({ a, onPlan }: { a: Model; onPlan: (id: string) => void }) {
+function Market({ a, onPlan }: { a: Model; onPlan: (id: string, keyboard: boolean) => void }) {
   const charts = a.charts ?? [];
   if (!charts.length) return <p className="kit-blank">No market charts yet: the core has no history for them.</p>;
   return (
@@ -355,7 +355,7 @@ const TABS = ["Market", "Me"] as const;
  * is open, held in memory only and read again when Today's as_of changes; every value is the
  * core's or derived from the core's rows, with its source and age.
  */
-export default function Analysis({ asOf, onPlan }: { asOf: string; onPlan: (id: string) => void }) {
+export default function Analysis({ asOf, onPlan }: { asOf: string; onPlan: (id: string, keyboard: boolean) => void }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Market");
   const got = useAnalysis("/analysis/market", asOf);
   const a = got && "data" in got ? got.data : null;
