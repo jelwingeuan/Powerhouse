@@ -382,6 +382,37 @@ def test_plan_shows_the_owner_plan_and_its_rule_check_read_only(tmp_path, monkey
         assert db.execute("SELECT count(*) FROM calls").fetchone()[0] == 1
 
 
+def test_plan_keeps_the_desk_money_rows_in_the_app(tmp_path, monkeypatch):
+    for name in deliver.SECRETS:
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / "plans.yaml").write_text("- {id: P-1, symbol: EXMP, entry: 150, stop: 140}\n")
+    gates = [
+        {"gate": "max loss", "ok": True,
+         "reason": "8 units x $5.86 = $46.88 at the stop · your max loss $50.00"},
+        {"gate": "daily loss", "ok": True, "reason": "at 08:30 New York: $0.00 at the stop today"
+                                                     " plus $46.88 for this one = $46.88"},
+        {"gate": "entries a day", "ok": True, "reason": "at 08:30 New York: 0 of 3 entries today"},
+        {"gate": "units", "ok": True, "reason": "8 units, bound by max loss"},
+        {"gate": "cash", "ok": True, "reason": "8 units x $364.18 = $2,913.44 of $9,000.00"},
+    ]
+    with contextlib.closing(Journal(tmp_path)) as j:
+        j.sync_plans()
+        j.record_call("rule_check", "EXMP", "rules 5/5",
+                      json.dumps({"plan": "P-1", "version": 1, "gates": gates}), [], [])
+
+    async def go():
+        d = deliver.Delivery(tmp_path, None, frozenset)
+        try:
+            return await d.command("/plan EXMP", 0)
+        finally:
+            d.db.close()
+
+    text = asyncio.run(go())
+    assert "✓ max loss: details in the app" in text
+    assert "✓ entries a day: at 08:30 New York: 0 of 3 entries today" in text
+    assert "$" not in text and "units," not in text and "units x" not in text
+
+
 def test_the_digest_waits_out_the_configured_quiet_hours(tmp_path, monkeypatch):
     for name in deliver.SECRETS:
         monkeypatch.delenv(name, raising=False)

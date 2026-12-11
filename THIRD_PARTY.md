@@ -9,6 +9,17 @@ session conventions, opening-range rules, the stop and target methods, the size 
 checks, and the Time Machine replay algorithm. Its fixtures are not copied into this
 repository. Its broker tool is not ported: Powerhouse never places orders.
 
+Ported so far:
+
+- The bar and session conventions and the opening range (`core/src/powerhouse/intraday.py`).
+- trader-exit: the stop and target methods, their rounding, the minimum-risk rule and the
+  ATR (`core/src/powerhouse/exits.py`), mirrored for shorts.
+- trader-budget: the units for one plan, the smallest of the max loss, position, max order and
+  cash caps (`exits.units`). Not its order output.
+- trader-risk: the max loss, daily loss, entries a day, reward:risk, cash and pdt rules, as
+  rule-check gates (`core/src/powerhouse/gates.py`). Not its order checks or its entry
+  window, which needs the time of an entry (planned with triggers).
+
 ```text
 MIT License
 

@@ -12,15 +12,34 @@ logged. Nothing here proposes an entry, exit or size of its own.
 rules.yaml: account_size and risk_pct (no default), earnings_days (5), and for the breaker
 daily_loss_r (3) and cooldown_min (60). The breaker's weekly and monthly drawdown limits
 are its own defaults: which window the -4R drawdown limit means is not settled.
+
+The desk's risk checks, opt-in: only when rules.yaml has a "desk:" block, each one row in the
+gates (so the verdict counts them), ported from day-trader-skill's trader-risk. Units are
+exits.units() at the plan's worst entry edge (entry_hi for a long, entry_lo for a short). A
+rule left out of the block is not checked. A stop at or past the entry is one red units row.
+They run when the rule check does (08:30 New York and when plans.yaml changes), so daily
+loss, entries a day and pdt are as of that check, and say when.
+  max loss        max_loss_usd: units x risk a unit at the stop; red when one unit risks more
+  daily loss      max_daily_loss_usd: the at-stop losses of other plans' Took It entries
+                  today (New York day, the plan version's stop) plus this one's
+  entries a day   max_trades_per_day: other plans entered today, red at the limit
+  reward:risk     min_reward_risk: (target - entry) / (entry - stop); red with no target
+  units           always: nonzero units from budget, max_loss_usd, max_position_pct,
+                  max_order_usd and cash_buffer_pct
+  cash            budget: one unit fits in the budget minus cash_buffer_pct of it
+  pdt             pdt_guard: true: 3 same-day round trips (an entry and an exit of one
+                  symbol on one day; today's entries count) in the last 5 business days.
+                  Not for crypto, and crypto trips do not count
 """
 
 import json
 import logging
 from datetime import UTC, date, datetime, time, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from powerhouse import skills
-from powerhouse.clock import NEW_YORK, add_trading_days
+from powerhouse import entries, exits, skills
+from powerhouse.clock import NEW_YORK, add_trading_days, regular_hours
 from powerhouse.feeds import load_feeds
 from powerhouse.outcomes import quote
 
@@ -159,6 +178,8 @@ def check_plan(plan: dict, ctx: dict) -> list[dict]:
                        "licence": {k: record[k] for k in ("no_train", "purge_on_cancel")}})
 
     gates = [discipline, drawdown, earnings]
+    if isinstance(rules.get("desk"), dict):
+        gates += _desk(plan, rules["desk"], journal, now, crypto)
     rows = gates + [sizing]
     reasoning = json.dumps({"plan": plan["id"], "version": plan.get("version"), "gates": rows},
                            ensure_ascii=False)
@@ -168,6 +189,119 @@ def check_plan(plan: dict, ctx: dict) -> list[dict]:
     # Crypto is 24/7: its +N are UTC days from the UTC date.
     journal.add_outcome_slots(call, now.astimezone(UTC).date() if crypto else today, crypto)
     return rows
+
+
+def _desk(plan: dict, desk: dict, journal, now: datetime, crypto: bool) -> list[dict]:
+    """The desk block's risk checks (see the module docstring), in order."""
+    money, num = exits.money, exits._num
+    long = plan["side"] == "LONG"
+    sign = 1 if long else -1
+    u = exits.units(plan["entry_hi"] if long else plan["entry_lo"], plan["stop"], desk, crypto)
+    n, risk, loss = u["units"], u["risk"], u["loss_at_stop"]
+    caps = {c["name"]: c for c in u["caps"]}
+    entry = exits._d(plan["entry_hi"] if long else plan["entry_lo"])
+    entry = entry if crypto else exits._cents(entry)
+    if (exits._d(plan["stop"]) - entry) * sign >= 0:
+        return [_gate("units", False, f"the stop {money(plan['stop'])} is at or "
+                      f"{'above' if long else 'below'} the entry {money(entry)}: a "
+                      f"{plan['side'].lower()}'s stop goes {'under' if long else 'over'} the entry")]
+    ny = now.astimezone(NEW_YORK)
+    today = ny.date()
+    asof = f"at {ny:%H:%M} New York: "
+    pdt = desk.get("pdt_guard") and not crypto
+    days = _business_days(today) if pdt else [today]
+    taken = _taken(journal, min(days))
+    mine = [t for t in taken if t["day"] == today and t["kind"] == "entry"
+            and t["plan"] != plan["id"]]
+    rows = []
+    if desk.get("max_loss_usd"):
+        cap = exits._cents(desk["max_loss_usd"])
+        if "max loss" not in caps:
+            rows.append(_gate("max loss", False, u["reason"]))
+        elif not caps["max loss"]["units"]:
+            rows.append(_gate("max loss", False, f"one unit risks {money(risk)}, more than your "
+                                                 f"{money(cap)} max loss"))
+        else:
+            rows.append(_gate("max loss", loss <= cap, f"{num(n)} units x {money(risk)} = "
+                              f"{money(loss)} at the stop · your max loss {money(cap)}"))
+    if desk.get("max_daily_loss_usd"):
+        cap = exits._cents(desk["max_daily_loss_usd"])
+        used = sum((exits._cents(exits._d(t["qty"]) * abs(exits._d(t["price"]) - exits._d(t["stop"])))
+                    for t in mine if t["stop"] is not None), Decimal(0))
+        ok = used + loss <= cap
+        rows.append(_gate("daily loss", ok, f"{asof}{money(used)} at the stop today plus {money(loss)} "
+                          f"for this one = {money(used + loss)}, {'within' if ok else 'over'} your "
+                          f"{money(cap)} daily limit"))
+    if desk.get("max_trades_per_day"):
+        cap, n_in = int(desk["max_trades_per_day"]), len({t["plan"] for t in mine})
+        ok = n_in < cap
+        rows.append(_gate("entries a day", ok, asof + (f"{n_in} of {cap} entries today" if ok else
+                          f"{n_in} entries today: your limit is {cap} a day")))
+    if desk.get("min_reward_risk"):
+        least = exits._d(desk["min_reward_risk"])
+        target = plan.get("target")
+        reward = target is not None and (exits._d(target) if crypto else exits._cents(target)) - entry
+        if target is None:
+            rows.append(_gate("reward:risk", False,
+                              f"no target to measure it against (min {num(least)})"))
+        elif not risk or reward * sign <= 0:
+            rows.append(_gate("reward:risk", False, f"the target {money(target)} is not "
+                              f"{'above' if long else 'below'} the entry {money(entry)}"
+                              if risk else u["reason"]))
+        else:
+            rr = (reward * sign / risk).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            rows.append(_gate("reward:risk", rr >= least, f"{rr} (target {money(target)}, entry "
+                              f"{money(entry)}, stop {money(plan['stop'])}) · your min {num(least)}"))
+    rows.append(_gate("units", bool(n), f"{num(n)} units, bound by {u['limit']}" if n
+                      else u["reason"]))
+    if "cash" in caps:
+        c = caps["cash"]
+        rows.append(_gate("cash", bool(c["units"]),
+                          f"{num(n)} units x {money(entry)} = {money(n * entry)} of "
+                          f"{money(c['usd'])} available" if c["units"] else
+                          f"one unit costs {money(entry)}, more than the {money(c['usd'])} available"
+                          " (budget minus the cash buffer)"))
+    if pdt:
+        sides: dict[tuple, set] = {}
+        for t in taken:
+            sides.setdefault((t["day"], t["symbol"]), set()).add(t["kind"])
+        hits = sorted(f"{d:%a %d %b} {s}" for (d, s), k in sides.items()
+                      if d in days and not _crypto(s)
+                      and (len(k) == 2 or (d == today and "entry" in k)))
+        rows.append(_gate("pdt", len(hits) < 3, f"{asof}{len(hits)} same-day round trips in the last 5 "
+                          "business days" + (f" ({', '.join(hits)})" if hits else "")
+                          + ("" if len(hits) < 3 else ": a 4th trips the pattern day rule")))
+    return rows
+
+
+def _business_days(today: date, n: int = 5) -> list[date]:
+    """The last n trading days up to and including today."""
+    out, d = [], today
+    for _ in range(40):
+        if regular_hours(d):
+            out.append(d)
+            if len(out) == n:
+                break
+        d -= timedelta(days=1)
+    return out
+
+
+def _taken(journal, since: date) -> list[dict]:
+    """[{plan, day, symbol, kind, qty, price, stop}]: the Took It fills as they count (corrections
+    applied), stated on New York days from since, with the stop of the plan version in force."""
+    q = lambda sql, args=(): journal.db.execute(sql, args).fetchall()  # noqa: E731
+    out = []
+    for (pid,) in q("SELECT DISTINCT plan_id FROM plan_events WHERE kind = 'took_it'"):
+        for f in entries.fills(q, pid):
+            day = datetime.fromisoformat(f["filled_ts"]).astimezone(NEW_YORK).date()
+            if day < since:
+                continue
+            plan = q("SELECT symbol, stop FROM plans WHERE id = ? AND version = ?",
+                     (pid, f["version"]))
+            out.append({"plan": pid, "day": day, "symbol": plan[0]["symbol"] if plan else pid,
+                        "kind": f["kind"], "qty": f["qty"], "price": f["price"],
+                        "stop": plan[0]["stop"] if plan else None})
+    return out
 
 
 def _earnings(data: Path, symbol: str, today: date, days: int) -> tuple[dict, dict | None]:
