@@ -118,6 +118,22 @@ export type PlanMeta = {
   thesis?: string | null;
 };
 
+/** Your plan's trigger, judged by code at the trigger bar's close. at, at_ny, price and ref are null unless fired. */
+export type Trigger = {
+  setup: "orb" | "level";
+  status: "waiting" | "fired" | "expired" | "no-data";
+  at: string | null;
+  /** The same moment in New York, with its offset. */
+  at_ny: string | null;
+  price: number | null;
+  ref: string | null;
+  /** The core's plain words, always set. */
+  why: string;
+};
+
+/** The plan view's desk block: null when the plan has no trigger and no flat_by. ticket is null until it fires. */
+export type Desk = { trigger: Trigger | null; flat_by: string | null; ticket: string | null };
+
 /**
  * The me view's row-level records, one column per field (analysis-contract.example.json):
  * your positions, so a brush in one chart can filter the others and the journal list.
@@ -162,6 +178,7 @@ export type Analysis = {
   plan?: PlanMeta;
   levels?: Level[];
   rail?: PlanRail | null;
+  desk?: Desk | null;
   /** The me view only. */
   rows?: Rows;
 };
