@@ -18,13 +18,14 @@ import hashlib
 import json
 import math
 import os
+import random
 import re
 import sqlite3
 import statistics
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
-from powerhouse import bars, collectors, desk, entries, render, triggers
+from powerhouse import bars, collectors, desk, entries, intraday, render, triggers
 from powerhouse import timemachine as timemachine_mod
 from powerhouse.clock import NEW_YORK, add_trading_days
 from powerhouse.collectors import monty
@@ -1270,8 +1271,22 @@ def _flag(flag: list) -> list | None:
     return flag if any(flag) else None
 
 
-def _bars(cid: str, title: str, word: str, rows: list, key, empty: str) -> dict:
-    """Win rate and expectancy (mean R) by group, each with its n."""
+RESAMPLES = 10000  # the scorecard's bootstrap
+
+
+def _interval(rs: list) -> tuple[float, float]:
+    """The 95% percentile bootstrap interval on mean R: 10,000 resamples drawn with repeats,
+    seed 19 for each group, so a group's interval depends only on its own positions."""
+    rng = random.Random(19)
+    means = sorted(statistics.fmean(rng.choices(rs, k=len(rs))) for _ in range(RESAMPLES))
+    return round(means[int(0.025 * RESAMPLES)], 2), round(means[int(0.975 * RESAMPLES) - 1], 2)
+
+
+def _bars(cid: str, title: str, word: str, rows: list, key, empty: str,
+          scorecard: bool = False) -> dict:
+    """Win rate and expectancy (mean R) by group, each with its n. With scorecard, the
+    expectancy series also carries lo and hi (a 95% bootstrap interval on mean R, from n
+    MIN_N) and edge per group: true only with n MIN_N closed positions and lo above 0."""
     gs = _group(rows, key)
     y, n, asof = [g[0] for g in gs], [g[1] for g in gs], [g[4] for g in gs]
     flag = [0 if g[2] is not None else NO_DATA for g in gs]
@@ -1291,13 +1306,33 @@ def _bars(cid: str, title: str, word: str, rows: list, key, empty: str) -> dict:
             head += f" · {short} of {_n(len(gs), word)} {UNDER}"
     else:
         head = f"No {word} has n {MIN_N} yet · most is {gs[0][0]}, n {gs[0][1]}"
+    expectancy = series("expectancy", "Expectancy, mean R", "r", 2, [g[3] for g in gs])
+    text = f"win rate and mean R of closed positions; a group shows a value from n {MIN_N}"
+    if scorecard:
+        lo, hi, edge, real = [], [], [], []
+        for g in gs:
+            # Practice positions (D6) never count toward an edge; no row carries the tag
+            # yet, so this check leaves every position in today.
+            rs = [r["r"] for r in rows if key(r) == g[0] and not r.get("practice")]
+            a, b = _interval(rs) if len(rs) >= MIN_N else (None, None)
+            lo.append(a)
+            hi.append(b)
+            edge.append(a is not None and a > 0)
+            real.append(rs)
+        expectancy.update(lo=lo, hi=hi, edge=edge)
+        text += f"; edge: n {MIN_N} and a 95% bootstrap interval on mean R above 0"
+        best = [(a, b, g[0], rs) for g, a, b, e, rs in zip(gs, lo, hi, edge, real) if e]
+        if best:
+            a, b, name, rs = max(best)
+            head = f"Edge shown: {name}, mean {_rr(statistics.fmean(rs))}, 95% interval" \
+                f" {_signed(a, 2)} to {_signed(b, 2)}, n {len(rs)}"
+        elif gs:
+            head += f" · no {word} shows an edge yet (needs n {MIN_N} and an interval above 0)"
     return {"id": cid, "title": title, "headline": head, "kind": "bars",
             "y": {"kind": "category", "values": y},
             "state": "empty" if not gs else "partial" if short else "ok",
-            "state_text": "win rate and mean R of closed positions; a group shows a value from"
-            f" n {MIN_N}", "n": sum(n), "series": [
-                series("win_rate", "Win rate", "pct", 0, [g[2] for g in gs]),
-                series("expectancy", "Expectancy, mean R", "r", 2, [g[3] for g in gs])],
+            "state_text": text, "n": sum(n), "series": [
+                series("win_rate", "Win rate", "pct", 0, [g[2] for g in gs]), expectancy],
             "markers": [], "table": {"caption": f"{title} by {word}"}}
 
 
@@ -1387,10 +1422,79 @@ def _excursions(rows: list, total: int, said: str | None, state: str) -> dict:
             "markers": [], "table": {"caption": "Excursions by position"}}
 
 
-def _calibration(q, frm: date, to: date, said: str | None) -> dict:
+_ACTUAL: dict = {}  # (data dir, call id): a forecast's final outcome, known once until + STEP
+
+
+def _forecasts(data: Path, q, frm: date, to: date, now: datetime) -> tuple[list, int, int,
+                                                                           int, int]:
+    """(scored [(prob_pct, target first, until)], neither, pending, gaps, hindsight): Time
+    Machine forecasts made in [frm, to], each the first run of its plan version and entry made
+    before until (D4 journals prob_pct only on that one). Once until has passed, the owner's
+    5-minute bars after the entry bar up to until, as the tape stood at until, say which side
+    came first. Neither side is outside the forecast's event: counted, not scored. Pending
+    (until not passed) is never estimated. A gap (a bar missing, or the tape short of until,
+    one STEP after until) can't be scored and never will be: the tape at until is final.
+    Hindsight: a side was hit by a bar that closed by the call's journal time, so the outcome
+    was known when the forecast was made; not scored. A final outcome is memoized: the view
+    is recomputed every minute and re-reading the tape for it changes nothing."""
+    scored, neither, pending, gaps, hindsight, seen, coin = [], 0, 0, 0, 0, set(), {}
+    for c in q("SELECT id, ts, subject, reasoning, prob_pct FROM calls WHERE kind ="
+               " 'timemachine' AND prob_pct IS NOT NULL AND ts >= ? AND ts < ? ORDER BY id",
+               (_utc(frm), _utc(to + timedelta(days=1)))):
+        r = json.loads(c["reasoning"])
+        key = (r.get("plan"), r.get("version"), r.get("at"))
+        if r.get("status") != "ok" or not r.get("prob_event") or key in seen:
+            continue
+        seen.add(key)
+        at, until = (datetime.fromisoformat(r[k]) for k in ("at", "until"))
+        final = now >= until + timemachine_mod.STEP
+        memo = (str(data), c["id"])
+        if memo in _ACTUAL:
+            got = _ACTUAL[memo]
+        elif now >= until:
+            if c["subject"] not in coin:
+                coin[c["subject"]] = entries.crypto(c["subject"])
+            got = timemachine_mod.actual(
+                intraday.bars_until(data, c["subject"], "5m", until,
+                                    crypto=coin[c["subject"]], since=at),
+                at, until, r["side"], r["stop"], r["target"], render._ts(c["ts"]))
+            if final:
+                _ACTUAL[memo] = got
+        else:
+            got = None
+        if got is None:
+            if final:
+                gaps += 1
+            else:
+                pending += 1
+        elif got == "neither":
+            neither += 1
+        elif got == "hindsight":
+            hindsight += 1
+        else:
+            scored.append((c["prob_pct"], got == "target", until.astimezone(UTC).isoformat()))
+    return scored, neither, pending, gaps, hindsight
+
+
+def _buckets(pts: list) -> tuple[list, list, list, list]:
+    """(x, v, n, asof) by 10-point bucket of (stated %, held, asof); v None under MIN_N."""
+    by: dict = {}
+    for p, held, at in pts:
+        by.setdefault(int(p // 10 * 10), []).append((held, at))
+    x = sorted(by)
+    n = [len(by[b]) for b in x]
+    v = [round(100 * sum(h for h, _ in by[b]) / len(by[b])) if len(by[b]) >= MIN_N else None
+         for b in x]
+    return x, v, n, [max(a for _, a in by[b]) for b in x]
+
+
+def _calibration(q, frm: date, to: date, said: str | None,
+                 tm: tuple = ([], 0, 0, 0, 0)) -> dict:
     """Posture calls whose % code stated, by 10-point bucket: how often each held (SPY's +5
-    close on the verdict's side of the call's price). A bucket under MIN_N shows only n."""
-    by, pending = {}, 0
+    close on the verdict's side of the call's price). Then Time Machine forecasts (tm, from
+    _forecasts), the same buckets: how often the target came first. A bucket under MIN_N shows
+    only n; the Brier score shows from n MIN_N scored."""
+    pts, pending = [], 0
     for r in q("SELECT c.verdict, c.prob_pct, o.value, o.filled_ts, i.payload_json FROM calls c"
                " JOIN outcomes o ON o.call_id = c.id AND o.horizon = 5"
                " JOIN inputs i ON i.snapshot_id = c.snapshot_id AND i.source LIKE '%quote'"
@@ -1403,12 +1507,10 @@ def _calibration(q, frm: date, to: date, said: str | None) -> dict:
             pending += 1
             continue
         held = r["value"] >= price if r["verdict"] == render.ALLOWED else r["value"] < price
-        by.setdefault(int(r["prob_pct"] // 10 * 10), []).append((held, _iso(r["filled_ts"])))
-    x = sorted(by)
-    n = [len(by[b]) for b in x]
-    v = [round(100 * sum(h for h, _ in by[b]) / len(by[b])) if len(by[b]) >= MIN_N else None
-         for b in x]
-    flag = [0 if k is not None else NO_DATA for k in v]
+        pts.append((r["prob_pct"], held, _iso(r["filled_ts"])))
+    x, v, n, asof = _buckets(pts)
+    scored, neither, tm_pending, gaps, hindsight = tm
+    tx, tv, tn, tasof = _buckets(scored)
     shown = [(b, k, m) for b, k, m in zip(x, v, n) if k is not None]
     if not x:
         head = "No posture call states a % yet · the rules.yaml mapping ships empty"
@@ -1419,18 +1521,46 @@ def _calibration(q, frm: date, to: date, said: str | None) -> dict:
             head += f" · {len(x) - len(shown)} of {_n(len(x), 'bucket')} {UNDER}, hidden"
     else:
         head = f"No bucket has n {MIN_N} yet · {_n(sum(n), 'scored call')}"
+    tm_text = ""
+    if scored or neither or tm_pending or gaps or hindsight:
+        score = timemachine_mod.brier([(p, y) for p, y, _ in scored])
+        head += f" · Time Machine: Brier {score:.2f}, n {len(scored)} · 0 is perfect, 0.25 is" \
+            " a coin flip at 50%" if len(scored) >= MIN_N else \
+            f" · Time Machine: n {len(scored)} scored, a Brier score needs n {MIN_N}"
+        tm_text = "; Time Machine forecasts: target before stop, the stop first inside one" \
+            " bar, on your 5-minute bars to until" + "".join(
+                f" · {k} {w}" for k, w in (
+                    (neither, "hit neither side, not scored"),
+                    (hindsight, "stated after a side was hit, not scored"),
+                    (gaps, "with a gap on your tape, not scored"),
+                    (tm_pending, "pending, never estimated")) if k)
     if said:
         head = f"{said} · {head}"
+    hidden = sum(k is None for k in v + tv)
+    note = f"a bucket needs n {MIN_N}"
+    series = [{"id": "buckets", "label": "Posture calls held", "mark": "point", "unit": "pct",
+               "precision": 0, "src": "posture", "x": x, "w": 10, "v": v, "n": n,
+               "asof": asof, "srcs": None,
+               "flag": _flag([0 if k is not None else NO_DATA for k in v]), "note": note}]
+    if tx:
+        series.append({"id": "timemachine", "label": "Time Machine, target first",
+                       "mark": "point", "unit": "pct", "precision": 0, "src": "timemachine",
+                       "x": tx, "w": 10, "v": tv, "n": tn, "asof": tasof, "srcs": None,
+                       "flag": _flag([0 if k is not None else NO_DATA for k in tv]),
+                       "note": note})
+    if len(scored) >= MIN_N:
+        series.append({"id": "brier", "label": "Time Machine Brier score, 0 is perfect",
+                       "unit": "score", "precision": 2, "src": "timemachine",
+                       "v": [round(score, 2)], "n": [len(scored)],
+                       "asof": [max(a for _, _, a in scored)], "srcs": None, "flag": None,
+                       "note": None})
     return {"id": "me.calibration", "title": "Calibration", "headline": head,
-            "kind": "reliability", "state": "empty" if not x else "partial"
-            if len(shown) < len(x) else "ok",
-            "state_text": "posture calls only, % stated by code, never by the AI; held: SPY's"
+            "kind": "reliability", "state": "empty" if not x + tx else "partial"
+            if hidden else "ok",
+            "state_text": "posture calls, % stated by code, never by the AI; held: SPY's"
             " +5 close on the verdict's side" + (
-                f" · {pending} pending, never estimated" if pending else ""), "n": sum(n),
-            "series": [{"id": "buckets", "label": "Posture calls held", "mark": "point",
-                        "unit": "pct", "precision": 0, "src": "posture", "x": x, "w": 10,
-                        "v": v, "n": n, "asof": [max(a for _, a in by[b]) for b in x],
-                        "srcs": None, "flag": _flag(flag), "note": f"a bucket needs n {MIN_N}"}],
+                f" · {pending} pending, never estimated" if pending else "") + tm_text,
+            "n": sum(n) + sum(tn), "series": series,
             "markers": [], "table": {"caption": "Calibration by stated %"}}
 
 
@@ -1533,8 +1663,9 @@ def _hours(rows: list) -> dict:
 def me(data_dir: Path, now: datetime, frm: date | None = None, to: date | None = None) -> dict:
     """The me view: your own record from your journal, closed positions in R. Equity and
     drawdown, R-multiples, MAE/MFE, win rate and expectancy by setup, skill and posture at
-    entry, gate overrides against outcome, calibration of posture calls, alerts rated Useful
-    or Noise, and entry hours. Every group carries its n and no value under n 30. rows: one
+    entry (by setup with a bootstrap interval and the edge rule), gate overrides against
+    outcome, calibration of posture calls and Time Machine forecasts, alerts rated Useful or
+    Noise, and entry hours. Every group carries its n and no value under n 30. rows: one
     per closed position, newest first, for the linked journal list, as columns (the
     contract's shape: {key: [value per position]}). Private: the owner's R
     curve is served to the app on loopback only."""
@@ -1553,7 +1684,8 @@ def me(data_dir: Path, now: datetime, frm: date | None = None, to: date | None =
             else None
         stale = bool(live and last and now >= stale_at)
         p_said = f"Stale · last posture call {_day(last)}" if stale else None
-        calibration = _calibration(q, frm, to, p_said)
+        tm = _forecasts(data, q, frm, to, now)
+        calibration = _calibration(q, frm, to, p_said, tm)
         alerts, alerts_asof = _ratings(data, q, frm, to)
         rated = q("SELECT max(ts) FROM alert_ratings")
         ex = q("SELECT source, max(ts) AS ts FROM excursions WHERE n > 0 GROUP BY source"
@@ -1589,6 +1721,10 @@ def me(data_dir: Path, now: datetime, frm: date | None = None, to: date | None =
                           state="ok" if rated and rated[0][0] else "no data"),
         "alerts": source("your alerts", "P1 and P2 alerts from the watchers", alerts_asof, now,
                          state="ok" if alerts_asof else "no data"),
+        "timemachine": source("your tape", "Time Machine forecasts against your 5-minute bars",
+                              max((u for _, _, u in tm[0]), default=None), now,
+                              state="ok" if tm[0] else "no data",
+                              note=None if tm[0] else "no Time Machine forecast scored yet"),
     }
     overrides = _bars("me.overrides", "Gate overrides against outcome", "group", scored,
                       lambda r: "with a gate override" if r["gate_override"] else "without",
@@ -1603,7 +1739,8 @@ def me(data_dir: Path, now: datetime, frm: date | None = None, to: date | None =
         _equity(scored, frm, to),
         _histogram(scored, newest),
         _excursions(scored, len(scored), x_said, x_state),
-        _bars("me.setups", "By setup", "setup", scored, lambda r: r["setup"], NO_CLOSED),
+        _bars("me.setups", "By setup", "setup", scored, lambda r: r["setup"], NO_CLOSED,
+              scorecard=True),
         _bars("me.regimes", "By posture at entry", "regime", scored, lambda r: r["regime"],
               NO_CLOSED),
         _bars("me.skills", "By skill", "skill", scored, lambda r: r["skill"],

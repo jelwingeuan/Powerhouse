@@ -530,3 +530,35 @@ def record(journal, data_dir: Path, plan: dict, opts: dict, now: datetime) -> in
     return journal.record_call("timemachine", plan["symbol"], verdict_,
                                json.dumps(reasoning, ensure_ascii=False), inputs, [],
                                prob_pct=prob)
+
+
+# --- scoring a forecast once its until has passed -----------------------------------------------
+
+def actual(bars: list, at: datetime, until: datetime, side: str, stop: float,
+           target: float, stated: datetime | None = None) -> str | None:
+    """What the tape did after the entry bar: "target" or "stop" (whichever first, the stop
+    first inside one bar, as simulate()), "neither" by until, or None while unknown (until not
+    passed on the bars given, or a missing bar before either side was hit). "hindsight" when
+    the bar that hit a side had closed by stated (the forecast's journal time): its outcome
+    was known when it was made. bars: 5-minute bars oldest first, as intraday.bars_until;
+    those outside (at, until] are skipped."""
+    long = side == "LONG"
+    want = at
+    for b in bars:
+        start = datetime.fromisoformat(b["start"])
+        if start < at or datetime.fromisoformat(b["asof"]) > until:
+            continue
+        if start != want:
+            return None  # a gap: what happened in it is not on the tape
+        hit = "stop" if ((b["l"] <= stop) if long else (b["h"] >= stop)) else "target" if (
+            (b["h"] >= target) if long else (b["l"] <= target)) else None
+        if hit:
+            known = stated is not None and datetime.fromisoformat(b["asof"]) <= stated
+            return "hindsight" if known else hit
+        want = start + STEP
+    return "neither" if want >= until else None
+
+
+def brier(pairs: list) -> float | None:
+    """mean((p - y)^2) over (prob_pct, target first) pairs; None with none."""
+    return statistics.fmean((p / 100 - y) ** 2 for p, y in pairs) if pairs else None
