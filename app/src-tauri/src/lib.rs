@@ -50,12 +50,13 @@ fn reason(status: u16) -> String {
 }
 
 /// One request to the core's loopback API, from here, so no webview origin or CORS is
-/// involved. No HTTP crate: one request on a closed connection; returns (status, body).
-fn exchange(port: u16, request: &str) -> Result<(u16, Vec<u8>), String> {
+/// involved. No HTTP crate: one request on a closed connection, waiting up to `wait` seconds
+/// for the answer; returns (status, body).
+fn exchange(port: u16, request: &str, wait: u64) -> Result<(u16, Vec<u8>), String> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(2))
         .map_err(|_| NOT_REACHABLE.to_string())?;
-    let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = s.set_read_timeout(Some(Duration::from_secs(wait)));
     let mut answer = Vec::new();
     s.write_all(request.as_bytes())
         .and_then(|_| s.read_to_end(&mut answer))
@@ -73,18 +74,18 @@ fn exchange(port: u16, request: &str) -> Result<(u16, Vec<u8>), String> {
 }
 
 /// One JSON POST: (status, body).
-fn send(port: u16, token: &str, path: &str, body: &str) -> Result<(u16, Vec<u8>), String> {
+fn send(port: u16, token: &str, path: &str, body: &str, wait: u64) -> Result<(u16, Vec<u8>), String> {
     let request = format!(
         "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
          Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
-    exchange(port, &request)
+    exchange(port, &request, wait)
 }
 
 /// One JSON POST; only the status is read.
 fn post_to(port: u16, token: &str, path: &str, body: &str) -> Result<(), String> {
-    match send(port, token, path, body)?.0 {
+    match send(port, token, path, body, 5)?.0 {
         200..300 => Ok(()),
         status => Err(reason(status)),
     }
@@ -116,7 +117,7 @@ fn said(body: &[u8]) -> Option<String> {
 /// One journal write the owner typed (a copy stamp, a fill, a skip, the end-of-day
 /// answers): the core's own reason when it refuses.
 fn write_to(port: u16, token: &str, path: &str, body: &str) -> Result<(), String> {
-    match send(port, token, path, body)? {
+    match send(port, token, path, body, 5)? {
         (200..300, _) => Ok(()),
         (status @ (401 | 403), _) => Err(reason(status)),
         (status, b) => Err(said(&b).unwrap_or_else(|| format!("the core answered {status}"))),
@@ -222,6 +223,28 @@ async fn core_eod(day: String, entered: Vec<(String, String)>, what: Option<Stri
     write(Ok("/eod".into()), Ok(eod_body(&day, &entered, what, why, feel))).await
 }
 
+/// One Time Machine run of a plan from its fired trigger: the view's JSON body after the run
+/// (a refusal included), else the core's reason. It reads your tape and replays 10,000
+/// times, so it may take a while.
+fn replay_at(port: u16, token: &str, plan: &str) -> Result<String, String> {
+    plan_path(plan, "")?; // the same id check
+    match send(port, token, &format!("/timemachine/{plan}"), "{}", 60)? {
+        (200, body) => String::from_utf8(body).map_err(|_| NO_ANSWER.to_string()),
+        (status @ (401 | 403), _) => Err(reason(status)),
+        (status, b) => Err(said(&b).unwrap_or_else(|| format!("the core answered {status}"))),
+    }
+}
+
+#[tauri::command]
+async fn core_timemachine(plan: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (token, port) = core_link().map_err(|_| NOT_REACHABLE.to_string())?;
+        replay_at(port, &token, &plan)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// One GET of an analysis view, a record (/record/{ref}) or the journal list: the JSON body
 /// on 200, else a plain reason. Reads only.
 fn get_from(port: u16, token: &str, path: &str) -> Result<String, String> {
@@ -236,7 +259,7 @@ fn get_from(port: u16, token: &str, path: &str) -> Result<String, String> {
         "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
          Accept: application/json\r\nConnection: close\r\n\r\n"
     );
-    match exchange(port, &request)? {
+    match exchange(port, &request, 5)? {
         (200, body) => String::from_utf8(body).map_err(|_| NO_ANSWER.to_string()),
         (404, _) => Err("not found".into()),
         (status, _) => Err(reason(status)),
@@ -350,6 +373,7 @@ pub fn run() {
             core_took_it,
             core_skip,
             core_eod,
+            core_timemachine,
             open_main,
             quit,
             tray::tray_update
@@ -476,6 +500,20 @@ mod tests {
         assert_eq!(write_to(port, "t0k", "/eod", "{}"), Err("the core answered 500".into()));
         core.join().unwrap();
         assert_eq!(write_to(port, "t0k", "/eod", "{}"), Err(NOT_REACHABLE.into()));
+    }
+
+    #[test]
+    fn a_time_machine_run_posts_an_empty_body_and_answers_the_view_or_the_cores_reason() {
+        let (port, core) = serve("HTTP/1.1 200 OK\r\nContent-Length: 30\r\n\r\n{\"view\":\"timemachine/P-0142\"}");
+        assert_eq!(replay_at(port, "t0k", "P-0142"), Ok(r#"{"view":"timemachine/P-0142"}"#.into()));
+        let req = core.join().unwrap();
+        assert!(req.starts_with("POST /timemachine/P-0142 HTTP/1.1\r\n"), "{req}");
+        assert!(req.contains("Authorization: Bearer t0k\r\n"));
+        assert!(req.ends_with("\r\n\r\n{}"));
+        let (port, core) = serve("HTTP/1.1 404 Not Found\r\n\r\n{\"error\": \"No such plan.\"}");
+        assert_eq!(replay_at(port, "t0k", "P-9"), Err("No such plan.".into()));
+        core.join().unwrap();
+        assert!(replay_at(port, "t0k", "../x").unwrap_err().contains("not a plan id"));
     }
 
     #[test]

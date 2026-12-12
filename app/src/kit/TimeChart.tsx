@@ -8,7 +8,7 @@ import { tailEnd, tailOf, TailOverlay } from "./overlays";
 import { pointAge, pointSource, said, Tip, type TipRow } from "./Provenance";
 import { Ring } from "./Ring";
 import { linear } from "./scale";
-import { selection, useSelection } from "./selection";
+import { selection, useSelection, type Selection } from "./selection";
 import { onTokens, tokens } from "./tokens";
 import { FLAG, type Analysis, type Chart } from "./types";
 import "./kit.css";
@@ -54,7 +54,8 @@ const nearest = (xs: number[], v: number) => {
  * leaving clears. Only keyboard moves are read aloud. A click without a drag picks the
  * nearest point (onPick). Optional: a fixed y domain, an x start or end past the data (`from`,
  * `to`: a plan's expiry, or lanes on one shared axis), a wider right margin, no x labels
- * (`xAxis`, for all but the bottom lane), and DOM children drawn over the plot area.
+ * (`xAxis`, for all but the bottom lane), DOM children drawn over the plot area, and `alone`:
+ * a cursor and zoom of its own, for a chart on another clock (a replay's minutes beside daily bars).
  */
 export function TimeChart({
   analysis,
@@ -66,6 +67,7 @@ export function TimeChart({
   xAxis = true,
   right = PAD.right,
   onPick,
+  alone = false,
   children,
 }: {
   analysis: Analysis;
@@ -77,6 +79,7 @@ export function TimeChart({
   xAxis?: boolean;
   right?: number;
   onPick?: (x: number) => void;
+  alone?: boolean;
   children?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -84,7 +87,10 @@ export function TimeChart({
   const [, drawn] = useState(0);
   const [drag, setDrag] = useState<[number, number] | null>(null);
   const [heard, setHeard] = useState("");
-  const { cursor, range } = useSelection();
+  const shared = useSelection();
+  const [own, setOwn] = useState<Pick<Selection, "cursor" | "range">>({ cursor: null, range: null });
+  const { cursor, range } = alone ? own : shared;
+  const put = (p: Partial<Selection>) => (alone ? setOwn((o) => ({ ...o, ...p })) : selection.set(p));
   const { series, xs, ys, index, ranges } = useMemo(() => align(chart), [chart]);
   const tail = tailOf(chart);
 
@@ -168,7 +174,7 @@ export function TimeChart({
   const setRange = (a: number, b: number) => {
     const span = Math.min(b - a, full[1] - full[0]);
     const start = Math.max(full[0], Math.min(a, full[1] - span));
-    selection.set({ range: span >= full[1] - full[0] ? null : [start, start + span] });
+    put({ range: span >= full[1] - full[0] ? null : [start, start + span] });
   };
   const rowsAt = (j: number): TipRow[] =>
     series.flatMap((s, k) => {
@@ -176,7 +182,7 @@ export function TimeChart({
       return p < 0 ? [] : [{ label: s.label, value: valueText(s, p), src: pointSource(analysis, s, p), age: pointAge(analysis, s, p) }];
     });
   const go = (j: number) => {
-    selection.set({ cursor: xs[j] });
+    put({ cursor: xs[j] });
     setHeard(said(when(xs[j], chart.x?.kind, analysis.tz), rowsAt(j)));
   };
   const key = (e: KeyboardEvent) => {
@@ -191,7 +197,8 @@ export function TimeChart({
     else if (e.key === "End") go(last);
     else if (e.key === "+" || e.key === "=") setRange(xs[at] - span / 4, xs[at] + span / 4);
     else if (e.key === "-") setRange(xs[at] - span, xs[at] + span);
-    else if (e.key === "0") selection.set({ range: null });
+    else if (e.key === "0") put({ range: null });
+    else if (e.key === "Escape" && alone) put({ cursor: null, range: null });
     else return;
     e.preventDefault();
   };
@@ -203,7 +210,7 @@ export function TimeChart({
   };
   const move = (e: PointerEvent<HTMLDivElement>) => {
     if (drag) setDrag([drag[0], e.clientX - e.currentTarget.getBoundingClientRect().left]);
-    else selection.set({ cursor: xs[nearest(xs, pick(e.clientX, e.currentTarget))] });
+    else put({ cursor: xs[nearest(xs, pick(e.clientX, e.currentTarget))] });
   };
   const up = () => {
     if (drag && Math.abs(drag[1] - drag[0]) > 4) {
@@ -230,7 +237,7 @@ export function TimeChart({
       onKeyDown={key}
       onFocus={() => i < 0 && visible.length > 0 && go(visible[visible.length - 1])}
       onBlur={() => {
-        selection.set({ cursor: null });
+        put({ cursor: null });
         setHeard("");
       }}
     >
@@ -244,8 +251,8 @@ export function TimeChart({
             onPointerDown={down}
             onPointerMove={move}
             onPointerUp={up}
-            onPointerLeave={() => !drag && selection.set({ cursor: null })}
-            onDoubleClick={() => selection.set({ range: null })}
+            onPointerLeave={() => !drag && put({ cursor: null })}
+            onDoubleClick={() => put({ range: null })}
           >
             {/* a short lane gets fewer labels, so none collide */}
             {y?.ticks(Math.max(2, Math.min(4, Math.floor(height / 40)))).map((v) => (

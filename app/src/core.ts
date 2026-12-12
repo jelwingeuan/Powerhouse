@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { Analysis } from "./kit/types";
 
 /**
  * The app's calls to the core, made by the Rust side with the token (lib.rs). Each
@@ -23,6 +24,10 @@ export const stampCopy = (plan: string) => invoke<void>("core_copy", { plan });
 /** One fill the owner typed after acting in their own broker. ts: ISO time with its offset. */
 export type Fill = { kind: "entry" | "exit"; side: "LONG" | "SHORT"; qty: number; price: number; ts: string; fees: number | null };
 export const recordFill = (plan: string, f: Fill) => invoke<void>("core_took_it", { plan, ...f });
+
+/** Replays your plan from its fired trigger on your own recorded bars (POST /timemachine/{id}):
+ *  the Time Machine view after the run, refused or not, or the core's reason. */
+export const runTimeMachine = (plan: string) => invoke<string>("core_timemachine", { plan }).then((body) => JSON.parse(body) as Analysis);
 
 export const recordSkip = (plan: string, reason: string | null) => invoke<void>("core_skip", { plan, reason });
 

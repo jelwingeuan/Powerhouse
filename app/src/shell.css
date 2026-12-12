@@ -83,6 +83,8 @@
 .plantext { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background: var(--raised); font: 12px / 1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; }
 .thesis { margin-top: 8px; }
 .plan-desk .status, .plantext.ticket { font-variant-numeric: tabular-nums; }
+.plan-lv .meta { position: absolute; bottom: 2px; left: 4px; white-space: nowrap; }
+.tm-shares { margin-top: 6px; font-variant-numeric: tabular-nums; }
 
 /* Windows: Segoe sizes come from today.css; mono is Cascadia 13. */
 :root[data-os="windows"] .plantext { font-size: 13px; }
