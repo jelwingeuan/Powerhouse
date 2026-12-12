@@ -370,3 +370,96 @@ test("a journal row opens the position in the inspector with its source and age"
   expect(insp.textContent).toContain("Sourceyour journal");
   expect(insp.textContent).toMatch(/Age\d+[smhd]/);
 });
+
+describe("calibration and the setup scorecard (scored)", () => {
+  const scored = goldens["./contracts/analysis.me.scored.json"];
+  const core = (id: string) => scored.charts!.find((c) => c.id === id)!;
+
+  test("the goldens' keys and words carry no banned word", () => {
+    const walk = (x: unknown): string[] =>
+      Array.isArray(x) ? x.flatMap(walk) : x && typeof x === "object" ? Object.entries(x).flatMap(([k, v]) => [k, ...walk(v)]) : typeof x === "string" ? [x] : [];
+    for (const [name, a] of Object.entries(goldens)) expect([name, walk(a).filter((w) => BANNED.test(w))]).toEqual([name, []]);
+  });
+
+  test("Time Machine forecasts are squares beside the posture circles, named in words; a bucket under n 30 shows n only", async () => {
+    const el = await show(scored);
+    const cal = frameOf(el, "Calibration");
+    const [posture, tm] = core("me.calibration").series;
+    const drawn = (s: typeof posture) => s.n!.filter((n, i) => n >= 30 && typeof s.v![i] === "number").length;
+    expect(cal.querySelectorAll("svg[role=img] circle")).toHaveLength(drawn(posture));
+    expect(cal.querySelectorAll("svg[role=img] rect")).toHaveLength(drawn(tm));
+    expect(cal.querySelector(".me-legend")!.textContent).toContain(tm.label);
+    expect(cal.querySelector(".me-legend")!.textContent).toContain(posture.label);
+    expect(cal.querySelector("svg[role=img]")!.getAttribute("aria-label")).toContain(`${tm.label}, squares: 1 of 2 buckets shown`);
+    const rows = [...within(cal).getByRole("list", { name: tm.label }).querySelectorAll("li")].map((r) => r.textContent);
+    expect(rows[0]).toMatch(/^Time Machine · stated 60–69%.*held 71%.* · n 34$/);
+    expect(rows[1]).toMatch(/^Time Machine · stated 70–79%.* · n 6 \(hidden, under 30\)$/);
+    expect(cal.querySelector(".kit-headline")!.textContent).toContain("Brier 0.22, n 40");
+    expect(cal.querySelector(".aside")!.textContent).toContain("Time Machine forecasts");
+  });
+
+  test("Show as table lists the Time Machine buckets and the Brier score with its source", async () => {
+    const el = await show(scored);
+    const cal = frameOf(el, "Calibration");
+    fireEvent.click(within(cal).getByRole("button", { name: "Show as table" }));
+    const cells = [...cal.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent));
+    expect(cells).toContainEqual(["60", "Time Machine, target first", "71% · n 34", "your tape", expect.stringMatching(/^\d+[smhd]$/)]);
+    expect(cells).toContainEqual(["70", "Time Machine, target first", "hidden · n 6", "your tape", expect.stringMatching(/^\d+[smhd]$/)]);
+    expect(cells).toContainEqual(["", "Time Machine Brier score, 0 is perfect", "0.22 · n 40", "your tape", expect.stringMatching(/^\d+[smhd]$/)]);
+  });
+
+  test("no Brier row under n 30, and none before a forecast is scored", async () => {
+    const few = copy(scored);
+    const cal = few.charts!.find((c) => c.id === "me.calibration")!;
+    cal.headline = cal.headline!.replace(/ · Time Machine: Brier.*$/, " · Time Machine: n 12 scored, a Brier score needs n 30");
+    cal.series = cal.series.filter((s) => s.id !== "brier"); // the core sends the score only from n 30
+    for (const a of [few, goldens["./contracts/analysis.me.regular.json"]]) {
+      const el = await show(a);
+      const f = frameOf(el, "Calibration");
+      fireEvent.click(within(f).getByRole("button", { name: "Show as table" }));
+      expect(f.querySelector("table")!.textContent).not.toContain("Brier");
+      cleanup();
+      made.length = 0;
+    }
+  });
+
+  test("each setup at n 30 has its 95% interval as a whisker and in words; edge shown only where the core says so", async () => {
+    const el = await show(scored);
+    const exp = core("me.setups").series.find((s) => s.id === "expectancy")!;
+    const by = frameOf(el, "By ");
+    for (const [i, name] of exp.y!.entries()) {
+      const li = within(by).getByRole("button", { name: new RegExp(`^${name}:`) }).closest("li")!;
+      const label = li.querySelector(".me-gbar")!.getAttribute("aria-label")!;
+      const shown = exp.n![i] >= 30;
+      expect(!!li.querySelector(".me-ci")).toBe(shown);
+      expect(li.textContent!.includes("edge shown")).toBe(exp.edge![i]);
+      expect(label.includes("edge shown")).toBe(exp.edge![i]);
+      if (shown) expect(label).toContain(`95% interval ${fmtR(exp.lo![i]!)} to ${fmtR(exp.hi![i]!)}`);
+      else expect(li.querySelector(".me-val")!.textContent).toBe(`n ${exp.n![i]}`);
+    }
+    expect(within(by).getByRole("button", { name: /^breakout:/ }).getAttribute("aria-label")).toContain("+0.26R to +0.81R, edge shown");
+    expect(within(by).getByRole("button", { name: /^pullback:/ }).getAttribute("aria-label")).toContain("−0.06R to +0.54R, won");
+  });
+
+  test("Show as table gives the setups 95% low, 95% high and Edge, with no value under n 30", async () => {
+    const el = await show(scored);
+    const by = frameOf(el, "By ");
+    fireEvent.click(within(by).getByRole("button", { name: "Show as table" }));
+    expect([...by.querySelectorAll("th")].map((h) => h.textContent)).toEqual(["When", "Series", "Value", "Source", "Age", "95% low", "95% high", "Edge"]);
+    const rows = [...by.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent));
+    const exp = (g: string) => rows.find((r) => r[0] === g && r[1] === "Expectancy")!;
+    expect(exp("breakout").slice(5)).toEqual(["+0.26R", "+0.81R", "yes"]);
+    expect(exp("pullback").slice(5)).toEqual(["−0.06R", "+0.54R", "no"]);
+    expect(exp("base").slice(5)).toEqual(["—", "—", "no"]);
+  });
+
+  test("a selection drops the interval and the edge: they speak for every position", async () => {
+    const el = await show(scored);
+    fireEvent.click([...frameOf(el, "R-multiples").querySelectorAll<HTMLElement>(".me-bin:not([disabled])")][2]);
+    const by = frameOf(el, "By ");
+    expect(by.querySelector(".me-ci")).toBeNull();
+    expect(by.textContent).not.toContain("edge shown");
+  });
+});
+
+const fmtR = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(2)}R`;

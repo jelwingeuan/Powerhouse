@@ -3,7 +3,7 @@ import { Button } from "react-aria-components";
 import { inspector } from "./inspect";
 import { ChartFrame, MIN_N, signed } from "./kit/ChartFrame";
 import { age, fmt, toSec, when } from "./kit/format";
-import { Value } from "./kit/Provenance";
+import { pointAge, pointSource, Value } from "./kit/Provenance";
 import { useRoving } from "./kit/roving";
 import { selection, type Selection } from "./kit/selection";
 import { TimeChart } from "./kit/TimeChart";
@@ -59,6 +59,8 @@ function positions(a: Analysis): Pos[] {
 }
 
 const R = (v: number | null) => (v === null ? "—" : signed(v, { unit: "r", precision: 1 } as Series));
+/** An interval end, at the core's 2 places: −0.06 never rounds to a 0.1. */
+const R2 = (v: number) => signed(v, { unit: "r", precision: 2 } as Series);
 const newest = (ps: Pos[]) => ps.reduce((m, p) => (toSec(p.asof) > toSec(m) ? p.asof : m), ps[0]?.asof ?? "");
 /** A journal ref the core can open in full (analysis.REF); other row ids show only what the screen knows. */
 const REF = /^(J-\d{1,18}|(override|event|fill|eod|excursion):\d{1,18}|plan:[A-Za-z0-9][A-Za-z0-9._-]{0,39}@\d{1,9})$/;
@@ -257,18 +259,40 @@ function groupsOf(ps: Pos[], key: (p: Closed) => string | null): Group[] {
 const winRate = (g: Group) => (100 * g.ps.filter((p) => p.r > 0).length) / g.ps.length;
 const expectancy = (g: Group) => g.ps.reduce((s, p) => s + p.r, 0) / g.ps.length;
 
-function groupSeries(a: Analysis, gs: Group[]): Series[] {
-  const base = { src: srcKey(a), y: gs.map((g) => g.name), n: gs.map((g) => g.ps.length), asof: gs.map((g) => newest(g.ps)) };
-  return [
-    { id: "win", label: "Win rate", unit: "pct", precision: 0, ...base, v: gs.map(winRate) },
-    { id: "exp", label: "Expectancy", unit: "r", precision: 1, ...base, v: gs.map(expectancy) },
-  ];
+/** A group's 95% bootstrap interval on mean R and its edge, as the core worked them out. */
+type Ci = { lo: number; hi: number; edge: boolean };
+
+/**
+ * The setup scorecard's interval and edge per group name, from the core's me.setups chart. Only
+ * for every position: a selection changes the group, so the core's interval no longer fits it.
+ */
+function scorecard(a: Analysis, id: string, filtered: boolean): Map<string, Ci> {
+  const s = filtered ? undefined : a.charts?.find((c) => c.id === id)?.series.find((x) => x.edge);
+  const m = new Map<string, Ci>();
+  s?.y?.forEach((name, i) => {
+    const lo = s.lo?.[i];
+    const hi = s.hi?.[i];
+    if ((s.n?.[i] ?? 0) >= MIN_N && lo != null && hi != null) m.set(name, { lo, hi, edge: !!s.edge?.[i] });
+  });
+  return m;
 }
 
-/** One bar per group: expectancy on a centred axis, grey by size, with win rate and n printed. Under n 30, n only. */
-function GroupBars({ a, src, id, what, gs, sel }: { a: Analysis; src: string; id: string; what: string; gs: Group[]; sel: Sel }) {
+function groupSeries(a: Analysis, gs: Group[], ci = new Map<string, Ci>()): Series[] {
+  const base = { src: srcKey(a), y: gs.map((g) => g.name), n: gs.map((g) => g.ps.length), asof: gs.map((g) => newest(g.ps)) };
+  const exp: Series = { id: "exp", label: "Expectancy", unit: "r", precision: 1, ...base, v: gs.map(expectancy) };
+  if (ci.size) Object.assign(exp, { lo: gs.map((g) => ci.get(g.name)?.lo ?? null), hi: gs.map((g) => ci.get(g.name)?.hi ?? null), edge: gs.map((g) => !!ci.get(g.name)?.edge) });
+  return [{ id: "win", label: "Win rate", unit: "pct", precision: 0, ...base, v: gs.map(winRate) }, exp];
+}
+
+/**
+ * One bar per group: expectancy on a centred axis, grey by size, with win rate and n printed,
+ * and, where the core gives one, its 95% interval as a whisker and "edge shown" in words.
+ * Under n 30, n only.
+ */
+function GroupBars({ a, src, id, what, gs, sel, ci = new Map() }: { a: Analysis; src: string; id: string; what: string; gs: Group[]; sel: Sel; ci?: Map<string, Ci> }) {
   const shown = gs.filter((g) => g.ps.length >= MIN_N);
-  const most = Math.max(0.1, ...shown.map((g) => Math.abs(expectancy(g))));
+  const most = Math.max(0.1, ...shown.flatMap((g) => [expectancy(g), ci.get(g.name)?.lo ?? 0, ci.get(g.name)?.hi ?? 0].map(Math.abs)));
+  const X = (v: number) => 50 + (v / most) * 50; // % across the bar, 0R in the middle
   return (
     <ul className="me-groups">
       {gs.map((g) => {
@@ -277,7 +301,9 @@ function GroupBars({ a, src, id, what, gs, sel }: { a: Analysis; src: string; id
         const ag = age(newest(g.ps), a.as_of);
         const ok = n >= MIN_N;
         const e = expectancy(g);
-        const said = ok ? `${g.name}: expectancy ${R(e)}, won ${fmt(winRate(g), "pct", 0)}, n ${n}` : `${g.name}: ${n} closed positions, under ${MIN_N}, no value shown`;
+        const c = ok ? ci.get(g.name) : undefined;
+        const band = c ? `, 95% interval ${R2(c.lo)} to ${R2(c.hi)}${c.edge ? ", edge shown" : ""}` : "";
+        const said = ok ? `${g.name}: expectancy ${R(e)}${band}, won ${fmt(winRate(g), "pct", 0)}, n ${n}` : `${g.name}: ${n} closed positions, under ${MIN_N}, no value shown`;
         return (
           <li key={g.name} className="me-group">
             <span className="me-name">{g.name}</span>
@@ -297,11 +323,19 @@ function GroupBars({ a, src, id, what, gs, sel }: { a: Analysis; src: string; id
                 <Ramp />
               )}
               <span className="me-zero" aria-hidden="true" />
+              {c && <span className="me-ci" aria-hidden="true" style={{ left: `${X(c.lo)}%`, width: `${X(c.hi) - X(c.lo)}%` }} />}
             </button>
             {ok ? (
               <span className="me-val">
                 <Value text={R(e)} src={src} age={ag} className="strong" /> <span className="meta">a position · won </span>
                 <Value text={fmt(winRate(g), "pct", 0)} src={src} age={ag} /> <span className="meta">· n {n}</span>
+                {c && (
+                  <>
+                    <span className="meta"> · 95% </span>
+                    <Value text={`${R2(c.lo)} to ${R2(c.hi)}`} src={src} age={ag} />
+                    {c.edge && <span className="strong"> · edge shown</span>}
+                  </>
+                )}
               </span>
             ) : (
               <span className="me-val meta">n {n}</span>
@@ -325,7 +359,8 @@ function ByGroup({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps: 
   const [by, setBy] = useState<keyof typeof BY>("setup");
   const { id, title, key } = BY[by];
   const gs = groupsOf(ps, key);
-  const chart = frame(a, id, title, "bars", gs.reduce((s, g) => s + g.ps.length, 0), groupSeries(a, gs), "No closed positions in your journal yet.", filtered);
+  const ci = scorecard(a, id, filtered);
+  const chart = frame(a, id, title, "bars", gs.reduce((s, g) => s + g.ps.length, 0), groupSeries(a, gs, ci), "No closed positions in your journal yet.", filtered);
   const kinds = (Object.keys(BY) as (keyof typeof BY)[]).filter((k) => k !== "skill" || a.charts?.some((c) => c.id === BY.skill.id) || ps.some((p) => p.skill));
   const to = (k: keyof typeof BY) => {
     if (sel.from && BY_IDS.includes(sel.from)) selection.set({ ids: null, label: null, from: null });
@@ -340,7 +375,7 @@ function ByGroup({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps: 
           </button>
         ))}
       </div>
-      <GroupBars a={a} src={src} id={id} what={by} gs={gs} sel={sel} />
+      <GroupBars a={a} src={src} id={id} what={by} gs={gs} sel={sel} ci={ci} />
     </ChartFrame>
   );
 }
@@ -619,43 +654,71 @@ function EntryTime({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps
 
 // ---------------------------------------------------------------- core-only charts: calibration and ratings
 
-/** Stated against held, posture calls only; a bucket under n 30 is hidden with its n. Not filtered by a selection. */
+/** A bucket's stated range: 60 with w 10 is 60–69%. */
+const bucket = (s: Series, x: number) => ((s.w ?? 1) > 1 ? `${x}–${fmt(x + s.w! - 1, "pct", 0)}` : fmt(x, "pct", 0));
+const shownOf = (s: Series) => (s.x ?? []).map((_, i) => i).filter((i) => (s.n?.[i] ?? 0) >= MIN_N && typeof s.v?.[i] === "number");
+
+/**
+ * Stated against held: posture calls as circles, and (once one is scored) Time Machine
+ * forecasts of target before stop as squares, named in a text legend so the mark, not a colour,
+ * tells them apart. A bucket under n 30 is hidden with its n. Not filtered by a selection.
+ */
 function Calibration({ a, chart }: { a: Analysis; chart: Chart }) {
-  const s = chart.series[0];
-  const xs = s?.x ?? [];
-  const w = (s as Series & { w?: number })?.w ?? 1; // a bucket's width: 60 with w 10 is 60–69%
-  const src = (i: number) => a.sources[s.srcs?.[i] || s.src]?.label ?? s.src;
-  const ag = (i: number) => (Array.isArray(s.asof) && s.asof[i] != null ? age(s.asof[i]!, a.as_of) : (a.sources[s.srcs?.[i] || s.src]?.age ?? ""));
-  const shown = xs.map((_, i) => i).filter((i) => (s.n?.[i] ?? 0) >= MIN_N && typeof s.v?.[i] === "number");
+  const posture = chart.series.find((s) => s.id !== "timemachine" && s.id !== "brier");
+  const tm = chart.series.find((s) => s.id === "timemachine");
+  const all = [posture, tm].filter((s): s is Series => !!s);
+  const src = (s: Series, i: number) => pointSource(a, s, i);
+  const ag = (s: Series, i: number) => pointAge(a, s, i);
   const P = (v: number) => 8 + (v / 100) * 184;
+  const said = all.map((s) => `${s.label}${tm ? (s === tm ? ", squares" : ", circles") : ""}: ${shownOf(s).length} of ${s.x?.length ?? 0} buckets shown`).join("; ");
   return (
     <div className="me-cal">
-      <svg viewBox="0 0 200 200" role="img" aria-label={`${chart.title}: ${shown.length} of ${xs.length} buckets shown, each needs n ${MIN_N}`}>
+      <svg viewBox="0 0 200 200" role="img" aria-label={`${chart.title}: ${said}; each needs n ${MIN_N}`}>
         <line className="kit-rule" x1={P(0)} y1={200 - P(0)} x2={P(100)} y2={200 - P(100)} />
-        {shown.map((i) => (
-          <circle key={xs[i]} className="me-pt" cx={P(xs[i])} cy={200 - P(s.v![i] as number)} r={4.5} />
-        ))}
+        {posture && shownOf(posture).map((i) => <circle key={`p${i}`} className="me-pt" cx={P(posture.x![i])} cy={200 - P(posture.v![i] as number)} r={4.5} />)}
+        {tm && shownOf(tm).map((i) => <rect key={`t${i}`} className="me-pt hollow" x={P(tm.x![i]) - 4} y={200 - P(tm.v![i] as number) - 4} width={8} height={8} />)}
       </svg>
-      <ul>
-        {xs.map((x, i) => {
-          const n = s.n?.[i] ?? 0;
-          return (
-            <li key={x} className="row">
-              <span className="meta">stated </span>
-              <Value text={w > 1 ? `${x}–${fmt(x + w - 1, "pct", 0)}` : fmt(x, "pct", 0)} src={src(i)} age={ag(i)} />
-              {shown.includes(i) ? (
-                <>
-                  <span className="meta"> · held </span>
-                  <Value text={fmt(s.v![i] as number, "pct", s.precision ?? 0)} src={src(i)} age={ag(i)} className="strong" />
-                  <span className="meta"> · n {n}</span>
-                </>
-              ) : (
-                <span className="meta"> · n {n} (hidden, under {MIN_N})</span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      <div>
+        {tm && (
+          <p className="meta me-legend">
+            <span>
+              <svg width="12" height="12" aria-hidden="true">
+                <circle className="me-pt" cx="6" cy="6" r="4" />
+              </svg>{" "}
+              {posture?.label ?? "posture calls"}
+            </span>
+            <span>
+              <svg width="12" height="12" aria-hidden="true">
+                <rect className="me-pt hollow" x="2" y="2" width="8" height="8" />
+              </svg>{" "}
+              {tm.label}
+            </span>
+          </p>
+        )}
+        {all.map((s) => (
+          <ul key={s.id} aria-label={tm ? s.label : undefined}>
+            {(s.x ?? []).map((x, i) => {
+              const n = s.n?.[i] ?? 0;
+              return (
+                <li key={x} className="row">
+                  {tm && <span className="meta">{s === tm ? "Time Machine · " : "posture · "}</span>}
+                  <span className="meta">stated </span>
+                  <Value text={bucket(s, x)} src={src(s, i)} age={ag(s, i)} />
+                  {shownOf(s).includes(i) ? (
+                    <>
+                      <span className="meta"> · held </span>
+                      <Value text={fmt(s.v![i] as number, "pct", s.precision ?? 0)} src={src(s, i)} age={ag(s, i)} className="strong" />
+                      <span className="meta"> · n {n}</span>
+                    </>
+                  ) : (
+                    <span className="meta"> · n {n} (hidden, under {MIN_N})</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ))}
+      </div>
     </div>
   );
 }
@@ -811,7 +874,11 @@ export default function Me({ a }: { a: Analysis }) {
       <EntryTime a={a} src={src} ps={keep("me.entry_time")} filtered={on && sel.from !== "me.entry_time"} sel={sel} />
       <Overrides a={a} src={src} ps={keep("me.overrides")} filtered={on && sel.from !== "me.overrides"} sel={sel} />
       {cal ? (
-        <ChartFrame analysis={a} chart={cal} aside="posture calls only · stated by code, never by the AI · not filtered by a selection">
+        <ChartFrame
+          analysis={a}
+          chart={cal}
+          aside={`${cal.series.some((s) => s.id === "timemachine") ? "posture calls and Time Machine forecasts" : "posture calls only"} · stated by code, never by the AI · not filtered by a selection`}
+        >
           <Calibration a={a} chart={cal} />
         </ChartFrame>
       ) : (
