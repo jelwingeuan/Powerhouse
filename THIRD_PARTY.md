@@ -22,6 +22,10 @@ Ported so far:
   close and the entry window with its half-day cutoff (`core/src/powerhouse/triggers.py`),
   mirrored for shorts; trader-alerts' and trader-exit's flat-by time, moved up on a half day.
   Not its data source.
+- trader-timemachine: the replay pool, the seeded Monte Carlo with its stop-first rule, the fan
+  bands, the histogram, the history replay, the stop-rule inference and the verdict wording
+  (`core/src/powerhouse/timemachine.py`), on your own tape instead of its data source,
+  mirrored for shorts and generalised to crypto's UTC days.
 
 ```text
 MIT License

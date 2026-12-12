@@ -18,7 +18,7 @@ credentials.
 | Triggers | Your plan's own setup (opening-range breakout or a level) watched on the intraday bars: waiting, fired or expired. The first fire is a P1 alert and a journal call, and the plan view shows a plain ticket you can copy (`core/src/powerhouse/triggers.py`). | Today's session only (the UTC day for crypto). A bar that closed before the trigger block was written does not count. The trigger and flat-by alerts skip the router's 2-hour cooldown per name, so they still reach you after "near your entry"; quiet hours, pauses and the hourly cap still apply. | built |
 | Entry window | A close before `no_entries_before` (09:45) or after `no_entries_after` (15:30) is not a trigger; past the cutoff with none, the setup expires. | Moves up with a 1 p.m. half day. Not for crypto. | built |
 | Flat by | A P1 alert at your `flat_by` time on a day you marked Took It. | Moves up 3 hours on a 1 p.m. half day. US names only. | built |
-| Time Machine | Replays a past session bar by bar, as it was known then. | | planned |
+| Time Machine | Replays your plan 10,000 times on sessions built from your own recorded bars of the symbol, plus your trigger's rule on each of those past sessions (`core/src/powerhouse/timemachine.py`). A simulation, not a prediction. | Needs 20 full sessions of your own recorded bars before the plan's day (it uses the last 60); half days and gappy days are left out. 5-minute bars only. | built |
 | Calibration | Checks stated probabilities against what happened. | | planned |
 | Practice | Paper practice on replayed sessions. | | planned |
 | Scanner | Finds watchlist names that match your setup. | | planned |
@@ -103,6 +103,34 @@ proposes no setup and sends nothing anywhere: the ticket is text you copy.
   by 15:55`, its units from your desk rules at the trigger price (with no `budget` or
   `max_loss_usd` it leaves the count out and says so).
 
+## Time Machine
+
+A simulation from your own recorded bars of this symbol, not a prediction: earnings, news
+and halts can do what those sessions never did. You write the plan; the Time Machine only
+replays it. The app's plan view runs it (`POST /timemachine/<plan id>`) and journals each run
+as a call, so its stated odds can be scored later.
+
+- The entry is your plan's fired trigger (its price and bar close), else the entry and time
+  you give. Stop and target are your plan's. Each replay ends at your `flat_by`, else the
+  close (13:00 on a half day); for crypto, at the end of the UTC day.
+- The pool: your last 60 full sessions before the plan's day, read up to the entry bar's
+  close (no lookahead). US names: 78 five-minute bars, 09:30 to 16:00 New York. Crypto: UTC
+  days of 288 bars. Fewer than 20 full sessions, or no entry bar on your tape, and it says so.
+- 10,000 replays (up to 20,000), seed 19: each bar is drawn whole from the same time of day
+  (within two bars) in those sessions, scaled to the price. The stop is checked before the
+  target in every bar, so a bar touching both counts as the stop. Same plan, same tape, same
+  seed: the same numbers.
+- The verdict compares the target's share of the replays that hit a side with the share that
+  breaks even at the target's R (50% at 1R): under 5 points "close to a coin flip", 5 to 15
+  "leans", 15 or more "strongly".
+- History: your opening-range trigger on each of those sessions, entering only inside the
+  entry window and with its `min_volume_x`, its stop the opening-range midpoint, the range low
+  (high for a SHORT) or the same percent as your plan's. A level is that day's price, so a
+  level trigger (every crypto plan) has no history, and neither has a plan without a trigger.
+- A trigger on 1-minute bars can't be the entry: give the entry and its 5-minute bar's close.
+- Each run is journalled. Its odds (target before stop, of the replays that hit one) count as
+  a forecast only for the first run of a plan version and entry, made before the replay's end.
+
 ## Bar conventions
 
 A bar is stamped with its start: the 10:10 five-minute bar holds prints from 10:10:00 up
@@ -144,3 +172,8 @@ their TSLA day (359.35), a seeded grid of 3,000 long cases to the cent, and risk
 that must go red on the same rules. It also runs upstream's entry timer on their TSLA day
 against `triggers.evaluate`: the opening-range trigger at 10:15 at 364.18, `min_volume_x`
 moving it to 10:35, levels, a 30-minute range and the configured window.
+The Time Machine is compared the same way: their fixture through their own parse into
+`timemachine.simulate` and `history_replay` gives their reel to the last digit (target first
+29.38%, stop first 25.48%, neither 45.14%; history 59 sessions, 33 fired, 13 target, 15 stop,
+5 neither, average R -0.062), and the same bars written into a scratch tape and read back
+through `intraday` give the same pool.
