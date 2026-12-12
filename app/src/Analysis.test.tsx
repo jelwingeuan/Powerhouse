@@ -226,7 +226,7 @@ test("an event's touches chips: held and watchlist names, and a plan chip opens 
   expect(ev.textContent).toContain("touches");
   expect(ev.textContent).toContain("● AMD");
   fireEvent.click(within(ev as HTMLElement).getByRole("button", { name: "your plan NVDA-1, opens it in Your plans" }));
-  expect(onPlan).toHaveBeenCalledWith("NVDA-1");
+  expect(onPlan).toHaveBeenCalledWith("NVDA-1", false);
 });
 
 test("Me is read only when its tab opens, and arrows switch tabs", async () => {
@@ -259,8 +259,34 @@ test("a plan chip goes to Your plans with that plan open", async () => {
   render(<Shell model={today as unknown as TodayModel} />);
   act(() => void fireEvent.keyDown(window, { key: "7", metaKey: true }));
   fireEvent.click(await screen.findByRole("button", { name: "your plan NVDA-1, opens it in Your plans" }));
-  expect(screen.getByRole("button", { current: "page" }).textContent).toContain("Your plans");
+  // A transition: the move lands once Plan detail has loaded, so its header can take the morph.
+  await waitFor(() => expect(screen.getByRole("button", { current: "page" }).textContent).toContain("Your plans"));
   await waitFor(() => expect(vi.mocked(coreGet)).toHaveBeenCalledWith("/analysis/plan/NVDA-1"));
+});
+
+test("a plan chip opened by keyboard moves with no view transition", async () => {
+  const a = copy(market);
+  a.charts![3].markers![0].touches = { holdings: [], plans: ["NVDA-1"], watchlist: [] };
+  vi.mocked(coreGet).mockImplementation((p: string) => (p === "/analysis/market" ? Promise.resolve(a) : new Promise(() => {})) as never);
+  const vt = vi.fn((arg: { update: () => void }) => {
+    arg.update();
+    const done = Promise.resolve();
+    return { ready: done, finished: done, updateCallbackDone: done, skipTransition() {}, types: new Set() };
+  });
+  (document as unknown as { startViewTransition: unknown }).startViewTransition = vt;
+  try {
+    render(<Shell model={today as unknown as TodayModel} />);
+    act(() => void fireEvent.keyDown(window, { key: "7", metaKey: true }));
+    const chip = await screen.findByRole("button", { name: "your plan NVDA-1, opens it in Your plans" });
+    act(() => {
+      fireEvent.keyDown(chip, { key: "Enter" });
+      fireEvent.keyUp(chip, { key: "Enter" });
+    });
+    await waitFor(() => expect(screen.getByRole("button", { current: "page" }).textContent).toContain("Your plans"));
+    expect(vt).not.toHaveBeenCalled();
+  } finally {
+    delete (document as unknown as { startViewTransition?: unknown }).startViewTransition;
+  }
 });
 
 test("event dates are the day the core gives, with no made-up clock time", async () => {
