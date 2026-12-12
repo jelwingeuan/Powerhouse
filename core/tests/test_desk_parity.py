@@ -3,6 +3,7 @@
 Upstream's trader-exit, trader-budget and trader-risk are imported from a local checkout
 (PH_UPSTREAM_DIR) and compared with exits.py and gates.py: the reel, an ATR stop on their
 TSLA fixture (Yahoo-derived, so never committed), a seeded random grid, and risk scenarios.
+Their trader-entry and trader-timemachine are compared with triggers.py and timemachine.py.
 Skipped everywhere else, CI included.
 """
 
@@ -252,3 +253,78 @@ def test_tsla_triggers_match_upstream_entry(up, when, kw, cfg, want):
         assert ours["at_ny"][11:16] == theirs["trigger"]["close_time"] == want[1]
         assert ours["price"] == theirs["trigger"]["price"]
         assert want[2] is None or ours["price"] == want[2]
+
+
+# The Time Machine: upstream's trader-timemachine on their TSLA reel against timemachine.py --
+
+REEL_DAY = "2026-10-19"
+
+
+@pytest.fixture(scope="module")
+def reel_run():
+    """Upstream's own parse and full sessions of their fixture, then both simulations."""
+    from powerhouse import timemachine
+    tm = load("trader-timemachine", "timemachine")
+    text = gzip.open(Path(UPSTREAM) / "tests/fixtures/trader-timemachine/TSLA-60d5m.json.gz",
+                     "rt", encoding="utf-8").read()
+    _, bars, _ = tm.parse_bars(tm.chart_result(text, "TSLA"), tm.parse_now("2026-10-19 10:50"))
+    days = tm.split_sessions(bars)
+    full, _ = tm.full_sessions(days, REEL_DAY)
+    theirs = tm.simulate(tm.build_pool(full), 364.18, 358.32, 370.04, 8, 77)
+    ours = timemachine.simulate(timemachine.build_pool(full), 364.18, 358.32, 370.04, 8, 77)
+    return tm, text, days, full, theirs, ours
+
+
+def test_time_machine_matches_upstream_on_their_tsla_reel(reel_run):
+    from powerhouse import timemachine
+    tm, _, days, full, theirs, ours = reel_run
+    assert {k: ours[k] for k in theirs} == theirs
+    assert (ours["p_target"], ours["p_stop"], ours["p_neither"]) == (0.2938, 0.2548, 0.4514)
+    assert timemachine.verdict(ours) == tm.verdict(theirs)
+    assert timemachine.verdict_notes(ours) == tm.verdict_notes(theirs)
+    plan = tm.normalize_plan({"symbol": "TSLA", "side": "buy", "date": REEL_DAY, "setup": "orb",
+                              "entry": 364.18, "entry_time": "10:15 AM", "stop": 358.32,
+                              "target": 370.04, "opening_range": {"minutes": 15}})
+    rule = tm.resolve_rule(plan, days[REEL_DAY])
+    mine, why = timemachine.history_rule({"setup": "orb", "or_minutes": 15, "interval": "5m"},
+                                         days[REEL_DAY], 364.18, 358.32, 370.04, True)
+    assert mine == rule and not why
+    h = timemachine.history_replay(full, mine, 77)
+    assert h == tm.history_replay(full, rule, 77)
+    assert (h["sessions"], h["triggered"], h["target"], h["stop"], h["close"], h["avg_R"]) == (
+        59, 33, 13, 15, 5, -0.062)
+
+
+def test_time_machine_reads_their_bars_back_from_a_tape_to_the_same_pool(reel_run, tmp_path):
+    """The fixture's bars written as prints into a scratch tape, read back through intraday:
+    the same pool, the same replays and the same history."""
+    from powerhouse import intraday, timemachine, triggers
+    from powerhouse.tape import Tape
+    tm, text, _, full, theirs, _ = reel_run
+    r = json.loads(text)["chart"]["result"][0]
+    q = r["indicators"]["quote"][0]
+    tape = Tape(tmp_path)
+    for i, ts in enumerate(r["timestamp"]):
+        if ts % 300 or None in (q[k][i] for k in ("open", "high", "low", "close")):
+            continue
+        start = datetime.fromtimestamp(ts, UTC)
+        for s, k in ((0, "open"), (60, "high"), (120, "low"), (299, "close")):
+            at = start + timedelta(seconds=s)
+            tape.append("finnhub", "trade", "TSLA", at.isoformat(), {"p": q[k][i], "s": "TSLA"},
+                        (at + timedelta(milliseconds=500)).isoformat())
+    tape.close()
+    at = datetime(2026, 10, 19, 10, 15, tzinfo=NEW_YORK).astimezone(UTC)
+    bars = intraday.bars_until(tmp_path, "TSLA", "5m", at)
+    mine = [(s["day"], s["bars"]) for s in intraday.split_sessions(bars)
+            if s["full"] and s["day"] < REEL_DAY]
+    assert timemachine.build_pool(mine) == tm.build_pool(full)
+    plan = {"symbol": "TSLA", "side": "LONG", "stop": 358.32, "target": 370.04, "flat_by": None,
+            "trigger": triggers.parse({"setup": "orb", "or_minutes": 15, "interval": "5m"}, False)}
+    doc, _ = timemachine.replay(tmp_path, plan, datetime(2026, 10, 19, 14, 50, tzinfo=UTC),
+                                364.18, at)
+    assert {k: doc["mc"][k] for k in theirs if k != "sample_paths"} == {
+        k: v for k, v in theirs.items() if k != "sample_paths"}
+    rule = {"setup": "orb", "or_minutes": 15, "stop_rule": "or_mid", "target_r": 1.0}
+    assert doc["history"] == tm.history_replay(full, rule, 77)
+    assert (doc["sessions"]["n"], doc["sessions"]["from"], doc["sessions"]["to"]) == (
+        59, "2026-07-27", "2026-10-16")
