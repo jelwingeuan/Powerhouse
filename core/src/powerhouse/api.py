@@ -29,6 +29,10 @@ with 400 and the reason, 404 for an unknown plan or fill. None of them can place
 reach anything: they only append journal rows. Logged by route, id and status only.
 POST /alert/{id}/rate {"rating": "useful" | "noise"} journals the owner's rating of a P1 or
 P2 alert (id: the outbox id or "alert:<id>"), a new row each time; a P0 is refused (400).
+POST /timemachine/{plan_id} {entry?, at?, replays? (up to 20,000), seed? (19)} replays the
+plan on sessions built from your own recorded bars (timemachine.py), from its fired trigger
+or the entry and time given, journals one 'timemachine' call and answers the view GET
+/analysis/timemachine/{plan_id} serves. Same token, Origin rule and JSON only.
 GET /journal lists those rows and plan versions, newest first, as final strings; read-only,
 with the same token and Origin rule.
 """
@@ -48,7 +52,7 @@ from pathlib import Path
 
 from aiohttp import WSCloseCode, web
 
-from powerhouse import analysis, entries, render
+from powerhouse import analysis, entries, render, timemachine
 from powerhouse.journal import Journal
 from powerhouse.clock import NEW_YORK
 from powerhouse.mode import read_mode, trip
@@ -320,6 +324,46 @@ async def _entries(request: web.Request) -> web.Response:
         log.warning("app: %s %r -> %d", what, key[:40], status)
 
 
+def _replay(data: Path, pid: str, body, now: datetime) -> dict:
+    opts = timemachine.options(body)  # entries.Invalid: nothing journalled
+    j = Journal(data)
+    try:
+        plan = j.plan(pid)
+        if plan is None:
+            raise LookupError(pid)
+        timemachine.record(j, data, plan, opts, now)
+    finally:
+        j.close()
+    return analysis.timemachine(data, now, plan_id=pid)
+
+
+async def _timemachine(request: web.Request) -> web.Response:
+    """POST /timemachine/{id}: one run, journalled, answered as its view."""
+    key, status = request.match_info["id"], 500
+    try:
+        if request.content_type != "application/json":
+            status = 415
+            return _no(415, "JSON only.")
+        try:
+            body = await request.json()
+        except ValueError:
+            status = 400
+            return _no(400, "The body is not JSON.")
+        if not analysis.PLAN_ID.fullmatch(key):
+            raise LookupError(key)
+        model = await asyncio.to_thread(_replay, request.app[DATA], key, body, datetime.now(UTC))
+        status = 200
+        return web.json_response(model)
+    except entries.Invalid as e:
+        status = 400
+        return _no(400, str(e))
+    except LookupError:
+        status = 404
+        return _no(404, "No such plan.")
+    finally:
+        log.warning("app: timemachine %r -> %d", key[:40], status)
+
+
 async def _push(app: web.Application) -> None:
     last = None
     while True:
@@ -369,6 +413,7 @@ async def start(data_dir: Path, prices: dict | None = None, port: int | None = N
     app.router.add_post("/fill/{id}/{what:correct}", _entries)
     app.router.add_post("/alert/{id}/{what:rate}", _entries)
     app.router.add_post("/eod", _entries)
+    app.router.add_post("/timemachine/{id}", _timemachine)
     app.cleanup_ctx.append(_pusher)
     app.on_shutdown.append(_close_clients)
     runner = web.AppRunner(app, access_log=None, shutdown_timeout=2)

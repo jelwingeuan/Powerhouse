@@ -3,7 +3,8 @@
 One envelope per view (schema powerhouse.analysis/1, the contract drafted in
 docs/design/ui-v2/analysis-contract.example.json). A point's source is its series' src (or
 srcs[i]) in sources{}, its age as_of minus asof[i]; flag[i] indexes "flags". Built:
-plan/{plan_id} (see plan()), market (see market()), and posture: up to 90 New York trading
+plan/{plan_id} (see plan()), timemachine/{plan_id} (see timemachine()), market (see
+market()), and posture: up to 90 New York trading
 days of posture calls from the journal, the session's last call each day, as the exposure
 ceiling (a step series) and the verdict (a state series), with each flip of the verdict as a
 marker. A call with too few inputs has no ceiling and
@@ -24,6 +25,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 from powerhouse import bars, collectors, desk, entries, render, triggers
+from powerhouse import timemachine as timemachine_mod
 from powerhouse.clock import NEW_YORK, add_trading_days
 from powerhouse.collectors import monty
 from powerhouse.feeds import load_feeds
@@ -483,10 +485,130 @@ def _desk(data: Path, versions: list[dict], now: datetime) -> dict | None:
 
 def find(view: str):
     """The function serving a view name, or None."""
-    if view.startswith("plan/"):
-        pid = view.removeprefix("plan/")
-        return functools.partial(plan, plan_id=pid) if PLAN_ID.fullmatch(pid) else None
+    for prefix, fn in (("plan/", plan), ("timemachine/", timemachine)):
+        if view.startswith(prefix):
+            pid = view.removeprefix(prefix)
+            return functools.partial(fn, plan_id=pid) if PLAN_ID.fullmatch(pid) else None
     return VIEWS.get(view)
+
+
+NEVER = "never run: replay your plan to see it"
+BAND_LABEL = ("5th percentile", "25th percentile", "Median", "75th percentile",
+              "95th percentile")
+
+
+def timemachine(data_dir: Path, now: datetime, frm: date | None = None, to: date | None = None,
+                *, plan_id: str) -> dict:
+    """The plan's latest journalled Time Machine run (timemachine.py): never, refused or ok.
+    Raises LookupError for a plan the journal doesn't have."""
+    data = Path(data_dir)
+    journal = data / "state" / "journal.db"
+    rows = render._rows(journal, "SELECT * FROM plans WHERE id = ? ORDER BY version DESC"
+                        " LIMIT 1", (plan_id,))
+    if not rows:
+        raise LookupError(plan_id)
+    p = dict(rows[0])
+    calls = render._rows(journal, "SELECT id, ts, reasoning FROM calls WHERE kind = 'timemachine'"
+                         " AND subject = ? ORDER BY id DESC", (p["symbol"],))
+    call = next((c for c in calls if json.loads(c["reasoning"]).get("plan") == plan_id), None)
+    r = json.loads(call["reasoning"]) if call else {}
+    state = r.get("status", "never")
+    ref = f"plan:{plan_id}@{p['version']}"
+    sources = {"plan": source(f"your plan {plan_id}, version {p['version']}", "plans.yaml",
+                              _iso(p["written_ts"]), now)}
+    run = None
+    if call:
+        run = {"ref": f"J-{call['id']}", "ts": _iso(call["ts"]), "plan_version": r["version"]}
+        sources["run"] = source("your journal", f"Time Machine run J-{call['id']}",
+                                _iso(call["ts"]), now)
+    tm = {"state": state, "label": timemachine_mod.LABEL, "refusal": r.get("refusal"),
+          "run": run, "plan": {"id": plan_id, "symbol": p["symbol"], "side": p["side"],
+                               "version": p["version"], "ref": ref},
+          **{k: r.get(k) for k in ("seed", "replays", "window", "entry", "at")}}
+    crypto = entries.crypto(p["symbol"])
+    day = (now.astimezone(UTC) if crypto else now.astimezone(NEW_YORK)).date()
+    frm = to = day
+    text = r.get("refusal") or NEVER
+
+    def chart(cid, title, kind, head, series, x=None, n=0, caption=""):
+        return {"id": cid, "title": title, "headline": head, "kind": kind,
+                **({"x": x} if x else {}), "state": "ok" if series else "empty",
+                "state_text": None if series else text, "n": n, "series": series,
+                "markers": [], "table": {"caption": caption or title}}
+
+    def line(sid, label, unit, precision, v, mark="line", **kw):
+        return {"id": sid, "label": label, "mark": mark, "unit": unit, "precision": precision,
+                "src": "run", "v": v, "asof": None, "srcs": None, "flag": None, "note": None,
+                **kw}
+    if state != "ok":
+        charts = [chart("timemachine.fan", "Replays of the rest of the session", "fan", text, []),
+                  chart("timemachine.hist", "Price at the end of the replay", "histogram", text,
+                        []),
+                  chart("timemachine.history", "Your rule on past sessions", "lanes", text, [])]
+        model = envelope(f"timemachine/{plan_id}", now, frm, to, None, sources, charts)
+        if crypto:
+            model["tz"] = "UTC"
+        model["timemachine"] = _guard(tm)
+        return model
+
+    mc, h, ses = r["mc"], r["history"], r["sessions"]
+    feeds = load_feeds()
+    for name in ses["srcs"]:
+        sources[name] = source(
+            render.LABEL[name], "your tape, 5-minute bars from " + (
+                "ticks by UTC day" if crypto else "regular-session prints"), ses["last_asof"], now,
+            licence=_lic(feeds, name),
+            note=f"{_n(ses['n'], 'full session')}, {ses['from']} to {ses['to']}")
+    frm, to = date.fromisoformat(ses["from"]), date.fromisoformat(r["at"][:10])
+    until = render._ts(r["until"])
+    tz = UTC if crypto else NEW_YORK
+    at_words = ("the end of the UTC day" if mc["until"] == "24:00"
+                else f"{until.astimezone(tz):%H:%M}")
+    fan = chart("timemachine.fan", "Replays of the rest of the session", "fan", r["verdict"],
+                [line(f"p{round(q * 100)}", BAND_LABEL[i], "price", 2,
+                      [b[i] for b in mc["bands"]], mark="band", t=mc["band_times"])
+                 for i, q in enumerate(timemachine_mod.BAND_Q)],
+                x={"kind": "time", "from": mc["band_times"][0], "to": mc["band_times"][-1]},
+                n=mc["band_paths"], caption=f"{p['symbol']} replay bands by bar")
+    hist = mc["hist"]
+    w = (hist["hi"] - hist["lo"]) / len(hist["bins"])
+    histogram = chart(
+        "timemachine.hist", f"Price at {at_words}", "histogram",
+        f"Median {mc['median_close']:.2f}, 90% of replays between {mc['p5_close']:.2f} and "
+        f"{mc['p95_close']:.2f}",
+        [line("close_bins", "Replays", "count", 0, hist["bins"], mark="bar",
+              x=[round(hist["lo"] + i * w, 2) for i in range(len(hist["bins"]))],
+              w=round(w, 4))],
+        n=mc["replays"], caption=f"Price at {at_words} by bin")
+    rows = h.get("trades") or []
+    if h.get("rule"):
+        head = (f"Fired on {h['triggered']} of {_n(h['sessions'], 'session')}: {h['target']} "
+                f"target, {h['stop']} stop, {h['close']} neither, average R "
+                f"{h['avg_R']:+.3f}" if rows else f"Never fired in {_n(h['sessions'], 'session')}")
+    else:
+        head = h["note"]
+    text = h.get("note") or head
+    past = chart("timemachine.history", "Your rule on past sessions", "lanes", head,
+                 [line("history_r", "Your rule's R on a past session", "r", 2,
+                       [e["R"] for e in rows], mark="point", t=[e["date"] for e in rows])]
+                 if rows else [],
+                 x={"kind": "day", "from": ses["from"], "to": ses["to"]}, n=len(rows))
+    model = envelope(f"timemachine/{plan_id}", now, frm, to, None, sources,
+                     [fan, histogram, past])
+    if crypto:
+        model["tz"] = "UTC"
+    tm.update({
+        "verdict": r["verdict"], "notes": r["notes"], "stop": r["stop"], "target": r["target"],
+        "until": r["until"], "bars_left": mc["bars_left"],
+        **{k: mc[k] for k in ("p_target", "p_stop", "p_neither", "p_green", "avg_R",
+                              "r_at_target", "bands", "band_times", "hist")},
+        "median": mc["median_close"], "p5": mc["p5_close"], "p95": mc["p95_close"],
+        "history": {**{k: h.get(k) for k in ("sessions", "triggered", "target", "stop", "close",
+                                             "green", "avg_R", "rule", "note")},
+                    "entries": rows},
+        "sessions": {k: ses[k] for k in ("n", "from", "to", "left_out")}})
+    model["timemachine"] = _guard(tm)
+    return model
 
 
 def _own(feed: str, as_of: str, payload: dict) -> dict:
