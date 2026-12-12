@@ -1,3 +1,4 @@
+mod chrome;
 mod flyout;
 mod tray;
 
@@ -137,8 +138,14 @@ async fn write(path: Result<String, String>, body: Result<String, String>) -> Re
 fn plan_path(plan: &str, what: &str) -> Result<String, String> {
     let ok = plan.len() <= 40
         && plan.starts_with(|c: char| c.is_ascii_alphanumeric())
-        && plan.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
-    if ok { Ok(format!("/plan/{plan}/{what}")) } else { Err(format!("{plan} is not a plan id")) }
+        && plan
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    if ok {
+        Ok(format!("/plan/{plan}/{what}"))
+    } else {
+        Err(format!("{plan} is not a plan id"))
+    }
 }
 
 /// A JSON string.
@@ -158,7 +165,11 @@ fn js(s: &str) -> String {
 
 /// A JSON number, or a plain reason.
 fn num(what: &str, v: f64) -> Result<String, String> {
-    if v.is_finite() && v > 0.0 { Ok(v.to_string()) } else { Err(format!("{what} must be a number above 0")) }
+    if v.is_finite() && v > 0.0 {
+        Ok(v.to_string())
+    } else {
+        Err(format!("{what} must be a number above 0"))
+    }
 }
 
 /// A JSON object of the fields that have a value.
@@ -170,7 +181,14 @@ fn object(fields: &[(&str, Option<String>)]) -> String {
     format!("{{{}}}", set.join(","))
 }
 
-fn fill_body(kind: &str, side: &str, qty: f64, price: f64, ts: &str, fees: Option<f64>) -> Result<String, String> {
+fn fill_body(
+    kind: &str,
+    side: &str,
+    qty: f64,
+    price: f64,
+    ts: &str,
+    fees: Option<f64>,
+) -> Result<String, String> {
     if !["entry", "exit"].contains(&kind) {
         return Err(format!("{kind} is not an entry or an exit"));
     }
@@ -188,8 +206,17 @@ fn fill_body(kind: &str, side: &str, qty: f64, price: f64, ts: &str, fees: Optio
     ]))
 }
 
-fn eod_body(day: &str, entered: &[(String, String)], what: Option<String>, why: Option<String>, feel: Option<String>) -> String {
-    let entered: Vec<String> = entered.iter().map(|(plan, v)| format!("{}:{}", js(plan), js(v))).collect();
+fn eod_body(
+    day: &str,
+    entered: &[(String, String)],
+    what: Option<String>,
+    why: Option<String>,
+    feel: Option<String>,
+) -> String {
+    let entered: Vec<String> = entered
+        .iter()
+        .map(|(plan, v)| format!("{}:{}", js(plan), js(v)))
+        .collect();
     object(&[
         ("day", Some(js(day))),
         ("entered", Some(format!("{{{}}}", entered.join(",")))),
@@ -207,28 +234,57 @@ async fn core_copy(plan: String) -> Result<(), String> {
 
 /// One fill the owner typed after acting in their own broker.
 #[tauri::command]
-async fn core_took_it(plan: String, kind: String, side: String, qty: f64, price: f64, ts: String, fees: Option<f64>) -> Result<(), String> {
-    write(plan_path(&plan, "took-it"), fill_body(&kind, &side, qty, price, &ts, fees)).await
+async fn core_took_it(
+    plan: String,
+    kind: String,
+    side: String,
+    qty: f64,
+    price: f64,
+    ts: String,
+    fees: Option<f64>,
+) -> Result<(), String> {
+    write(
+        plan_path(&plan, "took-it"),
+        fill_body(&kind, &side, qty, price, &ts, fees),
+    )
+    .await
 }
 
 #[tauri::command]
 async fn core_skip(plan: String, reason: Option<String>) -> Result<(), String> {
-    write(plan_path(&plan, "skip"), Ok(object(&[("reason", reason.map(|r| js(&r)))]))).await
+    write(
+        plan_path(&plan, "skip"),
+        Ok(object(&[("reason", reason.map(|r| js(&r)))])),
+    )
+    .await
 }
 
 /// The end-of-day sheet's answers, the label of record; the core checks the values.
 #[tauri::command]
-async fn core_eod(day: String, entered: Vec<(String, String)>, what: Option<String>, why: Option<String>, feel: Option<String>) -> Result<(), String> {
-    write(Ok("/eod".into()), Ok(eod_body(&day, &entered, what, why, feel))).await
+async fn core_eod(
+    day: String,
+    entered: Vec<(String, String)>,
+    what: Option<String>,
+    why: Option<String>,
+    feel: Option<String>,
+) -> Result<(), String> {
+    write(
+        Ok("/eod".into()),
+        Ok(eod_body(&day, &entered, what, why, feel)),
+    )
+    .await
 }
 
 /// One GET of an analysis view, a record (/record/{ref}) or the journal list: the JSON body
 /// on 200, else a plain reason. Reads only.
 fn get_from(port: u16, token: &str, path: &str) -> Result<String, String> {
     // Visible ASCII only: a space, CR or LF could add a second request that inherits the token.
-    let allowed = path.starts_with("/analysis/") || path.starts_with("/record/") || path == "/journal";
+    let allowed =
+        path.starts_with("/analysis/") || path.starts_with("/record/") || path == "/journal";
     // No dot segments either: /record/../today must not reach another route.
-    let dots = path.split('/').any(|seg| seg == ".." || seg == "." || seg.contains("%2e") || seg.contains("%2E"));
+    let dots = path
+        .split('/')
+        .any(|seg| seg == ".." || seg == "." || seg.contains("%2e") || seg.contains("%2E"));
     if !allowed || dots || !path.bytes().all(|b| b.is_ascii_graphic()) {
         return Err(format!("{path} is not an analysis view or record"));
     }
@@ -274,7 +330,10 @@ fn rate_request(id: u64, rating: &str) -> Result<(String, String), String> {
     if !["useful", "noise"].contains(&rating) {
         return Err(format!("{rating} is not Useful or Noise"));
     }
-    Ok((format!("/alert/{id}/rate"), object(&[("rating", Some(js(rating)))])))
+    Ok((
+        format!("/alert/{id}/rate"),
+        object(&[("rating", Some(js(rating)))]),
+    ))
 }
 
 /// Rates outbox row `id` Useful or Noise; the core keeps it per watcher for the Sunday review.
@@ -312,6 +371,7 @@ fn open_main(app: AppHandle) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+        let _ = w.emit("shown", true); // useVisible: the quiet-day drawing may run again
     }
 }
 
@@ -326,6 +386,10 @@ fn quit(app: AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            // The main window is made here, so it is transparent only where a material applies.
+            if let Some(main) = app.config().app.windows.iter().find(|w| w.label == "main") {
+                chrome::main_window(app.handle(), main)?;
+            }
             flyout::create(app.handle())?;
             Ok(tray::build(app.handle())?)
         })
@@ -334,6 +398,7 @@ pub fn run() {
             tauri::WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 let _ = window.hide();
+                let _ = window.emit("shown", false); // WebView2 may not flip document.hidden
             }
             tauri::WindowEvent::Focused(false) if window.label() == flyout::LABEL => {
                 flyout::blurred(window)
@@ -407,11 +472,20 @@ mod tests {
 
     #[test]
     fn a_rating_is_useful_or_noise_on_one_alert() {
-        assert_eq!(rate_request(7, "useful"), Ok(("/alert/7/rate".into(), r#"{"rating":"useful"}"#.into())));
-        assert_eq!(rate_request(7, "noise"), Ok(("/alert/7/rate".into(), r#"{"rating":"noise"}"#.into())));
+        assert_eq!(
+            rate_request(7, "useful"),
+            Ok(("/alert/7/rate".into(), r#"{"rating":"useful"}"#.into()))
+        );
+        assert_eq!(
+            rate_request(7, "noise"),
+            Ok(("/alert/7/rate".into(), r#"{"rating":"noise"}"#.into()))
+        );
         assert!(rate_request(7, "Useful\"").is_err());
         let (port, core) = serve("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
-        assert_eq!(write_to(port, "t0k", "/alert/7/rate", r#"{"rating":"noise"}"#), Ok(()));
+        assert_eq!(
+            write_to(port, "t0k", "/alert/7/rate", r#"{"rating":"noise"}"#),
+            Ok(())
+        );
         let req = core.join().unwrap();
         assert!(req.starts_with("POST /alert/7/rate HTTP/1.1\r\n"), "{req}");
         assert!(req.ends_with(r#"{"rating":"noise"}"#));
@@ -419,13 +493,17 @@ mod tests {
 
     #[test]
     fn a_read_gets_an_analysis_view_with_the_token_and_no_origin() {
-        let (port, core) = serve("HTTP/1.1 200 OK\r\nContent-Length: 18\r\n\r\n{\"view\":\"posture\"}");
+        let (port, core) =
+            serve("HTTP/1.1 200 OK\r\nContent-Length: 18\r\n\r\n{\"view\":\"posture\"}");
         assert_eq!(
             get_from(port, "t0k", "/analysis/posture"),
             Ok(r#"{"view":"posture"}"#.into())
         );
         let req = core.join().unwrap();
-        assert!(req.starts_with("GET /analysis/posture HTTP/1.1\r\n"), "{req}");
+        assert!(
+            req.starts_with("GET /analysis/posture HTTP/1.1\r\n"),
+            "{req}"
+        );
         assert!(req.contains("Authorization: Bearer t0k\r\n"));
         assert!(!req.to_lowercase().contains("origin"));
         assert!(req.ends_with("\r\n\r\n"));
@@ -437,8 +515,14 @@ mod tests {
             Err("the core refused the app's key".into())
         );
         core.join().unwrap();
-        assert_eq!(get_from(port, "t0k", "/analysis/posture"), Err(NOT_REACHABLE.into()));
-        assert_eq!(get_from(port, "t0k", "/record/J-1"), Err(NOT_REACHABLE.into()));
+        assert_eq!(
+            get_from(port, "t0k", "/analysis/posture"),
+            Err(NOT_REACHABLE.into())
+        );
+        assert_eq!(
+            get_from(port, "t0k", "/record/J-1"),
+            Err(NOT_REACHABLE.into())
+        );
         // Reads only: nothing outside /analysis/ and /record/ goes out.
         assert_eq!(
             get_from(port, "t0k", "/today"),
@@ -448,17 +532,32 @@ mod tests {
         assert!(get_from(port, "t0k", "/record/../today").is_err());
         assert!(get_from(port, "t0k", "/analysis/%2e%2e/today").is_err());
         assert_eq!(get_from(port, "t0k", "/journal"), Err(NOT_REACHABLE.into()));
-        assert!(get_from(port, "t0k", "/journalx").unwrap_err().contains("not an analysis view"));
+        assert!(
+            get_from(port, "t0k", "/journalx")
+                .unwrap_err()
+                .contains("not an analysis view")
+        );
     }
 
     #[test]
     fn the_owners_writes_go_as_json_and_a_refusal_carries_the_cores_reason() {
         let (port, core) = serve("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
-        let body = fill_body("entry", "LONG", 120.0, 141.5, "2026-12-08T15:42:00.000Z", None).unwrap();
+        let body = fill_body(
+            "entry",
+            "LONG",
+            120.0,
+            141.5,
+            "2026-12-08T15:42:00.000Z",
+            None,
+        )
+        .unwrap();
         let path = plan_path("P-0142", "took-it").unwrap();
         assert_eq!(write_to(port, "t0k", &path, &body), Ok(()));
         let req = core.join().unwrap();
-        assert!(req.starts_with("POST /plan/P-0142/took-it HTTP/1.1\r\n"), "{req}");
+        assert!(
+            req.starts_with("POST /plan/P-0142/took-it HTTP/1.1\r\n"),
+            "{req}"
+        );
         assert!(req.contains("Authorization: Bearer t0k\r\n"));
         assert!(req.contains("Content-Type: application/json\r\n"));
         assert!(!req.to_lowercase().contains("origin"));
@@ -466,34 +565,63 @@ mod tests {
             r#"{"kind":"entry","side":"LONG","qty":120,"price":141.5,"ts":"2026-12-08T15:42:00.000Z"}"#
         ));
 
-        let (port, core) = serve("HTTP/1.1 400 Bad Request\r\n\r\n{\"error\": \"side does not match your plan, which is \\\"SHORT\\\".\"}");
+        let (port, core) = serve(
+            "HTTP/1.1 400 Bad Request\r\n\r\n{\"error\": \"side does not match your plan, which is \\\"SHORT\\\".\"}",
+        );
         assert_eq!(
             write_to(port, "t0k", "/plan/P-1/took-it", "{}"),
             Err(r#"side does not match your plan, which is "SHORT"."#.into())
         );
         core.join().unwrap();
         let (port, core) = serve("HTTP/1.1 500 Internal Server Error\r\n\r\n");
-        assert_eq!(write_to(port, "t0k", "/eod", "{}"), Err("the core answered 500".into()));
+        assert_eq!(
+            write_to(port, "t0k", "/eod", "{}"),
+            Err("the core answered 500".into())
+        );
         core.join().unwrap();
-        assert_eq!(write_to(port, "t0k", "/eod", "{}"), Err(NOT_REACHABLE.into()));
+        assert_eq!(
+            write_to(port, "t0k", "/eod", "{}"),
+            Err(NOT_REACHABLE.into())
+        );
     }
 
     #[test]
     fn bodies_and_paths_are_checked_and_escaped_before_anything_goes_out() {
         assert_eq!(plan_path("P-0142", "copy").unwrap(), "/plan/P-0142/copy");
-        for bad in ["", "../x", ".x", "P 1", "P/1", "P-1 HTTP/1.1\r\nX: 1", &"P".repeat(41)] {
+        for bad in [
+            "",
+            "../x",
+            ".x",
+            "P 1",
+            "P/1",
+            "P-1 HTTP/1.1\r\nX: 1",
+            &"P".repeat(41),
+        ] {
             assert!(plan_path(bad, "copy").is_err(), "{bad}");
         }
         assert!(fill_body("short", "LONG", 1.0, 1.0, "t", None).is_err());
         assert!(fill_body("exit", "LONG", 0.0, 1.0, "t", None).is_err());
         assert!(fill_body("exit", "LONG", 1.0, f64::NAN, "t", None).is_err());
         assert!(fill_body("exit", "LONG", 1.0, 1.0, "t", Some(-1.0)).is_err());
-        assert!(fill_body("exit", "LONG", 2.5, 3.0, "t", Some(0.5)).unwrap().ends_with(r#""fees":0.5}"#));
-        assert_eq!(object(&[("reason", Some(js("a \"b\"\n\\")))]), r#"{"reason":"a \"b\"\u000a\\"}"#);
+        assert!(
+            fill_body("exit", "LONG", 2.5, 3.0, "t", Some(0.5))
+                .unwrap()
+                .ends_with(r#""fees":0.5}"#)
+        );
+        assert_eq!(
+            object(&[("reason", Some(js("a \"b\"\n\\")))]),
+            r#"{"reason":"a \"b\"\u000a\\"}"#
+        );
         assert_eq!(object(&[("reason", None)]), "{}");
         let entered = [("P-1".to_string(), "as_planned".to_string())];
         assert_eq!(
-            eod_body("2026-12-08", &entered, Some("held".into()), None, Some("fomo".into())),
+            eod_body(
+                "2026-12-08",
+                &entered,
+                Some("held".into()),
+                None,
+                Some("fomo".into())
+            ),
             r#"{"day":"2026-12-08","entered":{"P-1":"as_planned"},"what":"held","feel":"fomo"}"#
         );
     }

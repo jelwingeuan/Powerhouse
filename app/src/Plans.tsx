@@ -1,8 +1,10 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, useLayoutEffect, useRef, useState } from "react";
+import { move } from "./motion";
 import { Disclaimer, PlanRow } from "./Today";
 import type { TodayModel } from "./useToday";
 
-// Plan detail carries the time chart; it and uPlot load only when a plan opens.
+// Plan detail carries the time chart; it and uPlot load only when a plan opens. The Shell's
+// Suspense holds the list until it is ready, so the row's ticker morphs into its header.
 const PlanDetail = lazy(() => import("./PlanDetail"));
 
 /**
@@ -11,15 +13,35 @@ const PlanDetail = lazy(() => import("./PlanDetail"));
  */
 export function Plans({ model, initial = null }: { model: TodayModel | null; initial?: string | null }) {
   const [open, setOpen] = useState<string | null>(initial); // initial: a plan chip in Analysis
+  const [back, setBack] = useState<string | null>(null); // the plan just closed: its ticker takes the focus
+  const list = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!open && back) [...(list.current?.querySelectorAll<HTMLElement>(".ticker.open") ?? [])]
+        .find((b) => b.getAttribute("aria-label")?.endsWith(`your plan ${back}`))
+        ?.focus();
+  }, [open, back]);
   const plans = model?.closest ?? [];
   if (open)
     return (
-      <Suspense fallback={<p className="meta pad">Reading your plan {open}…</p>}>
-        <PlanDetail key={open} id={open} row={plans.find((p) => p.plan_id === open) ?? null} asOf={model?.as_of ?? ""} onBack={() => setOpen(null)} />
-      </Suspense>
+      <PlanDetail
+        key={open}
+        id={open}
+        row={plans.find((p) => p.plan_id === open) ?? null}
+        asOf={model?.as_of ?? ""}
+        onBack={(keyboard) =>
+          move(
+            () => {
+              setBack(open);
+              setOpen(null);
+            },
+            keyboard,
+            "plan",
+          )
+        }
+      />
     );
   return (
-    <main className="today">
+    <main className="today" ref={list}>
       <section>
         <h1 className="label">
           Your plans · {plans.length}
@@ -28,7 +50,7 @@ export function Plans({ model, initial = null }: { model: TodayModel | null; ini
         {plans.length ? (
           <ul>
             {plans.map((p) => (
-              <PlanRow key={p.plan_id} plan={p} onOpen={() => setOpen(p.plan_id)} />
+              <PlanRow key={p.plan_id} plan={p} onOpen={(keyboard) => move(() => setOpen(p.plan_id), keyboard, "plan")} />
             ))}
           </ul>
         ) : (
