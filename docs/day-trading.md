@@ -14,8 +14,10 @@ credentials.
 | Sessions and opening range | Groups bars into sessions, says which are complete (78 five-minute bars on a full day, 42 on a half day) and gives a session's opening range. | Only sessions that had ended by the time asked for. A gappy session is marked, not repaired. | built |
 | Exit helper | Works out a stop, a target, R and the units for an entry you are planning (`core/src/powerhouse/exits.py`, `python -m powerhouse.desk exit`). You copy the numbers into `plans.yaml`; it writes nothing. | A calculator: an ATR stop needs the session's bars on your tape. | built |
 | Size calculator | Units from your desk rules: the floor of the smallest of max loss / risk a unit, the position cap, the max order and the cash after the buffer. | Whole units for stocks, 8 decimals for crypto. | built |
-| Risk checks | With a `desk:` block in `rules.yaml`, the rule check adds max loss, daily loss, entries a day, reward:risk, units, cash and pdt rows to the gates. | Daily loss and entries a day count your other plans' Took It entries, so they know only what you journalled. No entry window yet: it needs the time of an entry, which comes with triggers. | built |
-| Triggers | Alerts when a level in your plan is crossed on the intraday bars. | | planned |
+| Risk checks | With a `desk:` block in `rules.yaml`, the rule check adds max loss, daily loss, entries a day, reward:risk, units, cash and pdt rows to the gates. | Daily loss and entries a day count your other plans' Took It entries, so they know only what you journalled. The entry window is judged by the trigger, at its bar's close. | built |
+| Triggers | Your plan's own setup (opening-range breakout or a level) watched on the intraday bars: waiting, fired or expired. The first fire is a P1 alert and a journal call, and the plan view shows a plain ticket you can copy (`core/src/powerhouse/triggers.py`). | Today's session only (the UTC day for crypto). A bar that closed before the trigger block was written does not count. The trigger and flat-by alerts skip the router's 2-hour cooldown per name, so they still reach you after "near your entry"; quiet hours, pauses and the hourly cap still apply. | built |
+| Entry window | A close before `no_entries_before` (09:45) or after `no_entries_after` (15:30) is not a trigger; past the cutoff with none, the setup expires. | Moves up with a 1 p.m. half day. Not for crypto. | built |
+| Flat by | A P1 alert at your `flat_by` time on a day you marked Took It. | Moves up 3 hours on a 1 p.m. half day. US names only. | built |
 | Time Machine | Replays a past session bar by bar, as it was known then. | | planned |
 | Calibration | Checks stated probabilities against what happened. | | planned |
 | Practice | Paper practice on replayed sessions. | | planned |
@@ -65,6 +67,42 @@ and when `plans.yaml` changes; daily loss, entries a day and pdt are as of that 
 say its time. A re-check leaves out the plan's own entries, and a plan entered in several
 fills counts as one entry.
 
+## Triggers
+
+You write the setup in `plans.yaml`; Powerhouse watches it and says when it fired. It
+proposes no setup and sends nothing anywhere: the ticket is text you copy.
+
+```yaml
+- id: T-1
+  symbol: TSLA
+  entry: 364.18
+  stop: 358.32
+  target: 370.04
+  flat_by: '15:55'          # quoted: unquoted, YAML reads 15:55 as a number
+  trigger: {setup: orb, or_minutes: 15, interval: 5m, min_volume_x: 1.5}
+# or: trigger: {setup: level, level: 371.20, interval: 5m}
+```
+
+- `orb`: the range is the high and low of the session's first `or_minutes` (15 by default:
+  the 09:30, 09:35 and 09:40 five-minute bars). It fires on the first closed bar after the
+  range that closes above the range high (below the low for a SHORT). A wick is not a trigger.
+- `level`: the first closed bar that closes beyond your level.
+- `min_volume_x`: the bar also needs that many times the range bars' average volume.
+- `interval` is `1m` or `5m`; `or_minutes` is a whole number of bars. Crypto takes `level`
+  only, without `min_volume_x` (its bars carry no volume) or `flat_by` (it has no close).
+- A trigger's time is its bar's close (the 10:10 bar closes at 10:15) and its price is that
+  close, to the cent. The bar still forming is never read.
+- Entry window, in `rules.yaml` under `desk:`: `no_entries_before: '09:45'` and
+  `no_entries_after: '15:30'` (the defaults), New York time, judged at the bar's close.
+- The core checks once a minute, two seconds after a bar closes, and only when a live plan
+  has a trigger or a `flat_by`. The first fire of a trigger block in a session is one P1 alert
+  ("trigger fired at 364.18") and one journal call with the trigger bar and the range bars, their tape
+  refs and licence tags; an expiry is journalled once a session, with no alert. Editing the
+  trigger block re-arms it; an edit that leaves it alone (a new target) does not.
+- Once fired, the plan view's ticket reads `LONG 8 TSLA · stop 358.32 · target 370.04 · flat
+  by 15:55`, its units from your desk rules at the trigger price (with no `budget` or
+  `max_loss_usd` it leaves the count out and says so).
+
 ## Bar conventions
 
 A bar is stamped with its start: the 10:10 five-minute bar holds prints from 10:10:00 up
@@ -103,4 +141,6 @@ the test reads it from a local checkout of upstream and skips everywhere else, C
 `tests/test_desk_parity.py` imports upstream's exit, size and risk scripts and compares:
 the reel (stop 358.32, target 370.04, 8 units), the 1.5 x ATR stop at the 10:10 entry on
 their TSLA day (359.35), a seeded grid of 3,000 long cases to the cent, and risk scenarios
-that must go red on the same rules.
+that must go red on the same rules. It also runs upstream's entry timer on their TSLA day
+against `triggers.evaluate`: the opening-range trigger at 10:15 at 364.18, `min_volume_x`
+moving it to 10:35, levels, a 30-minute range and the configured window.

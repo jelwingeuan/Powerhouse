@@ -28,6 +28,7 @@ COLUMNS = {
     "receipt": "TEXT",
 }
 COOLDOWN = timedelta(hours=2)  # per ticker
+DESK = ("trigger fired", "flat by")  # your plan's own trigger and flat_by: never cooled down
 P1_PER_HOUR = 5
 P1_EXPIRE = timedelta(hours=12)  # a held P1 still waiting after this is dropped
 STORM_WINDOW = timedelta(minutes=10)
@@ -128,7 +129,7 @@ def _ts(text: str) -> datetime:
 def route(row: dict, state: dict, now: datetime) -> str | None:
     """'ready', 'held' or 'suppressed' for one row; None leaves it queued (FULL_STOP).
 
-    row: priority, instrument, created. state: modes, quiet, storm, sent ({ticker: last
+    row: priority, kind, event, instrument, created. state: modes, quiet, storm, sent ({ticker: last
     push}), p1 (P1 pushes in the last hour).
     """
     modes, priority = state["modes"], row["priority"]
@@ -141,6 +142,8 @@ def route(row: dict, state: dict, now: datetime) -> str | None:
     if priority != "P1":
         return "suppressed"  # P3: journal only
     last = state["sent"].get(row["instrument"])
+    if row.get("kind") == "plan" and (row.get("event") or "").startswith(DESK):
+        last = None  # it follows "near your entry" on the same name by design
     if state["storm"] or now - row["created"] > P1_EXPIRE or (last and now - last < COOLDOWN):
         return "suppressed"
     if "PAUSE_ALERTS" in modes or in_quiet(now, state["quiet"]) or state["p1"] >= P1_PER_HOUR:
@@ -188,12 +191,13 @@ def route_pending(db: sqlite3.Connection, now: datetime, modes: frozenset, cfg: 
         state["p1"] += priority == "P1" and now - at < timedelta(hours=1)
 
     rows = db.execute(
-        "SELECT id, priority, instrument, created_ts, status FROM outbox"
+        "SELECT id, priority, kind, event, instrument, created_ts, status FROM outbox"
         " WHERE status = 'queued' OR (status = 'held' AND priority = 'P1') ORDER BY id"
     ).fetchall()
     with db:
-        for id_, priority, instrument, created, old in rows:
-            row = {"priority": priority, "instrument": instrument, "created": _ts(created)}
+        for id_, priority, kind, event, instrument, created, old in rows:
+            row = {"priority": priority, "kind": kind, "event": event, "instrument": instrument,
+                   "created": _ts(created)}
             new = route(row, state, now)
             if new == "ready":
                 if instrument:

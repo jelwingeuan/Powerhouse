@@ -74,6 +74,19 @@ def test_five_p1_an_hour_and_a_two_hour_cooldown_per_ticker(tmp_path):
         assert [r[2] for r in statuses(db)][5:] == ["ready", "ready", "suppressed"]
 
 
+def test_your_trigger_and_flat_by_skip_the_cooldown_after_near_your_entry(tmp_path):
+    with contextlib.closing(open_outbox(tmp_path)) as db:
+        steps = [(T0 + timedelta(minutes=m), event) for m, event in (
+            (0, "near your entry"), (30, "trigger fired at 364.18"), (115, "flat by 15:55"),
+            (116, "stop breached soon"))]
+        for at, event in steps:
+            insert_alert(db, "P1", "plan", "EXMP", event, "why", "Finnhub", 1, at)
+            route_pending(db, at, RUN, NEVER_QUIET)
+            db.execute("UPDATE outbox SET status = 'delivered', delivered_ts = ?"
+                       " WHERE status = 'ready'", (at.isoformat(),))
+        assert [r[2] for r in statuses(db)] == ["delivered"] * 3 + ["suppressed"]
+
+
 def test_quiet_hours_hold_p1_until_morning_but_not_p0(tmp_path):
     late = datetime(2026, 11, 30, 23, 0).astimezone()  # 23:00 in the OS local time zone
     cfg = {"quiet": (time(22), time(7)), "watchlist": []}

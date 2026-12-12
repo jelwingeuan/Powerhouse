@@ -1,0 +1,204 @@
+{
+  "schema": "powerhouse.analysis/1",
+  "view": "plan/P-0204",
+  "as_of": "2026-12-01T14:42:00+00:00",
+  "tz": "America/New_York",
+  "range": {
+    "from": "2025-12-01",
+    "to": "2026-12-01"
+  },
+  "banner": null,
+  "disclaimer": "Analysis and education, not financial advice.",
+  "flags": [
+    "ok",
+    "stale",
+    "blind",
+    "no data",
+    "expired"
+  ],
+  "sources": {
+    "finnhub": {
+      "label": "Finnhub",
+      "feed": "your tape, daily bars from regular-session prints",
+      "as_of": "2026-12-01T14:41:30+00:00",
+      "received": "2026-12-01T14:41:30+00:00",
+      "age": "30s",
+      "limit": "1 trading day",
+      "ring": 0.0,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": true,
+        "purge_on_cancel": true
+      },
+      "expires": null,
+      "note": "purged if the Finnhub key is cancelled"
+    },
+    "journal": {
+      "label": "your journal",
+      "feed": "plan versions, rule checks, overrides",
+      "as_of": "2026-12-01T13:00:00+00:00",
+      "received": "2026-12-01T13:00:00+00:00",
+      "age": "1h",
+      "limit": null,
+      "ring": 1.0,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": null
+    },
+    "plan": {
+      "label": "your plan P-0204, version 1",
+      "feed": "plans.yaml",
+      "as_of": "2026-12-01T13:00:00+00:00",
+      "received": "2026-12-01T13:00:00+00:00",
+      "age": "1h",
+      "limit": null,
+      "ring": 1.0,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": null
+    }
+  },
+  "charts": [
+    {
+      "id": "plan.price",
+      "title": "Daily close and range, your levels",
+      "headline": "EXMP: 1 day on your tape since Tue 1 Dec",
+      "kind": "price",
+      "x": {
+        "kind": "day",
+        "from": "2025-12-01",
+        "to": "2026-12-11"
+      },
+      "state": "ok",
+      "state_text": "daily close and range from your tape, no indicators",
+      "n": 1,
+      "series": [
+        {
+          "id": "price_1d",
+          "label": "Price, daily",
+          "mark": "ohlc",
+          "unit": "price",
+          "precision": 2,
+          "src": "finnhub",
+          "t": [
+            "2026-12-01"
+          ],
+          "o": [
+            362.5
+          ],
+          "h": [
+            365.2
+          ],
+          "l": [
+            362.5
+          ],
+          "c": [
+            365.0
+          ],
+          "asof": [
+            "2026-12-01T14:41:30+00:00"
+          ],
+          "srcs": null,
+          "refs": [
+            "tape:finnhub:2026-12-01:8412bf204626ac34"
+          ],
+          "flag": null
+        }
+      ],
+      "markers": [
+        {
+          "t": "2026-12-01T13:00:00+00:00",
+          "kind": "journal",
+          "label": "plan written",
+          "src": "journal",
+          "asof": "2026-12-01T13:00:00+00:00",
+          "ref": "plan:P-0204@1",
+          "symbols": [
+            "EXMP"
+          ]
+        }
+      ],
+      "table": {
+        "caption": "EXMP by day"
+      }
+    }
+  ],
+  "explain": {
+    "state": "off",
+    "text": null
+  },
+  "plan": {
+    "id": "P-0204",
+    "symbol": "EXMP",
+    "side": "LONG",
+    "stage": "watching",
+    "version": 1,
+    "written": "2026-12-01T13:00:00+00:00",
+    "edited": 0,
+    "updated": "2026-12-01T13:00:00+00:00",
+    "expires": "2026-12-11",
+    "thesis": null
+  },
+  "levels": [
+    {
+      "kind": "entry_zone",
+      "lo": 364.18,
+      "hi": 364.18,
+      "label": "your entry zone",
+      "src": "plan",
+      "asof": "2026-12-01T13:00:00+00:00",
+      "ref": "plan:P-0204@1"
+    },
+    {
+      "kind": "stop",
+      "value": 358.32,
+      "label": "your stop",
+      "src": "plan",
+      "asof": "2026-12-01T13:00:00+00:00",
+      "ref": "plan:P-0204@1",
+      "breached": false
+    },
+    {
+      "kind": "target",
+      "value": 370.04,
+      "label": "your target",
+      "src": "plan",
+      "asof": "2026-12-01T13:00:00+00:00",
+      "ref": "plan:P-0204@1"
+    }
+  ],
+  "rail": {
+    "pos": null,
+    "entry_lo": 0.5,
+    "entry_hi": 0.5,
+    "atr": null,
+    "atr_src": null
+  },
+  "desk": {
+    "trigger": {
+      "setup": "level",
+      "status": "fired",
+      "at": "2026-12-01T14:35:00+00:00",
+      "at_ny": "2026-12-01T09:35:00-05:00",
+      "price": 364.18,
+      "ref": "tape:finnhub:2026-12-01:8736b53ec23fa1eb",
+      "why": "the 9:30 bar closed above your level 364"
+    },
+    "flat_by": "15:55",
+    "ticket": "LONG 8 EXMP · stop 358.32 · target 370.04 · flat by 15:55"
+  }
+}

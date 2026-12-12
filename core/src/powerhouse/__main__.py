@@ -9,13 +9,13 @@ import sys
 import threading
 import time
 from contextlib import closing
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import yaml
 
-from powerhouse import api, collectors, deliver, egress_proxy, render, skills
+from powerhouse import api, collectors, deliver, egress_proxy, render, skills, triggers
 from powerhouse.clock import NEW_YORK, add_trading_days, check_drift
 from powerhouse.compact import compact_closed_days
 from powerhouse.feeds import load_feeds
@@ -39,6 +39,7 @@ COMPACT_AFTER = (0, 30)  # UTC hour, minute: yesterday's tape file is closed by 
 POSTURE_AT = (8, 30)  # New York hour, minute: the daily posture, before the US open
 DRIFT_S = 3600  # NTP check every hour, the first an hour after start
 DRIFT_TRIP_S = 2.0
+BAR_GRACE_S = 2  # a bar is read this long after it closes, so its last prints are on the tape
 # SEC: under 10 requests/s in total. Nasdaq halts: never faster than once a minute.
 # Finnhub free: 60 REST calls/min. FRED: 120 requests/min.
 MIN_INTERVAL_S = {"edgar": 0.2, "halts": 60.0, "finnhub": 1.0, "fred": 0.5}
@@ -171,6 +172,13 @@ def _check_plans(data_dir: Path, plan_ids: list[str], now: datetime) -> None:
                 log.exception("rule check of %s failed", plan_id)
 
 
+def _triggers(data_dir: Path, now: datetime) -> None:
+    """Every live plan's trigger and flat_by, after a bar closed (triggers.watch)."""
+    with closing(Journal(data_dir)) as journal, closing(open_outbox(data_dir)) as outbox:
+        desk = _rules(data_dir).get("desk")
+        triggers.watch(data_dir, now, journal, outbox, desk if isinstance(desk, dict) else {})
+
+
 def _outcomes(data_dir: Path, today: date) -> None:
     with closing(Journal(data_dir)) as journal:
         log.info("filled %d outcome(s)", fill_due(journal, data_dir, today))
@@ -215,7 +223,8 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
 
     next_beat = next_check = next_route = next_watch = 0.0
     next_drift = loop.time() + DRIFT_S
-    compacted = filled = None
+    compacted = filled = barred = None
+    armed = False  # a live plan has a trigger or a flat_by: nothing runs until one does
     # One posture a New York trading day, at POSTURE_AT or the first start after it: a restart
     # adds no second scored call.
     (last,) = journal.db.execute("SELECT max(ts) FROM calls WHERE kind = 'posture'").fetchone()
@@ -241,6 +250,12 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
                     changed = journal.sync_plans()
                     if changed:
                         spawn(_job("rule check", _check_plans, data_dir, changed, now))
+                    armed = bool(triggers.live(journal, now.astimezone(NEW_YORK).date()))
+                # Bars close on the minute: once a minute, BAR_GRACE_S after it.
+                bar = (now - timedelta(seconds=BAR_GRACE_S)).replace(second=0, microsecond=0)
+                if armed and watch.on and bar != barred:
+                    barred = bar
+                    spawn(_job("triggers", _triggers, data_dir, now))
                 if loop.time() >= next_route:
                     next_route = loop.time() + ROUTE_S
                     cfg = {"quiet": quiet, "watchlist": watch.watchlist}

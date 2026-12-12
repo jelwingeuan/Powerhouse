@@ -7,7 +7,8 @@ tags {vendor, adapter, no_train, purge_on_cancel}, from feeds.yaml by source. Pl
 owner's, written in <data>/plans.yaml (the file the watchers read):
   - {id: P-0142, symbol: NVDA, entry: [140.5, 141.2], stop: 137.8}
 plus optional side (else from where the stop sits), target, invalidation, expiry_day,
-thesis, setup (the owner's name for it, e.g. breakout) and skill (the screen it came from). A changed plan is a new version row, and so is one removed from the file (stage
+thesis, setup (the owner's name for it, e.g. breakout), skill (the screen it came from), and
+the desk's trigger block and flat_by (triggers.py; the trigger stored as canonical JSON). A changed plan is a new version row, and so is one removed from the file (stage
 "invalidated"); history is never updated.
 
 What the owner did after acting in their own broker is journalled the same way (entries.py):
@@ -28,7 +29,9 @@ from pathlib import Path
 
 import yaml
 
+from powerhouse import triggers
 from powerhouse.clock import NEW_YORK, add_trading_days
+from powerhouse.entries import crypto
 from powerhouse.feeds import load_feeds
 from powerhouse.skills import VENDOR
 
@@ -38,7 +41,7 @@ HORIZONS = (1, 5, 20)  # trading days after the call
 EXPIRY_DAYS = 10  # a plan without expiry_day expires this many trading days after it's written
 MIN_REASON = 20  # characters in a typed override reason
 OWNER_FIELDS = ("symbol", "side", "entry_lo", "entry_hi", "stop", "target", "invalidation",
-                "expiry_day", "thesis", "setup", "skill")
+                "expiry_day", "thesis", "setup", "skill", "trigger", "flat_by")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS calls(id INTEGER PRIMARY KEY, ts TEXT NOT NULL, kind TEXT NOT NULL,
@@ -53,7 +56,8 @@ CREATE TABLE IF NOT EXISTS plans(id TEXT NOT NULL, written_ts TEXT NOT NULL, sym
   entry_hi REAL NOT NULL, stop REAL NOT NULL, target REAL, invalidation TEXT, expiry_day TEXT,
   thesis TEXT, stage TEXT NOT NULL DEFAULT 'watching'
   CHECK(stage IN ('watching', 'near', 'triggered', 'invalidated', 'expired')),
-  version INTEGER NOT NULL, setup TEXT, skill TEXT, PRIMARY KEY(id, version));
+  version INTEGER NOT NULL, setup TEXT, skill TEXT, trigger TEXT, flat_by TEXT,
+  PRIMARY KEY(id, version));
 CREATE TABLE IF NOT EXISTS outcomes(call_id INTEGER NOT NULL,
   horizon INTEGER NOT NULL CHECK(horizon IN (1, 5, 20)), due_day TEXT NOT NULL, filled_ts TEXT,
   value REAL, note TEXT, PRIMARY KEY(call_id, horizon));
@@ -133,8 +137,13 @@ def _plan_row(p: dict) -> dict:
         raise ValueError("a plan needs an id and a LONG or SHORT side")
     text = {k: str(p[k]).strip() if p.get(k) is not None else None
             for k in ("invalidation", "thesis", "setup", "skill")}
+    symbol = str(p["symbol"]).strip().upper()
+    desk = p.get("trigger") is not None or p.get("flat_by") is not None
+    coin = desk and crypto(symbol)
     return {
-        "id": pid, "symbol": str(p["symbol"]).strip().upper(), "side": side,
+        "id": pid, "symbol": symbol, "side": side,
+        "trigger": triggers.parse(p.get("trigger"), coin),
+        "flat_by": triggers.parse_flat_by(p.get("flat_by"), coin),
         "entry_lo": lo, "entry_hi": hi, "stop": stop,
         "target": float(p["target"]) if p.get("target") is not None else None,
         "expiry_day": date.fromisoformat(str(p["expiry_day"])).isoformat()
@@ -156,7 +165,7 @@ class Journal:
         if "licence_json" not in {r[1] for r in self.db.execute("PRAGMA table_info(inputs)")}:
             self.db.execute("ALTER TABLE inputs ADD COLUMN licence_json TEXT")  # pre-tag journal
         have = {r[1] for r in self.db.execute("PRAGMA table_info(plans)")}
-        for col in ("setup", "skill"):  # a journal from before plans had them
+        for col in ("setup", "skill", "trigger", "flat_by"):  # a journal from before plans had them
             if col not in have:
                 self.db.execute(f"ALTER TABLE plans ADD COLUMN {col} TEXT")
         self.db.executescript(IMMUTABLE)
@@ -255,8 +264,8 @@ class Journal:
             for p in doc or []:
                 try:
                     row = _plan_row(p)
-                except (KeyError, TypeError, ValueError, AttributeError):
-                    log.warning("plans.yaml: skipped %r", p)
+                except (KeyError, TypeError, ValueError, AttributeError) as e:
+                    log.warning("plans.yaml: skipped %r: %s", p, e)
                     if isinstance(p, dict) and p.get("id") is not None:
                         seen.add(str(p["id"]).strip())  # mid-edit: kept, not invalidated
                     continue
@@ -275,9 +284,10 @@ class Journal:
                     row["expiry_day"] = add_trading_days(today, EXPIRY_DAYS).isoformat()
                 self.db.execute(
                     "INSERT INTO plans(id, written_ts, symbol, side, entry_lo, entry_hi, stop,"
-                    " target, invalidation, expiry_day, thesis, setup, skill, version) VALUES"
-                    " (:id, :ts, :symbol, :side, :entry_lo, :entry_hi, :stop, :target,"
-                    " :invalidation, :expiry_day, :thesis, :setup, :skill, :version)",
+                    " target, invalidation, expiry_day, thesis, setup, skill, trigger, flat_by,"
+                    " version) VALUES (:id, :ts, :symbol, :side, :entry_lo, :entry_hi, :stop,"
+                    " :target, :invalidation, :expiry_day, :thesis, :setup, :skill, :trigger,"
+                    " :flat_by, :version)",
                     {**row, "ts": now.astimezone(UTC).isoformat(),
                      "version": last["version"] + 1 if last else 1},
                 )
@@ -291,7 +301,7 @@ class Journal:
                     self.db.execute(
                         "INSERT INTO plans SELECT id, ?, symbol, side, entry_lo, entry_hi, stop,"
                         " target, invalidation, expiry_day, thesis, 'invalidated', version + 1,"
-                        " setup, skill FROM plans WHERE id = ? AND version = ?",
+                        " setup, skill, trigger, flat_by FROM plans WHERE id = ? AND version = ?",
                         (now.astimezone(UTC).isoformat(), pid, version),
                     )
         return changed
