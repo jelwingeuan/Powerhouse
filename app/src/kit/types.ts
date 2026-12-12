@@ -51,6 +51,8 @@ export type Series = {
   /** Each point's record, for GET /record/<ref>. */
   refs?: string[] | null;
   flag?: number[] | null;
+  /** A histogram's bin width, with its low edges in x. */
+  w?: number;
 };
 
 export type Marker = {
@@ -134,6 +136,46 @@ export type Trigger = {
 /** The plan view's desk block: null when the plan has no trigger and no flat_by. ticket is null until it fires. */
 export type Desk = { trigger: Trigger | null; flat_by: string | null; ticket: string | null };
 
+/** One of your plan's past sessions under its own rule, as the Time Machine replayed it. */
+export type PastEntry = { date: string; time: string; entry: number; stop: number; target: number; outcome: "target" | "stop" | "close"; R: number };
+
+/**
+ * The Time Machine view (timemachine/<id>): a simulation from your own recorded bars, never a
+ * prediction. The run's fields are set only when state is "ok"; times are ISO UTC.
+ */
+export type TimeMachine = {
+  state: "never" | "refused" | "ok";
+  label: string;
+  refusal: string | null;
+  run: { ref: string; ts: string; plan_version: number } | null;
+  plan: { id: string; symbol: string; side: string; version: number; ref: string };
+  seed: number | null;
+  replays: number | null;
+  window: number | null;
+  entry: number | null;
+  at: string | null;
+  verdict?: string;
+  notes?: string[];
+  stop?: number;
+  target?: number;
+  until?: string;
+  p_target?: number;
+  p_stop?: number;
+  p_neither?: number;
+  avg_R?: number;
+  history?: {
+    sessions: number;
+    triggered: number;
+    target: number;
+    stop: number;
+    close: number;
+    avg_R: number | null;
+    note: string | null;
+    entries: PastEntry[];
+  };
+  sessions?: { n: number; from: string; to: string; left_out: string[] };
+};
+
 /**
  * The me view's row-level records, one column per field (analysis-contract.example.json):
  * your positions, so a brush in one chart can filter the others and the journal list.
@@ -181,4 +223,6 @@ export type Analysis = {
   desk?: Desk | null;
   /** The me view only. */
   rows?: Rows;
+  /** The timemachine view only. */
+  timemachine?: TimeMachine;
 };

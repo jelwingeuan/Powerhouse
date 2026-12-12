@@ -1,20 +1,21 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { coreGet, stampCopy } from "./core";
+import { coreGet, runTimeMachine, stampCopy } from "./core";
 import { inspector } from "./inspect";
 import { Inspector } from "./Inspector";
 import { selection } from "./kit/selection";
 import { toSec } from "./kit/format";
 import type { Analysis } from "./kit/types";
-import PlanDetail, { Plan } from "./PlanDetail";
+import PlanDetail, { Plan, TimeMachine } from "./PlanDetail";
 import type { TodayModel } from "./useToday";
 
-vi.mock("./core", () => ({ coreGet: vi.fn(), stampCopy: vi.fn() }));
+vi.mock("./core", () => ({ coreGet: vi.fn(), stampCopy: vi.fn(), runTimeMachine: vi.fn() }));
 
 // uPlot draws on a canvas, which jsdom lacks: a stand-in with its API and linear scales.
 const { made, FakeUPlot } = vi.hoisted(() => {
   const made: unknown[] = [];
   class FakeUPlot {
+    static paths = { stepped: () => undefined };
     over = document.createElement("div");
     scales = { x: { min: 0, max: 1 }, y: { min: 0, max: 1 } };
     destroy = vi.fn();
@@ -331,5 +332,110 @@ describe("the desk block", () => {
     const c = await plan({ ...fired, desk: { trigger: null, flat_by: "12:55", ticket: null } });
     expect(status(c)).toBeUndefined();
     expect(c.querySelector(".plan-desk .meta")!.textContent).toBe("flat by 12:55");
+  });
+});
+
+describe("the Time Machine", () => {
+  const tms = import.meta.glob("./contracts/analysis.timemachine.*.json", { eager: true, import: "default" }) as Record<string, Analysis>;
+  const tm = (name: string) => tms[`./contracts/analysis.timemachine.${name}.json`];
+  const LABEL = "Simulation from your own recorded bars of this symbol, not a prediction.";
+  const said = (c: HTMLElement) => [c.textContent, ...[...c.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"))].join("\n");
+  async function machine(a: Analysis) {
+    vi.mocked(coreGet).mockResolvedValue(a);
+    const view = render(<TimeMachine id="T-1" asOf="x" />);
+    await waitFor(() => expect(view.container.textContent).toContain(LABEL));
+    await waitFor(() => expect(view.container.textContent).not.toContain("Reading the last run"));
+    return view.container;
+  }
+  beforeEach(() => {
+    vi.mocked(runTimeMachine).mockReset();
+  });
+
+  test("the goldens cover never, refused and regular", () => {
+    expect(Object.keys(tms).map((p) => p.split(".").slice(-2)[0]).sort()).toEqual(["never", "refused", "regular"]);
+  });
+
+  test.each(["never", "refused", "regular"])("%s: reads its own view, says it is a simulation, no banned verb", async (name) => {
+    const c = await machine(tm(name));
+    expect(vi.mocked(coreGet)).toHaveBeenCalledWith("/analysis/timemachine/T-1");
+    expect(c.textContent).toContain(LABEL);
+    expect(said(c)).not.toMatch(BANNED);
+    expect(screen.getByRole("button", { name: "Run Time Machine" })).toBeTruthy();
+  });
+
+  test("never run and refused are plain text: no chart, no uPlot", async () => {
+    for (const name of ["never", "refused"]) {
+      const a = tm(name);
+      const c = await machine(a);
+      expect(c.querySelector(".kit-blank")!.textContent).toBe(a.timemachine!.refusal ?? a.charts![0].state_text);
+      expect(c.querySelector(".kit-frame")).toBeNull();
+      cleanup();
+    }
+    expect(made).toHaveLength(0);
+  });
+
+  test("regular: the verdict, the three shares, the fan with your stop and target, history and sessions", async () => {
+    const a = tm("regular");
+    const t = a.timemachine!;
+    const bars = a.charts![0].series[0].t!.length;
+    const c = await machine(a);
+    await waitFor(() => expect(made).toHaveLength(1));
+    expect(c.querySelectorAll(".kit-headline")).toHaveLength(1);
+    expect(c.querySelector(".kit-headline")!.textContent).toBe(t.verdict);
+    const [shares, history] = [...c.querySelectorAll(".tm-shares")].map((p) => p.textContent);
+    expect(shares).toBe("Target first 47.3% · Stop first 52.7% · Neither by 15:55 0.0%");
+    expect(history).toBe("Your rule on 21 past sessions fired 19 times: 9 target, 10 stop, 0 neither · average R −0.053");
+    expect(c.textContent).toContain("21 full sessions of Finnhub bars, Thu 29 Oct to Mon 30 Nov · left out Fri 27 Nov");
+    expect(c.textContent).toContain("entry 96.14 at 10:15 · stop 95.54 · target 96.74");
+    expect(c.querySelector(".plan-lv.stop")!.textContent).toBe("stop 95.54");
+    expect(c.querySelector(".plan-lv.target")!.textContent).toBe("target 96.74");
+    const u = made[0] as { data: number[][] };
+    expect(u.data).toHaveLength(1 + 5); // x, then p5 to p95
+    expect(u.data[0].length).toBe(bars);
+    // Its own clock: moving on the fan leaves the shared daily cursor alone.
+    fireEvent.pointerMove(c.querySelector(".kit-hit")!, { clientX: 10 });
+    expect(selection.get().cursor).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show as table" }));
+    const rows = [...c.querySelectorAll(".kit-table tbody tr")];
+    expect(rows).toHaveLength(5 * bars);
+    for (const r of rows) {
+      const cells = [...r.querySelectorAll("td")].map((td) => td.textContent);
+      expect(cells[3]).toBe("your journal"); // Source
+      expect(cells[4]).toBeTruthy(); // Age
+    }
+  });
+
+  test("Run Time Machine posts once, is disabled while it runs, then shows the run, refused or not", async () => {
+    let done!: (a: Analysis) => void;
+    vi.mocked(runTimeMachine).mockReturnValue(new Promise((r) => (done = r)));
+    const c = await machine(tm("never"));
+    const button = screen.getByRole("button", { name: "Run Time Machine" });
+    fireEvent.click(button);
+    expect(runTimeMachine).toHaveBeenCalledWith("T-1");
+    expect(button.hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("status").textContent).toContain("Replaying");
+    await act(async () => done(tm("refused")));
+    expect(button.hasAttribute("disabled")).toBe(false);
+    expect(c.querySelector(".kit-blank")!.textContent).toBe(tm("refused").timemachine!.refusal);
+    expect(c.querySelector("h2")!.textContent).toContain("run J-1");
+  });
+
+  test("a run the core turns away says why, in words", async () => {
+    vi.mocked(runTimeMachine).mockRejectedValue("No such plan.");
+    await machine(tm("never"));
+    fireEvent.click(screen.getByRole("button", { name: "Run Time Machine" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Not run: No such plan.");
+  });
+
+  test("Plan detail shows it only for a plan with a trigger", async () => {
+    vi.mocked(coreGet).mockImplementation(async (path: string) => (path.startsWith("/analysis/plan/") ? golden("fired") : tm("never")) as never);
+    render(<PlanDetail id="T-1" row={null} asOf="x" onBack={() => {}} />);
+    expect(await screen.findByRole("button", { name: "Run Time Machine" })).toBeTruthy();
+    await waitFor(() => expect(vi.mocked(coreGet).mock.calls.map((c) => c[0])).toEqual(["/analysis/plan/T-1", "/analysis/timemachine/T-1"]));
+    cleanup();
+    vi.mocked(coreGet).mockReset().mockResolvedValue(golden("regular"));
+    render(<PlanDetail id="P-1" row={null} asOf="x" onBack={() => {}} />);
+    await screen.findByText("Plan text · not an order", { exact: false });
+    expect(screen.queryByRole("button", { name: "Run Time Machine" })).toBeNull();
   });
 });

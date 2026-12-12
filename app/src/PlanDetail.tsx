@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, ViewTransition } from "react";
 import { Button, Keyboard } from "react-aria-components";
-import { stampCopy } from "./core";
+import { runTimeMachine, stampCopy } from "./core";
 import { licenceText, inspector } from "./inspect";
 import { ChartFrame, valueText } from "./kit/ChartFrame";
 import { fmt, toSec, when } from "./kit/format";
@@ -314,6 +314,7 @@ export default function PlanDetail({ id, row, asOf, onBack }: { id: string; row:
       {!got && <p className="meta">Reading your plan {id}…</p>}
       {got && "error" in got && <p className="kit-blank">Plan {id} not read: {got.error}</p>}
       {a?.plan && <Plan a={a} row={row} titled={false} />}
+      {a?.desk?.trigger && <TimeMachine id={id} asOf={asOf} />}
       <Disclaimer />
     </main>
   );
@@ -424,6 +425,115 @@ export function Plan({ a, row, titled = true }: { a: Analysis; row: Row | null; 
         </section>
       )}
     </>
+  );
+}
+
+const TM_HEIGHT = 220;
+
+/** "15:55" in the view's zone; a crypto day's 24:00 is its end. */
+const clock = (t: string, tz = "UTC") => {
+  const s = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: tz }).format(new Date(t));
+  return s === "00:00" ? "the end of the day" : s;
+};
+
+/** The replay bands (p5 to p95 by bar) with your stop and target as lines, on a clock of their own. */
+function Fan({ a, chart, stop, target }: { a: Analysis; chart: Chart; stop: number; target: number }) {
+  const domain = useMemo<[number, number]>(() => {
+    const vals = [...chart.series.flatMap((s) => (s.v ?? []).filter((v): v is number => typeof v === "number")), stop, target];
+    const [mn, mx] = [Math.min(...vals), Math.max(...vals)];
+    const pad = (mx - mn || 1) * 0.07;
+    return [mn - pad, mx + pad];
+  }, [chart, stop, target]);
+  const plot = TM_HEIGHT - PAD.top - PAD.bottom;
+  const yPx = (v: number) => ((domain[1] - v) / (domain[1] - domain[0])) * plot;
+  const f = (v: number) => fmt(v, "", chart.series[0]?.precision ?? 2);
+  return (
+    <TimeChart analysis={a} chart={chart} height={TM_HEIGHT} y={domain} alone>
+      <div className="plan-marks" aria-hidden="true">
+        <div className="plan-lv stop" style={{ top: yPx(stop) }}>
+          <span className="meta">stop {f(stop)}</span>
+        </div>
+        <div className="plan-lv target" style={{ top: yPx(target) }}>
+          <span className="meta">target {f(target)}</span>
+        </div>
+      </div>
+    </TimeChart>
+  );
+}
+
+/**
+ * The Time Machine: your plan replayed from its fired trigger on the stock's own recorded
+ * bars (POST /timemachine/{id}), then read back (GET /analysis/timemachine/{id}). A
+ * simulation, never a prediction; your plan is replayed as you wrote it, nothing added.
+ */
+export function TimeMachine({ id, asOf }: { id: string; asOf: string }) {
+  const got = useAnalysis(`/analysis/timemachine/${encodeURIComponent(id)}`, asOf);
+  const [ran, setRan] = useState<Analysis | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => setRan(null), [got]); // a newer read wins
+  const a = ran ?? (got && "data" in got ? got.data : null);
+  const tm = a?.timemachine;
+  const run = () => {
+    setBusy(true);
+    setFailed(null);
+    runTimeMachine(id)
+      .then(setRan, (e) => setFailed(`Not run: ${e}`))
+      .finally(() => setBusy(false));
+  };
+  const fan = a?.charts?.find((c) => c.id === "timemachine.fan");
+  const tape = a ? Object.keys(a.sources).filter((k) => k !== "plan" && k !== "run").map((k) => a.sources[k].label) : [];
+  const f = (v: number) => fmt(v, "", 2);
+  const pct = (p: number) => fmt(p * 100, "pct", 1);
+  const h = tm?.history;
+  return (
+    <section className="plan-tm">
+      <h2 className="label">
+        Time Machine <span className="aside">{tm?.run ? `run ${tm.run.ref} · ${a!.sources.run?.label ?? "your journal"} ◔ ${a!.sources.run?.age ?? ""}` : "never run"}</span>
+      </h2>
+      <p className="meta">{tm?.label ?? "Simulation from your own recorded bars of this symbol, not a prediction."}</p>
+      <div className="plan-actions">
+        <Button className="action" onPress={run} isDisabled={busy}>
+          Run Time Machine
+        </Button>
+      </div>
+      <p className={`meta${failed ? " why" : ""}`} role={failed ? "alert" : "status"}>
+        {busy ? "Replaying your plan on your own recorded bars…" : failed}
+      </p>
+      {!got && !ran && <p className="meta">Reading the last run…</p>}
+      {got && "error" in got && !ran && <p className="kit-blank">Last run not read: {got.error}</p>}
+      {tm && tm.state !== "ok" && <p className="kit-blank">{tm.refusal ?? fan?.state_text ?? "never run"}</p>}
+      {tm?.state === "ok" && fan && (
+        <>
+          <ChartFrame
+            analysis={a!}
+            chart={fan}
+            aside={`${(tm.replays ?? 0).toLocaleString("en-US")} replays · ${fan.n.toLocaleString("en-US")} paths drawn`}
+            caption={<span>{`entry ${f(tm.entry!)} at ${clock(tm.at!, a!.tz)} · stop ${f(tm.stop!)} · target ${f(tm.target!)}`}</span>}
+          >
+            <Fan a={a!} chart={fan} stop={tm.stop!} target={tm.target!} />
+          </ChartFrame>
+          {!!tm.notes?.length && <p className="meta">{tm.notes.join(" ")}</p>}
+          <p className="tm-shares">
+            {`Target first ${pct(tm.p_target!)} · Stop first ${pct(tm.p_stop!)} · Neither by ${clock(tm.until!, a!.tz)} ${pct(tm.p_neither!)}`}
+          </p>
+          {h && (
+            <p className="tm-shares">
+              {h.triggered
+                ? `Your rule on ${h.sessions} past sessions fired ${h.triggered} times: ${h.target} target, ${h.stop} stop, ${h.close} neither · average R ${h.avg_R == null ? "—" : fmt(h.avg_R, "", 3)}`
+                : `Your rule on ${h.sessions} past sessions never fired.`}
+              {h.note && <span className="meta">{` ${h.note}`}</span>}
+            </p>
+          )}
+          {tm.sessions && (
+            <p className="meta">
+              {`${tm.sessions.n} full sessions of ${tape.join(", ") || "your tape"} bars, ${when(tm.sessions.from)} to ${when(tm.sessions.to)}`}
+              {!!tm.sessions.left_out.length && ` · left out ${tm.sessions.left_out.map((d) => when(d)).join(", ")}`}
+            </p>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 

@@ -1,0 +1,105 @@
+{
+  "schema": "powerhouse.analysis/1",
+  "view": "timemachine/T-1",
+  "as_of": "2026-12-01T16:00:00+00:00",
+  "tz": "America/New_York",
+  "range": {
+    "from": "2026-12-01",
+    "to": "2026-12-01"
+  },
+  "banner": null,
+  "disclaimer": "Analysis and education, not financial advice.",
+  "flags": [
+    "ok",
+    "stale",
+    "blind",
+    "no data",
+    "expired"
+  ],
+  "sources": {
+    "plan": {
+      "label": "your plan T-1, version 1",
+      "feed": "plans.yaml",
+      "as_of": "2026-11-30T13:00:00+00:00",
+      "received": "2026-11-30T13:00:00+00:00",
+      "age": "1d",
+      "limit": null,
+      "ring": 1.0,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": null
+    }
+  },
+  "charts": [
+    {
+      "id": "timemachine.fan",
+      "title": "Replays of the rest of the session",
+      "headline": "never run: replay your plan to see it",
+      "kind": "fan",
+      "state": "empty",
+      "state_text": "never run: replay your plan to see it",
+      "n": 0,
+      "series": [],
+      "markers": [],
+      "table": {
+        "caption": "Replays of the rest of the session"
+      }
+    },
+    {
+      "id": "timemachine.hist",
+      "title": "Price at the end of the replay",
+      "headline": "never run: replay your plan to see it",
+      "kind": "histogram",
+      "state": "empty",
+      "state_text": "never run: replay your plan to see it",
+      "n": 0,
+      "series": [],
+      "markers": [],
+      "table": {
+        "caption": "Price at the end of the replay"
+      }
+    },
+    {
+      "id": "timemachine.history",
+      "title": "Your rule on past sessions",
+      "headline": "never run: replay your plan to see it",
+      "kind": "lanes",
+      "state": "empty",
+      "state_text": "never run: replay your plan to see it",
+      "n": 0,
+      "series": [],
+      "markers": [],
+      "table": {
+        "caption": "Your rule on past sessions"
+      }
+    }
+  ],
+  "explain": {
+    "state": "off",
+    "text": null
+  },
+  "timemachine": {
+    "state": "never",
+    "label": "Simulation from your own recorded bars of this symbol, not a prediction.",
+    "refusal": null,
+    "run": null,
+    "plan": {
+      "id": "T-1",
+      "symbol": "EXMP",
+      "side": "LONG",
+      "version": 1,
+      "ref": "plan:T-1@1"
+    },
+    "seed": null,
+    "replays": null,
+    "window": null,
+    "entry": null,
+    "at": null
+  }
+}
