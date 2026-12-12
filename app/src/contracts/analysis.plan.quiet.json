@@ -440,5 +440,6 @@
     "entry_hi": 0.5,
     "atr": 454.260667,
     "atr_src": "coinbase"
-  }
+  },
+  "desk": null
 }

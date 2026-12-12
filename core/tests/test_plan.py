@@ -142,7 +142,26 @@ def cold(data: Path) -> str:
     return "P-0203"
 
 
-SCENARIOS = {"regular": regular, "quiet": quiet, "blind": blind, "stale": stale, "cold": cold}
+def fired(data: Path) -> str:
+    """A US plan whose level trigger fired at 09:35 (rules.yaml opens the window then): the
+    desk block and its ticket. The 09:35 bar is still forming at NOW and stays out."""
+    feeds(data, finnhub=(1, 60, "ok"), **OK)
+    (data / "rules.yaml").write_text(
+        "desk: {budget: 10000, max_loss_usd: 50, no_entries_before: '09:35'}\n")
+    tape = Tape(data)
+    for minute, price in ((0, 362.5), (2, 363.9), (4, 364.18), (6, 365.2), (11, 365.0)):
+        at = datetime(2026, 12, 1, 14, 30 + minute, 30, tzinfo=UTC).isoformat()
+        tape.append("finnhub", "trade", "EXMP", at, {"p": price, "s": "EXMP", "v": 100}, at)
+    tape.close()
+    journal(data, {"id": "P-0204", "symbol": "EXMP", "entry": 364.18, "stop": 358.32,
+                   "target": 370.04, "expiry_day": "2026-12-11", "flat_by": "15:55",
+                   "trigger": {"setup": "level", "level": 364, "interval": "5m"}},
+            "2026-12-01T13:00:00+00:00")
+    return "P-0204"
+
+
+SCENARIOS = {"regular": regular, "quiet": quiet, "blind": blind, "stale": stale, "cold": cold,
+             "fired": fired}
 
 
 def golden(name: str) -> dict:
@@ -183,6 +202,17 @@ def test_no_string_has_a_banned_word_or_a_raw_skill_id():
     assert [s for s in said if BANNED.search(s) or any(k in s for k in SCRIPTS)] == []
     assert all(golden(n)["disclaimer"] == "Analysis and education, not financial advice."
                for n in SCENARIOS)
+
+
+def test_a_fired_trigger_has_a_desk_block_and_a_plain_ticket():
+    assert golden("fired")["desk"] == {
+        "trigger": {"setup": "level", "status": "fired", "at": "2026-12-01T14:35:00+00:00",
+                    "at_ny": "2026-12-01T09:35:00-05:00", "price": 364.18,
+                    "ref": golden("fired")["desk"]["trigger"]["ref"],
+                    "why": "the 9:30 bar closed above your level 364"},
+        "flat_by": "15:55", "ticket": "LONG 8 EXMP · stop 358.32 · target 370.04 · flat by 15:55"}
+    assert analysis.REF.fullmatch(golden("fired")["desk"]["trigger"]["ref"])
+    assert all(golden(n)["desk"] is None for n in SCENARIOS if n != "fired")
 
 
 def test_the_regular_plan_has_every_marker_kind_levels_and_mixed_sources():

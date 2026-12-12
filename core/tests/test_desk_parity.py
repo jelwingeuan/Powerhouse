@@ -196,3 +196,59 @@ def test_risk_scenarios_block_on_the_same_rules_as_upstream(up, tmp_path, name, 
     blocked = {RULE[k] for r in res["reasons"] for k in RULE if r.startswith(k + ":")}
     assert ours & set(RULE.values()) == blocked, (name, res["reasons"])
     assert (not blocked) == (name == "green")
+
+
+# Triggers: upstream's trader-entry on their TSLA day against triggers.evaluate ------------
+
+def _tsla_day():
+    path = Path(UPSTREAM) / "tests/fixtures/trader-timemachine/TSLA-60d5m.json.gz"
+    text = gzip.open(path).read().decode("utf-8")
+    r = json.loads(text)["chart"]["result"][0]
+    q = r["indicators"]["quote"][0]
+    bars = []
+    for i, ts in enumerate(r["timestamp"]):
+        if q["close"][i] is None:
+            continue
+        start = datetime.fromtimestamp(ts, UTC)
+        bars.append({"start": start.isoformat(), "asof": (start + timedelta(minutes=5)).isoformat(),
+                     "o": q["open"][i], "h": q["high"][i], "l": q["low"][i], "c": q["close"][i],
+                     "v": float(q["volume"][i] or 0), "ref": f"bar:{ts}"})
+    day = {s["day"]: s for s in split_sessions(bars)}["2026-10-19"]
+    return text, day
+
+
+def _ours(day, now, rules=None, **trigger):
+    from powerhouse import triggers
+    from powerhouse.clock import regular_hours
+    t = {"setup": "orb", "interval": "5m", "or_minutes": 15} | trigger
+    known = [b for b in day["bars"] if datetime.fromisoformat(b["asof"]) <= now]
+    return triggers.evaluate(known, now, t, "LONG", datetime(2026, 10, 19, tzinfo=NEW_YORK),
+                             regular_hours(now.astimezone(NEW_YORK).date()), rules)
+
+
+@pytest.mark.parametrize("when, kw, cfg, want", [
+    ("10:15", {}, None, ("fired", "10:15", 364.18)),
+    ("10:14", {}, None, ("waiting", None, None)),
+    ("10:49", {"min_volume_x": 1}, None, ("fired", "10:35", 365.75)),
+    ("10:16", {"min_volume_x": 1}, None, ("waiting", None, None)),
+    ("10:30", {"setup": "level", "level": 365.5}, None, ("fired", "10:25", None)),
+    ("10:30", {"setup": "level", "level": 350}, None, ("fired", "09:45", None)),
+    ("10:49", {"or_minutes": 30}, None, ("fired", "10:15", None)),
+    ("10:15", {}, {"no_entries_before": "09:45", "no_entries_after": "10:10"},
+     ("expired", None, None)),
+    ("10:30", {}, {"no_entries_before": "10:20", "no_entries_after": "15:30"},
+     ("fired", "10:20", None)),
+])
+def test_tsla_triggers_match_upstream_entry(up, when, kw, cfg, want):
+    entry = load("trader-entry", "entry")
+    text, day = _tsla_day()
+    now = datetime.fromisoformat(f"2026-10-19T{when}").replace(tzinfo=NEW_YORK)
+    ours = _ours(day, now, cfg, **kw)
+    theirs = entry.evaluate(entry.parse_chart(text, "TSLA"),
+                            now.astimezone(UTC).replace(tzinfo=None), cfg=cfg, **kw)
+    status = {"triggered": "fired"}.get(theirs["status"], theirs["status"])
+    assert ours["status"] == status == want[0], (ours["why"], theirs["reason"])
+    if status == "fired":
+        assert ours["at_ny"][11:16] == theirs["trigger"]["close_time"] == want[1]
+        assert ours["price"] == theirs["trigger"]["price"]
+        assert want[2] is None or ours["price"] == want[2]

@@ -9,7 +9,7 @@ import { pointAge, pointSource, Value } from "./kit/Provenance";
 import { barOf } from "./kit/overlays";
 import { selection, useSelection } from "./kit/selection";
 import { PAD, TimeChart } from "./kit/TimeChart";
-import { FLAG, type Analysis, type Chart, type Level, type Marker, type Series } from "./kit/types";
+import { FLAG, type Analysis, type Chart, type Desk, type Level, type Marker, type Series } from "./kit/types";
 import { Disclaimer } from "./Today";
 import { EditSheet, SkipSheet, TookItSheet } from "./Sheets";
 import { windows } from "./Shell";
@@ -334,6 +334,29 @@ function planText(a: Analysis, f: (v: number) => string): string {
     .join("\n");
 }
 
+/** The trigger's state in words: colour never carries it alone. */
+export function triggerText(t: NonNullable<Desk["trigger"]>, f: (v: number) => string): string {
+  if (t.status === "fired") return `Fired ${t.at_ny?.slice(11, 16) ?? ""} at ${t.price != null ? f(t.price) : "—"}`;
+  return { waiting: "Waiting", expired: "Expired", "no-data": "No data" }[t.status];
+}
+
+/** Your trigger as code judged it at the bar's close, and once it fired, the ticket: plain text you copy, sent nowhere. */
+function DeskBlock({ desk, f, src }: { desk: Desk; f: (v: number) => string; src: string }) {
+  const t = desk.trigger;
+  return (
+    <section className="plan-desk">
+      <h2 className="label">
+        Trigger <span className="aside">{t ? `${t.setup} · code only · ${src}` : src}</span>
+      </h2>
+      <p className="row">
+        {t && <span className={`text status ${t.status}`}>{triggerText(t, f)}</span>}
+        <span className="meta">{[t?.why, desk.flat_by && `flat by ${desk.flat_by}`].filter(Boolean).join(" · ")}</span>
+      </p>
+      {desk.ticket && <pre className="plantext ticket">{desk.ticket}</pre>}
+    </section>
+  );
+}
+
 export function Plan({ a, row, titled = true }: { a: Analysis; row: Row | null; titled?: boolean }) {
   const plan = a.plan!;
   const chart = a.charts?.[0];
@@ -384,12 +407,13 @@ export function Plan({ a, row, titled = true }: { a: Analysis; row: Row | null; 
           <p className="kit-blank">No rule check on record for this plan yet.</p>
         )}
       </section>
+      {a.desk && <DeskBlock desk={a.desk} f={f} src={src("plan")} />}
       <section>
         <h2 className="label">
           Plan text · not an order <span className="aside">{src("plan")}</span>
         </h2>
         <pre className="plantext">{planText(a, f)}</pre>
-        <Actions id={plan.id} symbol={plan.symbol} side={plan.side as "LONG" | "SHORT"} text={planText(a, f)} />
+        <Actions id={plan.id} symbol={plan.symbol} side={plan.side as "LONG" | "SHORT"} text={a.desk?.ticket ?? planText(a, f)} />
       </section>
       {plan.thesis && (
         <section>
@@ -407,9 +431,9 @@ const typingIn = (t: EventTarget | null) => t instanceof HTMLElement && !!t.clos
 const hhmm = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 /**
- * Copy Plan Text ⌘C · Edit… · Took it… · Skip…. Copying puts your text on the clipboard and
- * stamps the plan: it is not taking it, and 16:15 asks "Did you enter it?". Took it and
- * Skip journal what you did in your own broker; nothing here reaches a broker.
+ * Copy Plan Text ⌘C · Edit… · Took it… · Skip…. Copying puts your text (the ticket, once a
+ * trigger fired) on the clipboard and stamps the plan: it is not taking it, and 16:15 asks
+ * "Did you enter it?". Took it and Skip journal what you did in your own broker; nothing here reaches a broker.
  */
 function Actions({ id, symbol, side, text }: { id: string; symbol: string; side: "LONG" | "SHORT"; text: string }) {
   const [sheet, setSheet] = useState<"edit" | "took" | "skip" | null>(null);

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { coreGet } from "./core";
+import { coreGet, stampCopy } from "./core";
 import { inspector } from "./inspect";
 import { Inspector } from "./Inspector";
 import { selection } from "./kit/selection";
@@ -9,7 +9,7 @@ import type { Analysis } from "./kit/types";
 import PlanDetail, { Plan } from "./PlanDetail";
 import type { TodayModel } from "./useToday";
 
-vi.mock("./core", () => ({ coreGet: vi.fn() }));
+vi.mock("./core", () => ({ coreGet: vi.fn(), stampCopy: vi.fn() }));
 
 // uPlot draws on a canvas, which jsdom lacks: a stand-in with its API and linear scales.
 const { made, FakeUPlot } = vi.hoisted(() => {
@@ -81,8 +81,8 @@ async function plan(a: Analysis, row: TodayModel["closest"][number] | null = nul
   return view.container;
 }
 
-test("the goldens cover cold, quiet, regular, stale and blind", () => {
-  expect(Object.keys(goldens).map((p) => p.split(".").slice(-2)[0]).sort()).toEqual(["blind", "cold", "quiet", "regular", "stale"]);
+test("the goldens cover cold, quiet, regular, stale, blind and fired", () => {
+  expect(Object.keys(goldens).map((p) => p.split(".").slice(-2)[0]).sort()).toEqual(["blind", "cold", "fired", "quiet", "regular", "stale"]);
 });
 
 describe.each(Object.keys(goldens))("%s", (path) => {
@@ -278,4 +278,58 @@ test("leaving Plan detail clears its zoom, so the next plan opens whole", async 
   act(() => selection.set({ range: [1, 2] }));
   view.rerender(<PlanDetail id="P-2" row={null} asOf="x" onBack={() => {}} />);
   expect(selection.get().range).toBeNull();
+});
+
+describe("the desk block", () => {
+  const fired = golden("fired");
+  const desk = fired.desk!;
+  const withTrigger = (status: "waiting" | "expired" | "no-data", why: string): Analysis => ({
+    ...fired,
+    desk: { ...desk, trigger: { ...desk.trigger!, status, at: null, at_ny: null, price: null, ref: null, why }, ticket: null },
+  });
+  const status = (c: HTMLElement) => c.querySelector(".plan-desk .status")?.textContent;
+  let writeText: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    vi.mocked(stampCopy).mockReset().mockResolvedValue(undefined);
+  });
+
+  test("plans without a trigger or flat_by show no desk block", async () => {
+    for (const name of ["cold", "quiet", "regular", "stale", "blind"]) {
+      expect(golden(name).desk).toBeNull();
+      expect((await plan(golden(name))).querySelector(".plan-desk")).toBeNull();
+      cleanup();
+    }
+  });
+
+  test("fired: the time of the bar's close, the price and the ticket; Copy Plan Text copies the ticket and stamps the plan", async () => {
+    const c = await plan(fired);
+    expect(status(c)).toBe("Fired 09:35 at 364.18");
+    expect(c.querySelector(".plan-desk .meta")!.textContent).toBe(`${desk.trigger!.why} · flat by 15:55`);
+    expect(c.querySelector(".plantext.ticket")!.textContent).toBe(desk.ticket);
+    fireEvent.click(screen.getByRole("button", { name: /^Copy Plan Text/ }));
+    await waitFor(() => expect(stampCopy).toHaveBeenCalledWith(fired.plan!.id));
+    expect(writeText).toHaveBeenCalledWith("LONG 8 EXMP · stop 358.32 · target 370.04 · flat by 15:55");
+  });
+
+  test.each([
+    ["waiting", "Waiting"],
+    ["expired", "Expired"],
+    ["no-data", "No data"],
+  ] as const)("%s: the status in words, no ticket, and Copy Plan Text copies the plan text", async (s, words) => {
+    const c = await plan(withTrigger(s, "your level 364 not reached yet"));
+    expect(status(c)).toBe(words);
+    expect(c.querySelector(".plan-desk")!.textContent).toContain("your level 364 not reached yet");
+    expect(c.querySelector(".plantext.ticket")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Copy Plan Text/ }));
+    await waitFor(() => expect(stampCopy).toHaveBeenCalledTimes(1));
+    expect(writeText).toHaveBeenCalledWith(c.querySelector(".plantext:not(.ticket)")!.textContent);
+  });
+
+  test("a flat_by alone: no status, just the time", async () => {
+    const c = await plan({ ...fired, desk: { trigger: null, flat_by: "12:55", ticket: null } });
+    expect(status(c)).toBeUndefined();
+    expect(c.querySelector(".plan-desk .meta")!.textContent).toBe("flat by 12:55");
+  });
 });

@@ -23,7 +23,7 @@ import statistics
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
-from powerhouse import bars, collectors, entries, render
+from powerhouse import bars, collectors, desk, entries, render, triggers
 from powerhouse.clock import NEW_YORK, add_trading_days
 from powerhouse.collectors import monty
 from powerhouse.feeds import load_feeds
@@ -456,8 +456,29 @@ def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None
                  "version": p["version"], "written": _iso(versions[0]["written_ts"]),
                  "edited": edits, "updated": at, "expires": p["expiry_day"],
                  "thesis": p["thesis"]},
-        "levels": levels, "rail": rail}))
+        "levels": levels, "rail": rail, "desk": _desk(data, versions, now)}))
     return model
+
+
+def _desk(data: Path, versions: list[dict], now: datetime) -> dict | None:
+    """The latest version's trigger as of now and, once it fired, the plain ticket the owner
+    copies."""
+    p = versions[-1]
+    if not (p.get("trigger") or p.get("flat_by")):
+        return None
+    rules = desk._desk_rules(data)
+    st = trigger = None
+    if p.get("trigger"):
+        try:
+            st = triggers.state(p, data, now, rules, triggers.armed(versions))
+        except ValueError as e:  # a bad entry window in rules.yaml
+            st = {"status": "no-data", "setup": json.loads(p["trigger"])["setup"], "at": None,
+                  "at_ny": None, "price": None, "ref": None, "why": str(e)}
+        trigger = {k: st[k] for k in ("setup", "status", "at", "at_ny", "price", "ref", "why")}
+    flat = p.get("flat_by") and triggers.flat_at(p["flat_by"], now.astimezone(NEW_YORK).date())
+    return {"trigger": trigger,
+            "flat_by": flat.strftime("%H:%M") if flat else p.get("flat_by"),
+            "ticket": st and triggers.ticket(p, st, rules, flat)}
 
 
 def find(view: str):
