@@ -17,6 +17,9 @@ a new row pointing at the first), excursions (MAE/MFE, computed once when a posi
 closes) and eod_answers (the end-of-day sheet), and alert_ratings (Useful or Noise on a P1
 or P2 alert; a change of mind is a new row, the newest counting). All five are immutable,
 like calls and inputs.
+
+Practice (practice.py) has its own two tables, practice_sessions and practice_fills: rows
+about a replay of a past session, immutable too, and read by nothing that reads fills.
 """
 
 import hashlib
@@ -86,6 +89,15 @@ CREATE TABLE IF NOT EXISTS eod_answers(id INTEGER PRIMARY KEY, ts TEXT NOT NULL,
 CREATE TABLE IF NOT EXISTS alert_ratings(id INTEGER PRIMARY KEY, ts TEXT NOT NULL,
   outbox_id INTEGER NOT NULL, rating TEXT NOT NULL CHECK(rating IN ('useful', 'noise')),
   source TEXT NOT NULL CHECK(source IN ('app', 'telegram')));
+CREATE TABLE IF NOT EXISTS practice_sessions(id INTEGER PRIMARY KEY, ts TEXT NOT NULL,
+  symbol TEXT NOT NULL, day TEXT NOT NULL, interval TEXT NOT NULL CHECK(interval IN ('1m', '5m')),
+  setup TEXT, note TEXT);
+CREATE TABLE IF NOT EXISTS practice_fills(id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL
+  REFERENCES practice_sessions(id), ts TEXT NOT NULL, at TEXT NOT NULL,
+  side TEXT NOT NULL CHECK(side IN ('LONG', 'SHORT')),
+  kind TEXT NOT NULL CHECK(kind IN ('entry', 'exit')), qty REAL NOT NULL CHECK(qty > 0),
+  price REAL NOT NULL CHECK(price > 0), stop REAL, target REAL,
+  correction_of INTEGER REFERENCES practice_fills(id));
 """
 # REPLACE deletes without firing DELETE triggers (recursive_triggers is off), hence no_replace.
 IMMUTABLE = "".join(f"""
@@ -97,7 +109,7 @@ CREATE TRIGGER IF NOT EXISTS {t}_no_replace BEFORE INSERT ON {t}
   WHEN EXISTS (SELECT 1 FROM {t} WHERE id = NEW.id)
   BEGIN SELECT RAISE(ABORT, 'journal {t} are immutable'); END;
 """ for t in ("calls", "inputs", "plan_events", "fills", "excursions", "eod_answers",
-           "alert_ratings"))
+           "alert_ratings", "practice_sessions", "practice_fills"))
 
 
 def _canon(payload) -> str:

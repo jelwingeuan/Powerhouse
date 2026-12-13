@@ -33,6 +33,12 @@ POST /timemachine/{plan_id} {entry?, at?, replays? (up to 20,000), seed? (19)} r
 plan on sessions built from your own recorded bars (timemachine.py), from its fired trigger
 or the entry and time given, journals one 'timemachine' call and answers the view GET
 /analysis/timemachine/{plan_id} serves. Same token, Origin rule and JSON only.
+Practice (practice.py), a replay of a past session from your own recorded bars, practice
+only: GET /replay/{symbol} (the days your tape can replay), GET /replay/{symbol}/{day}
+?until=HH:MM&interval=1m|5m (that day's bars closed by until, nothing later), GET /practice
+(practice sessions, fills, positions and R), POST /practice (start one), POST
+/practice/{session}/fill and POST /practice/fill/{id}/correct. Its fills are journal rows
+about the replay; nothing is sent anywhere. Same token, Origin rule and JSON only.
 GET /journal lists those rows and plan versions, newest first, as final strings; read-only,
 with the same token and Origin rule.
 """
@@ -52,7 +58,7 @@ from pathlib import Path
 
 from aiohttp import WSCloseCode, web
 
-from powerhouse import analysis, entries, render, timemachine
+from powerhouse import analysis, entries, practice, render, timemachine
 from powerhouse.journal import Journal
 from powerhouse.clock import NEW_YORK
 from powerhouse.mode import read_mode, trip
@@ -95,7 +101,8 @@ async def _origin(request: web.Request, handler):
     app's webview, and its CORS preflight (which carries no token) is answered here. No
     Origin: not a browser."""
     if request.method not in ("POST", "OPTIONS") and not request.path.startswith(
-            ("/analysis/", "/record/")) and request.path != "/journal":
+            ("/analysis/", "/record/", "/replay/")) and request.path not in (
+                "/journal", "/practice"):
         return await handler(request)
     origin = request.headers.get("Origin")
     if (origin is not None and origin not in TAURI) or (request.method == "OPTIONS" and not origin):
@@ -364,6 +371,63 @@ async def _timemachine(request: web.Request) -> web.Response:
         log.warning("app: timemachine %r -> %d", key[:40], status)
 
 
+async def _replay_get(request: web.Request) -> web.Response:
+    """GET /replay/{symbol} and /replay/{symbol}/{day}?until=HH:MM&interval=."""
+    data, sym, day = request.app[DATA], request.match_info["symbol"], request.match_info.get(
+        "day")
+    try:
+        if day is None:
+            got = await asyncio.to_thread(practice.days, data, sym)
+            return web.json_response({"symbol": sym.upper(), "days": got,
+                                      "label": practice.LABEL, "disclaimer": render.NOT_ADVICE})
+        model = await asyncio.to_thread(practice.replay, data, sym, day,
+                                        request.query.get("until"),
+                                        request.query.get("interval"))
+        return web.json_response(model)
+    except entries.Invalid as e:
+        return _no(400, str(e))
+
+
+async def _practice_get(request: web.Request) -> web.Response:
+    path = request.app[DATA] / "state" / "journal.db"
+    model = await asyncio.to_thread(
+        practice.view, lambda sql, args=(): render._rows(path, sql, args), datetime.now(UTC))
+    return web.json_response(model)
+
+
+async def _practice_post(request: web.Request) -> web.Response:
+    """POST /practice, /practice/{id}/fill and /practice/fill/{id}/correct."""
+    what, key = request.match_info.get("what", "start"), request.match_info.get("id", "")
+    status = 500
+    try:
+        if request.content_type != "application/json":
+            status = 415
+            return _no(415, "JSON only.")
+        try:
+            body = await request.json()
+        except ValueError:
+            status = 400
+            return _no(400, "The body is not JSON.")
+        if what == "start":
+            fn, args = practice.start, (body,)
+        else:
+            if not re.fullmatch(r"[0-9]{1,18}", key):
+                raise LookupError(key)
+            fn, args = {"fill": practice.fill, "correct": practice.correct}[what], (int(key), body)
+        out = await asyncio.to_thread(_journal_write, request.app[DATA], fn, *args)
+        status = 200
+        return web.json_response(out)
+    except entries.Invalid as e:
+        status = 400
+        return _no(400, str(e))
+    except LookupError:
+        status = 404
+        return _no(404, "No such practice fill." if what == "correct"
+                   else "No such practice session.")
+    finally:
+        log.warning("app: practice %s %r -> %d", what, key[:40], status)
+
+
 async def _push(app: web.Application) -> None:
     last = None
     while True:
@@ -414,6 +478,12 @@ async def start(data_dir: Path, prices: dict | None = None, port: int | None = N
     app.router.add_post("/alert/{id}/{what:rate}", _entries)
     app.router.add_post("/eod", _entries)
     app.router.add_post("/timemachine/{id}", _timemachine)
+    app.router.add_get("/replay/{symbol}", _replay_get)
+    app.router.add_get("/replay/{symbol}/{day}", _replay_get)
+    app.router.add_get("/practice", _practice_get)
+    app.router.add_post("/practice", _practice_post)
+    app.router.add_post("/practice/{id}/{what:fill}", _practice_post)
+    app.router.add_post("/practice/fill/{id}/{what:correct}", _practice_post)
     app.cleanup_ctx.append(_pusher)
     app.on_shutdown.append(_close_clients)
     runner = web.AppRunner(app, access_log=None, shutdown_timeout=2)
