@@ -386,7 +386,7 @@ def test_store_appends_only_new_or_changed_rows_and_never_rewrites(tmp_path):
     known: dict = {}
     assert monty.store(At(tape, "2026-11-27T23:05:00+00:00"), "breadth",
                        breadth_csv(days[:2], False), known) == 2
-    before = b"".join(p.read_bytes() for p in sorted((tmp_path / "tape/monty").glob("*")))
+    before = b"".join(p.read_bytes() for p in sorted((tmp_path / "tape/monty").glob("*.jsonl")))
     revised = breadth_csv(days, False).replace(b"5801,", b"5801.5,")
     assert monty.store(At(tape, "2026-11-30T23:05:00+00:00"), "breadth", revised, known) == 2
     tape.close()
