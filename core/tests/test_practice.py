@@ -170,7 +170,8 @@ def test_a_crypto_fill_at_the_day_end_reads_24_00(tmp_path):
     try:
         sid = practice.start(j, {"symbol": "BTC-USD", "day": "2026-11-29"})["id"]
         assert entry(j, sid, "24:00", stop=99)["time"] == "24:00"
-        assert practice.view(practice._q(j), NOW)["sessions"][0]["time"] == "24:00"
+        (s,) = practice.view(practice._q(j), NOW)["sessions"]
+        assert s["time"] == s["seen"] == "24:00"
     finally:
         j.close()
 
@@ -204,6 +205,7 @@ def test_a_new_session_on_a_watched_day_even_after_a_restart_cannot_fill_earlier
         sid = go(again, interval="5m")["id"]
         with pytest.raises(entries.Invalid, match="watched this day's replay to 12:00"):
             entry(again, sid, "11:55")
+        assert practice.view(practice._q(again), NOW)["sessions"][0]["seen"] == "12:00"
         assert entry(again, sid, "12:00", stop=101)["time"] == "12:00"
 
 
@@ -394,7 +396,7 @@ def test_the_api_takes_the_token_origin_and_json_and_refuses_in_plain_words(data
             assert r.status == 415
         async with s.get(f"{url}/practice", headers=auth) as r:
             (sess,) = (await r.json())["sessions"]
-            assert [f["qty"] for f in sess["fills"]] == [2]
+            assert [f["qty"] for f in sess["fills"]] == [2] and sess["seen"] == "11:00"
 
     writes(data, go_)
     # the day's replays and the fills, never the days list (GET /replay/TSLA)

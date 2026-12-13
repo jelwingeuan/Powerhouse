@@ -364,11 +364,13 @@ def _session(q, s: dict) -> dict:
     fills = _fills(q, s["id"])
     last = max((f["at"] for f in q("SELECT at FROM practice_fills WHERE session_id = ?",
                                    (s["id"],))), default=None)
+    seen = max((r["until"] for r in q("SELECT until FROM practice_seen WHERE symbol = ? AND"
+                                      " day = ?", (s["symbol"], s["day"]))), default=None)
     return {"id": s["id"], "ts": s["ts"], "symbol": s["symbol"], "day": s["day"],
             "interval": s["interval"],
             "setup": s["setup"] and render._say(s["setup"]),
             "note": s["note"] and render._say(s["note"]),
-            "clock": last, "time": last and _hm(s, last),
+            "clock": last, "time": last and _hm(s, last), "seen": seen and _hm(s, seen),
             "fills": [{"id": f["id"], "ts": f["ts"], "at": f["at"], "time": _hm(s, f["at"]),
                        "side": f["side"], "kind": f["kind"], "qty": f["qty"],
                        "price": f["price"], "stop": f["stop"], "target": f["target"],
@@ -377,7 +379,8 @@ def _session(q, s: dict) -> dict:
 
 
 def view(q, now: datetime) -> dict:
-    """GET /practice: practice sessions newest first, with their fills, positions and R."""
+    """GET /practice: practice sessions newest first, with their fills, positions and R, and
+    how far each one's day has been watched (seen)."""
     rows = q("SELECT * FROM practice_sessions ORDER BY id DESC LIMIT ?", (LIST_MAX,))
     return {"as_of": _utc(now), "label": LABEL, "disclaimer": render.NOT_ADVICE,
             "sessions": [_session(q, dict(s)) for s in rows]}
