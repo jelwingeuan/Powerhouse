@@ -51,6 +51,8 @@ export type Session = {
   note: string | null;
   clock: string | null;
   time: string | null;
+  /** how far the core says this day's replay has been watched, in any session; no fill goes earlier */
+  seen: string | null;
   fills: PracticeFill[];
   positions: PracticePosition[];
 };
@@ -420,8 +422,8 @@ export default function Practice() {
       .finally(() => setBusy(false));
   };
   const resume = (x: Session) => {
-    const far = seen.current.get(x.id);
-    show(x, far && (!x.time || far > x.time) ? far : x.time);
+    // the furthest of this run's memo, the day's watched clock and the last fill (HH:MM sorts as text)
+    show(x, [seen.current.get(x.id), x.seen, x.time].filter(Boolean).sort().pop() ?? null);
   };
   const step = (k: number) => {
     const at = r && ahead(r, k);
@@ -488,7 +490,7 @@ export default function Practice() {
       <p className={`meta${said?.failed ? " why" : ""}`} role={said?.failed ? "alert" : "status"}>
         {said?.text}
       </p>
-      {!s && <Start onStart={(to) => (void reload(), show(to, null))} />}
+      {!s && <Start onStart={(to) => (void reload(), show(to, to.seen))} />}
       <section>
         <h2 className="label">
           Your practice sessions <span className="aside">newest first · journal rows about replays, never edited</span>
