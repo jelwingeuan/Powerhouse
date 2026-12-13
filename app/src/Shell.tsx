@@ -8,7 +8,7 @@ import { BlindBanner, Disclaimer, Today } from "./Today";
 import type { TodayModel } from "./useToday";
 import "./shell.css";
 
-/** The sidebar, in the spec's order, on ⌘1–9 (Ctrl on Windows). */
+/** The sidebar, in the spec's order, on ⌘1–9 and ⌘0 (Ctrl on Windows). */
 export const PLACES = [
   { group: "Watch", name: "Today" },
   { group: "", name: "Your plans" },
@@ -18,6 +18,7 @@ export const PLACES = [
   { group: "Learn", name: "Journal" },
   { group: "", name: "Analysis" },
   { group: "", name: "Review" },
+  { group: "", name: "Practice" },
   { group: "System", name: "Health" },
 ] as const;
 
@@ -25,6 +26,10 @@ export const PLACES = [
 // the first time ⌘7 is pressed, so Today never pays for them.
 const KeySheet = lazy(() => import("./KeySheet"));
 const Analysis = lazy(() => import("./Analysis"));
+const Practice = lazy(() => import("./Practice"));
+
+/** A place's digit: 1–9, then 0 for the tenth. */
+const digit = (i: number) => (i + 1) % 10;
 
 export const windows = () => document.documentElement.dataset.os === "windows";
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input, textarea, select, [contenteditable]");
@@ -40,7 +45,7 @@ function Later({ name }: { name: string }) {
 }
 
 /**
- * The main window: sidebar, content, inspector. Keyboard first and instant: ⌘1–9 (Ctrl+1–9)
+ * The main window: sidebar, content, inspector. Keyboard first and instant: ⌘1–9 and ⌘0 (Ctrl+1–9, Ctrl+0)
  * go to a place with no transition (a click crossfades in 200 ms), holding ⌘ (Ctrl) shows the digits, ? lists every key,
  * J/K move through the rows of a list, Esc closes the inspector. Focusing a row that names a
  * record shows it in the inspector.
@@ -69,10 +74,10 @@ export function Shell({ model }: { model: TodayModel | null }) {
     const down = (e: KeyboardEvent) => {
       if (hold(e)) setDigits(true);
       const mod = windows() ? e.ctrlKey : e.metaKey;
-      if (mod && !e.altKey && /^[1-9]$/.test(e.key)) {
+      if (mod && !e.altKey && /^[0-9]$/.test(e.key)) {
         e.preventDefault();
         setDigits(false);
-        setAt(Number(e.key) - 1, true);
+        setAt((Number(e.key) + 9) % 10, true);
         requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
         return;
       }
@@ -126,6 +131,12 @@ export function Shell({ model }: { model: TodayModel | null }) {
         <Analysis asOf={model?.as_of ?? ""} onPlan={openPlan} />
       </Suspense>
     );
+  else if (place === "Practice")
+    body = (
+      <Suspense fallback={<p className="meta pad">Reading your practice sessions…</p>}>
+        <Practice />
+      </Suspense>
+    );
   else body = <Later name={place} />;
 
   return (
@@ -138,17 +149,17 @@ export function Shell({ model }: { model: TodayModel | null }) {
               type="button"
               className="loc"
               aria-current={i === at ? "page" : undefined}
-              aria-keyshortcuts={`${windows() ? "Control" : "Meta"}+${i + 1}`}
+              aria-keyshortcuts={`${windows() ? "Control" : "Meta"}+${digit(i)}`}
               onClick={(e) => setAt(i, e.detail === 0) /* detail 0: Enter or Space */}
             >
               <span className="key" aria-hidden="true">
-                {i + 1}
+                {digit(i)}
               </span>
               <span className="name">{p.name}</span>
               {digits && (
                 <span className="kd" aria-hidden="true">
                   {mod}
-                  {i + 1}
+                  {digit(i)}
                 </span>
               )}
             </button>

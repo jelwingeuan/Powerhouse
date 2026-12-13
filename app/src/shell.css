@@ -130,7 +130,7 @@
 .sheet-form { display: grid; gap: 12px; margin-top: 8px; }
 .field { display: grid; gap: 3px; }
 .field label, .chips > label { font-weight: 600; }
-.field input, .field textarea { font: inherit; padding: 4px 6px; border: 1px solid var(--hairline); border-radius: 5px; background: var(--content); color: var(--ink); }
+.field input, .field textarea, .field select { font: inherit; padding: 4px 6px; border: 1px solid var(--hairline); border-radius: 5px; background: var(--content); color: var(--ink); }
 .field input[data-focused], .field textarea[data-focused] { outline: 2px solid var(--accent); outline-offset: 0; }
 .field [data-invalid], .field input[aria-invalid="true"] { border-color: var(--critical); }
 .field .inline { display: flex; gap: 6px; }

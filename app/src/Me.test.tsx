@@ -135,7 +135,8 @@ describe.each(views)("%s", (_, a) => {
     const el = await show(a);
     expect(vi.mocked(coreGet)).toHaveBeenCalledWith("/analysis/me");
     const fs = frames(el);
-    expect(fs).toHaveLength(8); // equity, R-multiples, groups, excursions, entry time, overrides, calibration, ratings
+    // equity, R-multiples, groups, excursions, entry time, overrides, calibration, ratings, and practice when the core sends it
+    expect(fs).toHaveLength(a.charts?.some((c) => c.id === "me.practice") ? 9 : 8);
     for (const f of fs) {
       expect(f.textContent).toContain("AI off");
       const blank = f.dataset.state === "empty" || f.dataset.state === "hidden";
@@ -369,6 +370,29 @@ test("a journal row opens the position in the inspector with its source and age"
   const insp = screen.getByLabelText("Inspector");
   expect(insp.textContent).toContain("Sourceyour journal");
   expect(insp.textContent).toMatch(/Age\d+[smhd]/);
+});
+
+test("practice shows on its own, n only under 30, and never joins your positions", async () => {
+  const quiet = goldens["./contracts/analysis.me.quiet.json"];
+  const el = await show(quiet);
+  const f = frameOf(el, "Practice");
+  expect(f.textContent).toContain("kept out of your record");
+  expect(f.querySelector(".me-val")!.textContent).toBe("n 3 · a value needs n 30");
+  expect(f.querySelectorAll(".pv")).toHaveLength(0);
+  const mine = listed(el);
+  const many = copy(quiet);
+  const c = many.charts!.find((x) => x.id === "me.practice")!;
+  Object.assign(c, { state: "ok", n: 35 });
+  c.series[0] = { ...c.series[0], v: [100], n: [35], flag: [0] };
+  c.series[1] = { ...c.series[1], v: [6], n: [35], flag: [0] };
+  cleanup();
+  made.length = 0;
+  const el2 = await show(many);
+  const val = frameOf(el2, "Practice").querySelector(".me-val")!;
+  expect([...val.querySelectorAll(".pv")].map((v) => v.firstChild!.textContent)).toEqual(["+6.00R", "100%"]);
+  expect(val.textContent).toContain("+6.00R, your journal, 8 days old a position");
+  expect(val.textContent).toMatch(/ · n 35$/);
+  expect(listed(el2)).toBe(mine);
 });
 
 describe("calibration and the setup scorecard (scored)", () => {

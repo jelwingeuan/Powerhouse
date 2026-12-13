@@ -22,21 +22,21 @@ afterEach(() => {
   inspector.show(null);
 });
 
-test("the sidebar lists the nine places in the spec's order, Today first", () => {
+test("the sidebar lists the ten places in the spec's order, Today first", () => {
   render(<Shell model={model} />);
   const nav = screen.getByRole("navigation", { name: "Sidebar" });
-  expect(PLACES.map((p) => p.name)).toEqual(["Today", "Your plans", "Ideas", "Holdings", "Events", "Journal", "Analysis", "Review", "Health"]);
-  expect(within(nav).getAllByRole("button").map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual([...PLACES.map((_, i) => `Meta+${i + 1}`), null]);
+  expect(PLACES.map((p) => p.name)).toEqual(["Today", "Your plans", "Ideas", "Holdings", "Events", "Journal", "Analysis", "Review", "Practice", "Health"]);
+  expect(within(nav).getAllByRole("button").map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual([...PLACES.map((_, i) => `Meta+${(i + 1) % 10}`), null]);
   expect(current()).toContain("Today");
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(model.verdict.text); // Today, unchanged
 });
 
-test("⌘1–9 go to each place; the ones not built yet say so, with no data", () => {
+test("⌘1–9 and ⌘0 go to each place; the ones not built yet say so, with no data", () => {
   render(<Shell model={model} />);
   PLACES.forEach((p, i) => {
-    press(String(i + 1), { metaKey: true });
+    press(String((i + 1) % 10), { metaKey: true });
     expect(current()).toContain(p.name);
-    if (i > 1 && p.name !== "Analysis" && p.name !== "Journal") {
+    if (i > 1 && !["Analysis", "Journal", "Practice"].includes(p.name)) {
       expect(screen.getByText("Coming in a later step.")).toBeTruthy();
       expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(p.name);
       expect(screen.getByText("Analysis and education, not financial advice.")).toBeTruthy();
@@ -62,7 +62,7 @@ test("holding ⌘ shows each place's digits until it is let go", () => {
   render(<Shell model={model} />);
   expect(screen.queryByText("⌘9")).toBeNull();
   press("Meta", { metaKey: true });
-  expect(PLACES.map((_, i) => screen.getByText(`⌘${i + 1}`))).toHaveLength(9);
+  expect(PLACES.map((_, i) => screen.getByText(`⌘${(i + 1) % 10}`))).toHaveLength(10);
   act(() => void fireEvent.keyUp(window, { key: "Meta" }));
   expect(screen.queryByText("⌘9")).toBeNull();
 });
@@ -72,7 +72,7 @@ test("? opens the sheet with every key, in words with no banned verb", async () 
   press("?");
   const sheet = await screen.findByRole("dialog", undefined, { timeout: 5000 }); // a lazy chunk, slow under a full run
   const text = sheet.textContent!;
-  for (const k of ["⌘1–⌘9", "J K", "Hold ⌥", "Tab", "← →", "+ − 0", "Esc", "T", "?"]) expect(text).toContain(k);
+  for (const k of ["⌘1–⌘9, ⌘0", "J K", "Hold ⌥", "Tab", "← →", "+ − 0", "Esc", "T", "?"]) expect(text).toContain(k);
   for (const p of PLACES) expect(text).toContain(p.name);
   expect(text).not.toMatch(BANNED);
   fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));

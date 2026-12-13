@@ -829,6 +829,39 @@ function useFiltered(all: Pos[], sel: Sel) {
 }
 
 /**
+ * Practice on replays of past sessions: one group, win rate and expectancy as the core worked
+ * them out, n only under 30. Kept out of every chart above, the scorecard and calibration.
+ */
+function PracticeBars({ a, chart }: { a: Analysis; chart: Chart }) {
+  const [win, exp] = ["win_rate", "expectancy"].map((id) => chart.series.find((s) => s.id === id));
+  if (!win || !exp) return null;
+  return (
+    <ul className="me-groups">
+      {(exp.y ?? []).map((name, i) => {
+        const n = exp.n?.[i] ?? 0;
+        const [e, w] = [exp.v?.[i], win.v?.[i]];
+        const ok = n >= MIN_N && typeof e === "number" && typeof w === "number";
+        const src = pointSource(a, exp, i);
+        const ag = pointAge(a, exp, i);
+        return (
+          <li key={name} className="me-group">
+            <span className="me-name">{name}</span>
+            {ok ? (
+              <span className="me-val">
+                <Value text={signed(e, exp)} src={src} age={ag} className="strong" /> <span className="meta">a position · won </span>
+                <Value text={fmt(w, "pct", 0)} src={src} age={ag} /> <span className="meta">· n {n}</span>
+              </span>
+            ) : (
+              <span className="me-val meta">{`n ${n} · a value needs n ${MIN_N}`}</span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
  * Analysis › Me: your journal as charts, from GET /analysis/me. A brushed stretch of the
  * equity curve, a histogram bin, a group bar, a heatmap cell or points boxed or lassoed in
  * Excursions filter every other chart and the journal list; Esc or the chip clears it.
@@ -846,6 +879,7 @@ export default function Me({ a }: { a: Analysis }) {
   const words = [sel.range && `closed ${when(sel.range[0], "day", a.tz)} to ${when(sel.range[1], "day", a.tz)}`, sel.label].filter(Boolean).join(" and ");
   const cal = a.charts?.find((c) => c.id === "me.calibration" || c.kind === "reliability");
   const ratings = a.charts?.find((c) => c.id === "me.ratings");
+  const practice = a.charts?.find((c) => c.id === "me.practice");
   const clear = () => selection.set({ range: null, ids: null, label: null, from: null });
   return (
     <div className="me">
@@ -893,6 +927,11 @@ export default function Me({ a }: { a: Analysis }) {
       ) : (
         <ChartFrame analysis={a} chart={{ id: "me.ratings", title: "Alerts you rated", kind: "ratings", state: "empty", state_text: "No alerts rated yet: rate P1 and P2 alerts Useful or Noise on Today.", n: 0, series: [] }}>
           {null}
+        </ChartFrame>
+      )}
+      {practice && (
+        <ChartFrame analysis={a} chart={practice} aside="replays of past sessions · kept out of your record · not filtered by a selection">
+          <PracticeBars a={a} chart={practice} />
         </ChartFrame>
       )}
       <JournalList a={a} src={src} ps={shown} total={all.length} />
