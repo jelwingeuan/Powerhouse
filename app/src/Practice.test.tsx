@@ -127,7 +127,7 @@ test("a practice entry goes at the latest bar's close with no typed price; a ref
 });
 
 test("a new session: symbol, then a past day the core lists, then start; before the first bar no fill can go", async () => {
-  post.mockResolvedValueOnce({ ...sessions.sessions[1], id: 3, fills: [], positions: [], clock: null, time: null } as never);
+  post.mockResolvedValueOnce({ ...sessions.sessions[1], id: 3, fills: [], positions: [], clock: null, time: null, seen: null } as never);
   get.mockImplementation((path: string) =>
     Promise.resolve(path === "/practice" ? sessions : path.startsWith("/replay/TSLA/") ? { ...replay, until: replay.open, time: "09:30", bars: [], opening_range: null } : { symbol: "TSLA", days: ["2026-11-27", "2026-11-30"] }) as never,
   );
@@ -138,7 +138,19 @@ test("a new session: symbol, then a past day the core lists, then start; before 
   expect(paths()).toContain("/replay/TSLA");
   fireEvent.click(start);
   await screen.findByText(/Replay clock 09:30 · 0 bars closed/);
+  expect(paths()).toContain("/replay/TSLA/2026-11-30?interval=5m"); // a day not watched yet opens at the open
   expect(post).toHaveBeenCalledWith("/practice", { symbol: "TSLA", day: "2026-11-30", interval: "5m" });
   expect(screen.getByText("No bar has closed yet at 09:30. Next bar shows the first.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Practice entry/ })).toBeNull();
+});
+
+test("Resume, and a new session on a watched day, open where the core says the day was watched, never earlier", async () => {
+  await resume(1); // 5m, last fill 10:40; the day was watched to 11:01 in the 1m session
+  expect(paths()).toContain("/replay/TSLA/2026-11-30?interval=5m&until=11:01");
+  fireEvent.click(screen.getByRole("button", { name: "Close replay" }));
+  post.mockResolvedValueOnce({ ...sessions.sessions[1], id: 3, fills: [], positions: [], clock: null, time: null, seen: "12:00" } as never);
+  fireEvent.change(screen.getByLabelText("Symbol"), { target: { value: "tsla" } });
+  fireEvent.click(screen.getByRole("button", { name: "Show past days" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Start practice on TSLA, Mon 30 Nov" }));
+  await waitFor(() => expect(paths()).toContain("/replay/TSLA/2026-11-30?interval=5m&until=12:00"));
 });

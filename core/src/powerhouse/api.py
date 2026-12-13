@@ -35,8 +35,9 @@ or the entry and time given, journals one 'timemachine' call and answers the vie
 /analysis/timemachine/{plan_id} serves. Same token, Origin rule and JSON only.
 Practice (practice.py), a replay of a past session from your own recorded bars, practice
 only: GET /replay/{symbol} (the days your tape can replay), GET /replay/{symbol}/{day}
-?until=HH:MM&interval=1m|5m (that day's bars closed by until, nothing later), GET /practice
-(practice sessions, fills, positions and R), POST /practice (start one), POST
+?until=HH:MM&interval=1m|5m (that day's bars closed by until, nothing later; it journals how
+far that day has been watched, and no practice fill goes earlier), GET /practice (practice
+sessions, fills, positions and R), POST /practice (start one), POST
 /practice/{session}/fill and POST /practice/fill/{id}/correct. Its fills are journal rows
 about the replay; nothing is sent anywhere. Same token, Origin rule and JSON only.
 GET /journal lists those rows and plan versions, newest first, as final strings; read-only,
@@ -372,7 +373,8 @@ async def _timemachine(request: web.Request) -> web.Response:
 
 
 async def _replay_get(request: web.Request) -> web.Response:
-    """GET /replay/{symbol} and /replay/{symbol}/{day}?until=HH:MM&interval=."""
+    """GET /replay/{symbol} and /replay/{symbol}/{day}?until=HH:MM&interval= (the second
+    journals how far the day has been watched)."""
     data, sym, day = request.app[DATA], request.match_info["symbol"], request.match_info.get(
         "day")
     try:
@@ -380,7 +382,7 @@ async def _replay_get(request: web.Request) -> web.Response:
             got = await asyncio.to_thread(practice.days, data, sym)
             return web.json_response({"symbol": sym.upper(), "days": got,
                                       "label": practice.LABEL, "disclaimer": render.NOT_ADVICE})
-        model = await asyncio.to_thread(practice.replay, data, sym, day,
+        model = await asyncio.to_thread(_journal_write, data, practice.replay, sym, day,
                                         request.query.get("until"),
                                         request.query.get("interval"))
         return web.json_response(model)

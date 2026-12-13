@@ -4,16 +4,21 @@ A practice session names a symbol and a past day your tape holds in full (every 
 of the New York regular session for a US name, of the UTC day for crypto), never today. The
 replay (GET /replay/{symbol}/{day}?until=HH:MM) serves that day's bars closed by until, read
 through intraday.bars_until with until as the cut: nothing after until leaves the core, not
-the day's high or low, not its bar count. The opening range comes once it has formed.
+the day's high or low, not its bar count. The opening range comes once it has formed. Each
+replay of a day journals its until in practice_seen when it is further than that day had
+been watched, in any session: the core remembers how far each day has been watched.
 
-Practice fills are journal rows about the replay, never sent anywhere (practice_sessions and
-practice_fills, append-only like the owner's other tables). A fill's price is the close of
-the replay bar that closed at its `at`, never a price the owner types, and `at` is never
-earlier than the session's latest fill (the replay clock only moves forward). A correction
-is a new row pointing at the first, on the same clock. Positions are derived the way
-entries.positions derives real ones: 1R is the distance from the average entry to the stop
-of the first entry. Practice never touches plans, real fills or positions, the desk risk
-checks, alerts, the scorecard or calibration: none of them reads these tables.
+Practice fills are journal rows about the replay, never sent anywhere (practice_sessions,
+practice_fills and practice_seen, append-only like the owner's other tables). A fill's price
+is the close of the replay bar that closed at its `at`, never a price the owner types. The
+replay clock only moves forward: `at` is never earlier than how far its day has been
+watched, nor than the session's latest fill, so a day watched to the end can't be practised
+again from earlier. A fill's `at` counts as watched too, journalled before its price is
+told, even when the fill is then refused. A correction is a new row pointing at the first,
+on the same clock. Positions are derived the way entries.positions derives real ones: 1R is
+the distance from the average entry to the stop of the first entry. Practice never touches
+plans, real fills or positions, the desk risk checks, alerts, the scorecard or calibration:
+none of them reads these tables.
 """
 
 import re
@@ -120,17 +125,19 @@ def _cut_bars(data: Path, sym: str, coin: bool, interval: str, hours: tuple,
             if datetime.fromisoformat(b["start"]) < hours[1]]
 
 
-def replay(data_dir: Path, symbol: str, day, until=None, interval=None,
-           now: datetime | None = None) -> dict:
+def replay(j, symbol: str, day, until=None, interval=None) -> dict:
     """GET /replay/{symbol}/{day}?until=HH:MM&interval=: the day's bars closed by until (the
-    open when not given), and the opening range once formed (US names). Nothing later."""
-    data, now = Path(data_dir), now or datetime.now(UTC)
+    open when not given), and the opening range once formed (US names). Nothing later. Before
+    they leave the core, until is journalled as how far the day has been watched."""
+    data, now = j.data, j.now()
     sym, coin = _symbol(symbol)
     interval = _interval(interval)
     hours = _session_hours(data, sym, coin, day, now)
     d = hours[0].astimezone(_tz(coin)).date()
     cut = hours[0] if until is None else _clock(until, d, hours, coin, "until")
     got = _cut_bars(data, sym, coin, interval, hours, cut)
+    with j.db:
+        _watch(j, sym, d.isoformat(), cut.astimezone(UTC).isoformat(), now)
     rng = None if coin else intraday.opening_range(
         {"bars": got, "open": hours[0].isoformat()}, OR_MINUTES)
     return {"symbol": sym, "day": d.isoformat(), "interval": interval,
@@ -147,6 +154,17 @@ def replay(data_dir: Path, symbol: str, day, until=None, interval=None,
 
 def _q(j):
     return lambda sql, args=(): j.db.execute(sql, args).fetchall()
+
+
+def _watch(j, sym: str, day: str, until: str, now: datetime) -> str | None:
+    """How far sym's day had been watched (a replay's until or a fill's at, UTC), in any
+    session; until is journalled when it is further. Inside the caller's transaction."""
+    seen = j.db.execute("SELECT max(until) FROM practice_seen WHERE symbol = ? AND day = ?",
+                        (sym, day)).fetchone()[0]
+    if seen is None or until > seen:
+        j.db.execute("INSERT INTO practice_seen(ts, symbol, day, until) VALUES (?, ?, ?, ?)",
+                     (_utc(now), sym, day, until))
+    return seen
 
 
 def start(j, body) -> dict:
@@ -188,6 +206,12 @@ def _priced(j, s: dict, kind: str, side: str, body: dict) -> dict:
     if not bar:
         raise Invalid(f"No {s['interval']} bar of yours closed at {body['at']} that day: at is"
                       " a bar's close on the replay.")
+    with j.db:  # committed before at's price is told, so a refused fill still counts as watched
+        seen = _watch(j, s["symbol"], s["day"], at.isoformat(), j.now())
+        if seen and at.isoformat() < seen:
+            raise Invalid("The replay clock only moves forward: you have already watched this"
+                          f" day's replay to {_hm(s, seen)}, so a practice fill is at"
+                          f" {_hm(s, seen)} or later.")
     price = bar[0]["c"]
     stop = target = None
     if kind == "entry":
@@ -221,6 +245,13 @@ def _write(j, s: dict, row: dict) -> dict:
             " target, correction_of) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (s["id"], _utc(now), row["at"], row["side"], row["kind"], row["qty"],
              row["price"], row["stop"], row["target"], row.get("correction_of")))
+        # again under the write lock: a replay served since _priced's check can't let it through
+        seen = j.db.execute("SELECT max(until) FROM practice_seen WHERE symbol = ? AND day = ?",
+                            (s["symbol"], s["day"])).fetchone()[0]
+        if seen and row["at"] < seen:
+            raise Invalid("The replay clock only moves forward: you have already watched this"
+                          f" day's replay to {_hm(s, seen)}, so a practice fill is at"
+                          f" {_hm(s, seen)} or later.")
         held = _positions(_q(j), s)  # Invalid rolls the fill back
     return {"fill": cur.lastrowid, "session": s["id"], "at": row["at"], "time": _hm(s, row["at"]),
             "price": row["price"], "positions": held}
@@ -340,11 +371,13 @@ def _session(q, s: dict) -> dict:
     fills = _fills(q, s["id"])
     last = max((f["at"] for f in q("SELECT at FROM practice_fills WHERE session_id = ?",
                                    (s["id"],))), default=None)
+    seen = max((r["until"] for r in q("SELECT until FROM practice_seen WHERE symbol = ? AND"
+                                      " day = ?", (s["symbol"], s["day"]))), default=None)
     return {"id": s["id"], "ts": s["ts"], "symbol": s["symbol"], "day": s["day"],
             "interval": s["interval"],
             "setup": s["setup"] and render._say(s["setup"]),
             "note": s["note"] and render._say(s["note"]),
-            "clock": last, "time": last and _hm(s, last),
+            "clock": last, "time": last and _hm(s, last), "seen": seen and _hm(s, seen),
             "fills": [{"id": f["id"], "ts": f["ts"], "at": f["at"], "time": _hm(s, f["at"]),
                        "side": f["side"], "kind": f["kind"], "qty": f["qty"],
                        "price": f["price"], "stop": f["stop"], "target": f["target"],
@@ -353,7 +386,8 @@ def _session(q, s: dict) -> dict:
 
 
 def view(q, now: datetime) -> dict:
-    """GET /practice: practice sessions newest first, with their fills, positions and R."""
+    """GET /practice: practice sessions newest first, with their fills, positions and R, and
+    how far each one's day has been watched (seen)."""
     rows = q("SELECT * FROM practice_sessions ORDER BY id DESC LIMIT ?", (LIST_MAX,))
     return {"as_of": _utc(now), "label": LABEL, "disclaimer": render.NOT_ADVICE,
             "sessions": [_session(q, dict(s)) for s in rows]}

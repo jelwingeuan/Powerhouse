@@ -169,31 +169,34 @@ anywhere: practice fills are journal rows about the replay.
   is New York time for US names, UTC for crypto, the open when left out) serves that day's
   bars closed by `until` and, once its 15 minutes have closed, the opening range. It reads
   through `bars_until` with `until` as the cut, so nothing after `until` leaves the core:
-  not a later bar, not the day's high or low, not how many bars the day has.
+  not a later bar, not the day's high or low, not how many bars the day has. The core
+  remembers how far each day has been watched: every replay of a day journals its `until`
+  when it is further than before, in any session.
 - Start a session (`POST /practice {symbol, day, interval?, setup?, note?}`), then journal
   fills on it (`POST /practice/<session>/fill {kind: entry|exit, side: LONG|SHORT, qty,
   at: "10:15", stop, target?}`). `at` is a bar close on the replay, and the price is that
   bar's close: you never type a price. An entry needs a stop below it (above for a SHORT);
   an exit can't be more than is open. The replay clock only moves forward: a fill's `at`
-  is never earlier than the session's latest fill.
+  is never earlier than how far its day has been watched (the furthest `until` served or
+  `at` filled, in any session), so a day watched to the end can't be practised again from
+  earlier. A fill's `at` counts as watched even when the fill is refused.
 - A correction (`POST /practice/fill/<id>/correct {qty, at, stop?, target?}`) is a new row
   pointing at the first, on the same clock; the newest row counts. Rows are never updated or
   deleted.
 - Positions and R are derived as for your real fills: 1R is the distance from the average
   entry to the first entry's stop. `GET /practice` lists sessions with their fills,
-  positions and R. The Me tab's Practice line shows n, and from n 30 the win rate and mean R.
+  positions and R, and how far each one's day has been watched (`seen`). The Me tab's
+  Practice line shows n, and from n 30 the win rate and mean R.
 - In the app, Practice (⌘9, Ctrl+9 on Windows; Health moves to ⌘0) lists your sessions and
-  starts or resumes one. Next bar (→) and Next 5 bars (⇧→) move the replay clock forward;
+  starts or resumes one; Resume, and a new session on a day already watched, open where
+  that day was watched to. Next bar (→) and Next 5 bars (⇧→) move the replay clock forward;
   Practice entry and Practice exit go at the latest bar's close. It shows the open position
   with its R at that close, and the session's closed positions.
 
 What it does not do: it touches no plan, real fill or position; the risk checks (daily loss,
-entries a day, pdt), the scorecard, calibration, alerts and Telegram never see it. It can't
-stop you from looking at a later `until`: the core's clock is your latest fill, so a later
-bar seen before a fill, or before closing the app and resuming, can still be traded at an
-earlier close. Resume opens at the furthest bar shown in this run of the app, or at your
-latest fill. A replay is your tape, not the market's full record, and a fill at a bar's close
-ignores spread and slippage.
+entries a day, pdt), the scorecard, calibration, alerts and Telegram never see it. A replay
+is your tape, not the market's full record, and a fill at a bar's close ignores spread and
+slippage.
 
 ## Bar conventions
 
