@@ -508,7 +508,7 @@ export function TimeMachine({ id, asOf }: { id: string; asOf: string }) {
           <ChartFrame
             analysis={a!}
             chart={fan}
-            aside={`${(tm.replays ?? 0).toLocaleString("en-US")} replays · ${fan.n.toLocaleString("en-US")} paths drawn`}
+            aside={`${fmt(tm.replays ?? 0, "count", 0)} replays · ${fmt(fan.n, "count", 0)} paths drawn`}
             caption={<span>{`entry ${f(tm.entry!)} at ${clock(tm.at!, a!.tz)} · stop ${f(tm.stop!)} · target ${f(tm.target!)}`}</span>}
           >
             <Fan a={a!} chart={fan} stop={tm.stop!} target={tm.target!} />
