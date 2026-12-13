@@ -812,6 +812,77 @@
       "table": {
         "caption": "Mean R by weekday and hour"
       }
+    },
+    {
+      "id": "me.practice",
+      "title": "Practice",
+      "headline": "Practice: n 3, a value needs n 30 · replays of past sessions, kept out of your record",
+      "kind": "bars",
+      "y": {
+        "kind": "category",
+        "values": [
+          "practice"
+        ]
+      },
+      "state": "partial",
+      "state_text": "closed practice positions on replays of past sessions, in R; kept out of every other chart, the scorecard and calibration; a value shows from n 30",
+      "n": 3,
+      "series": [
+        {
+          "id": "win_rate",
+          "label": "Win rate",
+          "mark": "bar",
+          "unit": "pct",
+          "precision": 0,
+          "src": "journal",
+          "y": [
+            "practice"
+          ],
+          "v": [
+            null
+          ],
+          "n": [
+            3
+          ],
+          "asof": [
+            "2026-11-22T18:00:00+00:00"
+          ],
+          "srcs": null,
+          "flag": [
+            3
+          ],
+          "note": "a value needs n 30"
+        },
+        {
+          "id": "expectancy",
+          "label": "Expectancy, mean R",
+          "mark": "bar",
+          "unit": "r",
+          "precision": 2,
+          "src": "journal",
+          "y": [
+            "practice"
+          ],
+          "v": [
+            null
+          ],
+          "n": [
+            3
+          ],
+          "asof": [
+            "2026-11-22T18:00:00+00:00"
+          ],
+          "srcs": null,
+          "flag": [
+            3
+          ],
+          "note": "a value needs n 30"
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "Practice"
+      }
     }
   ],
   "explain": {

@@ -154,9 +154,23 @@ def regular(data, mp):
 
 
 def quiet(data, mp):
-    """Six closed positions, no stated %, no alerts: every group under n 30."""
+    """Six closed positions, no stated %, no alerts, three closed practice positions: every
+    group under n 30."""
     feeds(data, **OK)
-    return build(data, mp, 6, prob=False, rated=False, overrides=False)
+    build(data, mp, 6, prob=False, rated=False, overrides=False)
+    with contextlib.closing(Journal(data)) as j, j.db:
+        for k, (stop, out) in enumerate(((99, 102), (99, 98.5), (101, 99))):
+            ts = f"2026-11-2{k}T18:00:00+00:00"
+            sid = j.db.execute("INSERT INTO practice_sessions(ts, symbol, day, interval, setup)"
+                               f" VALUES (?, 'S01', '2026-10-1{k}', '5m', 'breakout')",
+                               (ts,)).lastrowid
+            side = "SHORT" if stop > 100 else "LONG"
+            for kind, at, price in (("entry", "15:00", 100), ("exit", "16:00", out)):
+                j.db.execute("INSERT INTO practice_fills(session_id, ts, at, side, kind, qty,"
+                             " price, stop) VALUES (?, ?, ?, ?, ?, 10, ?, ?)",
+                             (sid, ts, f"2026-10-1{k}T{at}:00+00:00", side, kind, price,
+                              stop if kind == "entry" else None))
+    return data
 
 
 def blind(data, mp):
@@ -365,6 +379,14 @@ def test_the_ratings_headline_shows_no_split_under_n_30(tmp_path):
                                  NOW.date() - timedelta(days=5), NOW.date())
     assert c["headline"] == "40 alerts, n 12 rated · a share needs n 30 rated"
     assert "useful" not in c["headline"] and "noise" not in c["headline"]
+
+
+def test_practice_has_its_own_line_and_stays_out_of_the_real_charts():
+    model = golden("quiet")
+    p = chart(model, "me.practice")
+    assert p["n"] == 3 and p["headline"].startswith("Practice: n 3, a value needs n 30")
+    assert chart(model, "me.equity")["n"] == len(model["rows"]["id"]) == 6
+    assert chart(model, "me.setups")["n"] == 6
 
 
 def test_cold_and_blind_are_honest():

@@ -1,0 +1,125 @@
+{
+  "as_of": "2026-12-01T14:42:07+00:00",
+  "label": "A replay of a past session from your own recorded bars, practice only.",
+  "disclaimer": "Analysis and education, not financial advice.",
+  "sessions": [
+    {
+      "id": 2,
+      "ts": "2026-12-01T13:42:12+00:00",
+      "symbol": "TSLA",
+      "day": "2026-11-30",
+      "interval": "1m",
+      "setup": null,
+      "note": null,
+      "clock": "2026-11-30T16:01:00+00:00",
+      "time": "11:01",
+      "fills": [
+        {
+          "id": 4,
+          "ts": "2026-12-01T13:42:13+00:00",
+          "at": "2026-11-30T16:01:00+00:00",
+          "time": "11:01",
+          "side": "SHORT",
+          "kind": "entry",
+          "qty": 3.0,
+          "price": 109.0,
+          "stop": 110.1,
+          "target": null,
+          "correction_of": null
+        }
+      ],
+      "positions": [
+        {
+          "session": 2,
+          "symbol": "TSLA",
+          "day": "2026-11-30",
+          "setup": "no setup",
+          "side": "SHORT",
+          "state": "open",
+          "opened": "2026-11-30T16:01:00+00:00",
+          "closed": null,
+          "closed_ts": null,
+          "open_qty": 3.0,
+          "qty": 3.0,
+          "avg_entry": 109.0,
+          "avg_exit": null,
+          "stop": 110.1,
+          "target": null,
+          "one_r": 1.1,
+          "r": null,
+          "note": null,
+          "fill_ids": [
+            4
+          ],
+          "practice": true
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "ts": "2026-12-01T13:42:08+00:00",
+      "symbol": "TSLA",
+      "day": "2026-11-30",
+      "interval": "5m",
+      "setup": "orb",
+      "note": "first try at the range",
+      "clock": "2026-11-30T15:40:00+00:00",
+      "time": "10:40",
+      "fills": [
+        {
+          "id": 2,
+          "ts": "2026-12-01T13:42:10+00:00",
+          "at": "2026-11-30T15:00:00+00:00",
+          "time": "10:00",
+          "side": "LONG",
+          "kind": "entry",
+          "qty": 8.0,
+          "price": 102.9,
+          "stop": 101.5,
+          "target": 106.0,
+          "correction_of": 1
+        },
+        {
+          "id": 3,
+          "ts": "2026-12-01T13:42:11+00:00",
+          "at": "2026-11-30T15:40:00+00:00",
+          "time": "10:40",
+          "side": "LONG",
+          "kind": "exit",
+          "qty": 8.0,
+          "price": 106.9,
+          "stop": null,
+          "target": null,
+          "correction_of": null
+        }
+      ],
+      "positions": [
+        {
+          "session": 1,
+          "symbol": "TSLA",
+          "day": "2026-11-30",
+          "setup": "orb",
+          "side": "LONG",
+          "state": "closed",
+          "opened": "2026-11-30T15:00:00+00:00",
+          "closed": "2026-11-30T15:40:00+00:00",
+          "closed_ts": "2026-12-01T13:42:11+00:00",
+          "open_qty": 0.0,
+          "qty": 8.0,
+          "avg_entry": 102.9,
+          "avg_exit": 106.9,
+          "stop": 101.5,
+          "target": 106.0,
+          "one_r": 1.4,
+          "r": 2.8571,
+          "note": null,
+          "fill_ids": [
+            2,
+            3
+          ],
+          "practice": true
+        }
+      ]
+    }
+  ]
+}

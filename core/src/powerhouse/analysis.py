@@ -25,7 +25,7 @@ import statistics
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
-from powerhouse import bars, collectors, desk, entries, intraday, render, triggers
+from powerhouse import bars, collectors, desk, entries, intraday, practice, render, triggers
 from powerhouse import timemachine as timemachine_mod
 from powerhouse.clock import NEW_YORK, add_trading_days
 from powerhouse.collectors import monty
@@ -1311,8 +1311,9 @@ def _bars(cid: str, title: str, word: str, rows: list, key, empty: str,
     if scorecard:
         lo, hi, edge, real = [], [], [], []
         for g in gs:
-            # Practice positions (D6) never count toward an edge; no row carries the tag
-            # yet, so this check leaves every position in today.
+            # Practice positions (practice.positions, tagged practice: True) never count
+            # toward an edge. me() keeps them out of the real charts' rows; this is the
+            # second lock.
             rs = [r["r"] for r in rows if key(r) == g[0] and not r.get("practice")]
             a, b = _interval(rs) if len(rs) >= MIN_N else (None, None)
             lo.append(a)
@@ -1660,12 +1661,35 @@ def _hours(rows: list) -> dict:
             "markers": [], "table": {"caption": "Mean R by weekday and hour"}}
 
 
+NO_PRACTICE = "No practice positions yet · practice on a replay of a past session"
+
+
+def _practice(q, frm: date, to: date) -> dict:
+    """Closed practice positions, by the New York day their closing fill was journalled:
+    n, win rate and mean R as one group, a value from n MIN_N. Never in another chart."""
+    rows = [{"r": p["r"], "asof": render._ts(p["closed_ts"]).astimezone(UTC).isoformat(
+        timespec="seconds"), "practice": True} for p in practice.positions(q)
+        if p["r"] is not None and frm <= render._ts(p["closed_ts"]).astimezone(
+            NEW_YORK).date() <= to]
+    c = _bars("me.practice", "Practice", "group", rows, lambda r: "practice", NO_PRACTICE)
+    if rows:
+        g = _group(rows, lambda r: "practice")[0]
+        c["headline"] = (f"Practice: mean {_rr(g[3])}, {g[2]}% won, n {g[1]}" if g[3] is not None
+                         else f"Practice: n {g[1]}, a value needs n {MIN_N}") + \
+            " · replays of past sessions, kept out of your record"
+    c["state_text"] = "closed practice positions on replays of past sessions, in R; kept out" \
+        f" of every other chart, the scorecard and calibration; a value shows from n {MIN_N}"
+    c["table"] = {"caption": "Practice"}
+    return c
+
+
 def me(data_dir: Path, now: datetime, frm: date | None = None, to: date | None = None) -> dict:
     """The me view: your own record from your journal, closed positions in R. Equity and
     drawdown, R-multiples, MAE/MFE, win rate and expectancy by setup, skill and posture at
     entry (by setup with a bootstrap interval and the edge rule), gate overrides against
     outcome, calibration of posture calls and Time Machine forecasts, alerts rated Useful or
-    Noise, and entry hours. Every group carries its n and no value under n 30. rows: one
+    Noise, entry hours, and practice positions on their own (never in the other charts).
+    Every group carries its n and no value under n 30. rows: one
     per closed position, newest first, for the linked journal list, as columns (the
     contract's shape: {key: [value per position]}). Private: the owner's R
     curve is served to the app on loopback only."""
@@ -1687,6 +1711,7 @@ def me(data_dir: Path, now: datetime, frm: date | None = None, to: date | None =
         tm = _forecasts(data, q, frm, to, now)
         calibration = _calibration(q, frm, to, p_said, tm)
         alerts, alerts_asof = _ratings(data, q, frm, to)
+        prac = _practice(q, frm, to)
         rated = q("SELECT max(ts) FROM alert_ratings")
         ex = q("SELECT source, max(ts) AS ts FROM excursions WHERE n > 0 GROUP BY source"
                " ORDER BY source")
@@ -1746,7 +1771,7 @@ def me(data_dir: Path, now: datetime, frm: date | None = None, to: date | None =
         _bars("me.skills", "By skill", "skill", scored, lambda r: r["skill"],
               "No plan names a skill yet · add skill: to a plan in plans.yaml" if scored
               else NO_CLOSED),
-        overrides, calibration, alerts, _hours(scored)]
+        overrides, calibration, alerts, _hours(scored), prac]
     model = envelope("me", now, frm, to, render._banner(status, lag), sources, charts)
     keys = ("id", "plan_id", "symbol", "side", "setup", "skill", "regime", "opened", "closed",
             "r", "mae_r", "mfe_r", "gate_override", "entered", "note", "state", "src",

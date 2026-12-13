@@ -21,7 +21,7 @@ credentials.
 | Time Machine | Replays your plan 10,000 times on sessions built from your own recorded bars of the symbol, plus your trigger's rule on each of those past sessions (`core/src/powerhouse/timemachine.py`). A simulation, not a prediction. | Needs 20 full sessions of your own recorded bars before the plan's day (it uses the last 60); half days and gappy days are left out. 5-minute bars only. | built |
 | Calibration | Checks the Time Machine's stated odds against what your tape did next, by 10-point bucket, with a Brier score (Me tab, beside the posture calls). | A bucket shows a rate from n 30, the Brier score from 30 scored forecasts. A forecast that hit neither side, one stated after a side was hit, or one with a gap on your tape is counted, not scored; one still pending is never estimated. | built |
 | Setup scorecard | Win rate and mean R by setup, with a 95% bootstrap interval on mean R and an edge flag (Me tab, By setup). | An edge is shown only from 30 closed positions in a setup with the whole interval above 0. It describes your own past results, not what comes next. | built |
-| Practice | Paper practice on replayed sessions. | | planned |
+| Practice | Paper practice on a replay of a past session from your own recorded bars: you step the replay clock forward and journal practice entries and exits, priced at the replay bar's close (`core/src/powerhouse/practice.py`). Practice only. | Past days your tape holds in full, never today. Its positions show only on the Me tab's Practice line, never in your record, the scorecard, calibration, the risk checks, alerts or Telegram. | built |
 | Scanner | Finds watchlist names that match your setup. | | planned |
 | Filings | Intraday SEC filings for your names. | | planned |
 
@@ -154,7 +154,46 @@ next.
   mean R from 10,000 bootstrap resamples (seed 19, so the same record gives the same
   interval). The edge rule: a setup shows an edge only with at least 30 closed positions and
   the whole interval above 0R. Fewer positions, or an interval that reaches 0, and no edge is
-  shown. Practice positions will never count toward an edge once practice mode tags them.
+  shown. Practice positions never count toward an edge: they are tagged practice and kept
+  out of the scorecard.
+
+## Practice
+
+A replay of a past session from your own recorded bars, practice only. Nothing is sent
+anywhere: practice fills are journal rows about the replay.
+
+- Days: `GET /replay/<symbol>` lists the past days your tape can replay: New York sessions
+  with every 5-minute bar (a half day counts), or full UTC days for crypto. Today never
+  replays, and neither does a day with a gap.
+- The replay: `GET /replay/<symbol>/<day>?until=10:15&interval=5m` (`1m` or `5m`; `until`
+  is New York time for US names, UTC for crypto, the open when left out) serves that day's
+  bars closed by `until` and, once its 15 minutes have closed, the opening range. It reads
+  through `bars_until` with `until` as the cut, so nothing after `until` leaves the core:
+  not a later bar, not the day's high or low, not how many bars the day has.
+- Start a session (`POST /practice {symbol, day, interval?, setup?, note?}`), then journal
+  fills on it (`POST /practice/<session>/fill {kind: entry|exit, side: LONG|SHORT, qty,
+  at: "10:15", stop, target?}`). `at` is a bar close on the replay, and the price is that
+  bar's close: you never type a price. An entry needs a stop below it (above for a SHORT);
+  an exit can't be more than is open. The replay clock only moves forward: a fill's `at`
+  is never earlier than the session's latest fill.
+- A correction (`POST /practice/fill/<id>/correct {qty, at, stop?, target?}`) is a new row
+  pointing at the first, on the same clock; the newest row counts. Rows are never updated or
+  deleted.
+- Positions and R are derived as for your real fills: 1R is the distance from the average
+  entry to the first entry's stop. `GET /practice` lists sessions with their fills,
+  positions and R. The Me tab's Practice line shows n, and from n 30 the win rate and mean R.
+- In the app, Practice (⌘9, Ctrl+9 on Windows; Health moves to ⌘0) lists your sessions and
+  starts or resumes one. Next bar (→) and Next 5 bars (⇧→) move the replay clock forward;
+  Practice entry and Practice exit go at the latest bar's close. It shows the open position
+  with its R at that close, and the session's closed positions.
+
+What it does not do: it touches no plan, real fill or position; the risk checks (daily loss,
+entries a day, pdt), the scorecard, calibration, alerts and Telegram never see it. It can't
+stop you from looking at a later `until`: the core's clock is your latest fill, so a later
+bar seen before a fill, or before closing the app and resuming, can still be traded at an
+earlier close. Resume opens at the furthest bar shown in this run of the app, or at your
+latest fill. A replay is your tape, not the market's full record, and a fill at a bar's close
+ignores spread and slippage.
 
 ## Bar conventions
 

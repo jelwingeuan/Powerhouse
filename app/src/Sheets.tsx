@@ -64,7 +64,7 @@ function useWrite(onDone: (said: string) => void) {
   return { busy, why, run };
 }
 
-const number = (s: string) => (/^\s*\d[\d,]*(\.\d+)?\s*$|^\s*\.\d+\s*$/.test(s) ? Number(s.replace(/[,\s]/g, "")) : NaN);
+export const number = (s: string) => (/^\s*\d[\d,]*(\.\d+)?\s*$|^\s*\.\d+\s*$/.test(s) ? Number(s.replace(/[,\s]/g, "")) : NaN);
 const pad = (n: number) => String(n).padStart(2, "0");
 const localNow = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
@@ -80,7 +80,7 @@ export function fillTime(s: string, now = new Date()): string | null {
 
 type Field = { value: string; set: (v: string) => void; error?: string };
 
-function Typed({ label, hint, f, area = false, autoFocus = false, isRequired = false }: { label: string; hint?: string; f: Field; area?: boolean; autoFocus?: boolean; isRequired?: boolean }) {
+export function Typed({ label, hint, f, area = false, autoFocus = false, isRequired = false }: { label: string; hint?: string; f: Field; area?: boolean; autoFocus?: boolean; isRequired?: boolean }) {
   return (
     <TextField className="field" value={f.value} onChange={f.set} isInvalid={!!f.error} autoFocus={autoFocus} isRequired={isRequired}>
       <Label>{label}</Label>

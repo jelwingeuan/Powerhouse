@@ -29,6 +29,10 @@ export const recordFill = (plan: string, f: Fill) => invoke<void>("core_took_it"
  *  the Time Machine view after the run, refused or not, or the core's reason. */
 export const runTimeMachine = (plan: string) => invoke<string>("core_timemachine", { plan }).then((body) => JSON.parse(body) as Analysis);
 
+/** A practice write (POST /practice, /practice/{session}/fill, /practice/fill/{id}/correct):
+ *  journal rows about a replay of a past session, sent nowhere else. The core's JSON, or its reason. */
+export const practice = <T>(path: string, body: object) => invoke<string>("core_practice", { path, body: JSON.stringify(body) }).then((r) => JSON.parse(r) as T);
+
 export const recordSkip = (plan: string, reason: string | null) => invoke<void>("core_skip", { plan, reason });
 
 /** The end-of-day sheet's answers, the label of record. Unanswered ones are left out. */

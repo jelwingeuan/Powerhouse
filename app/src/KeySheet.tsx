@@ -4,7 +4,7 @@ import { PLACES, windows } from "./Shell";
 /** Every key the app answers, for the ? sheet. */
 function keys(mod: string): [string, string][] {
   return [
-    [`${mod}1–${mod}9`.replace("Ctrl+1–Ctrl+9", "Ctrl+1–9"), `${PLACES.map((p) => p.name).join(", ")}. Hold ${mod.replace("+", "")} to see the digits.`],
+    [`${mod}1–${mod}9, ${mod}0`.replace("Ctrl+1–Ctrl+9", "Ctrl+1–9"), `${PLACES.map((p) => p.name).join(", ")}. Hold ${mod.replace("+", "")} to see the digits.`],
     ["J K", "Next and previous row in a list; a row with a record opens it in the inspector"],
     [windows() ? "Hold Alt" : "Hold ⌥", "Source and age beside every number"],
     ["Tab", "Into a chart: the crosshair starts on the newest point and reads value, source and age"],
