@@ -1422,6 +1422,55 @@
       "table": {
         "caption": "Mean R by weekday and hour"
       }
+    },
+    {
+      "id": "me.practice",
+      "title": "Practice",
+      "headline": "No practice positions yet · practice on a replay of a past session",
+      "kind": "bars",
+      "y": {
+        "kind": "category",
+        "values": []
+      },
+      "state": "empty",
+      "state_text": "closed practice positions on replays of past sessions, in R; kept out of every other chart, the scorecard and calibration; a value shows from n 30",
+      "n": 0,
+      "series": [
+        {
+          "id": "win_rate",
+          "label": "Win rate",
+          "mark": "bar",
+          "unit": "pct",
+          "precision": 0,
+          "src": "journal",
+          "y": [],
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "a value needs n 30"
+        },
+        {
+          "id": "expectancy",
+          "label": "Expectancy, mean R",
+          "mark": "bar",
+          "unit": "r",
+          "precision": 2,
+          "src": "journal",
+          "y": [],
+          "v": [],
+          "n": [],
+          "asof": [],
+          "srcs": null,
+          "flag": null,
+          "note": "a value needs n 30"
+        }
+      ],
+      "markers": [],
+      "table": {
+        "caption": "Practice"
+      }
     }
   ],
   "explain": {
