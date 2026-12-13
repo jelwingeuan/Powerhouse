@@ -132,7 +132,8 @@
 .field label, .chips > label { font-weight: 600; }
 .field input, .field textarea, .field select { font: inherit; padding: 4px 6px; border: 1px solid var(--hairline); border-radius: 5px; background: var(--content); color: var(--ink); }
 .field input[data-focused], .field textarea[data-focused] { outline: 2px solid var(--accent); outline-offset: 0; }
-.field [data-invalid], .field input[aria-invalid="true"] { border-color: var(--critical); }
+/* A field error is ink, not red (red is only for a P0, a failed gate or a stop breach); its words say why. */
+.field [data-invalid], .field input[aria-invalid="true"] { border-color: var(--ink); }
 .field .inline { display: flex; gap: 6px; }
 .field .inline input { flex: 1; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
