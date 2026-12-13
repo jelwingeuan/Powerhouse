@@ -232,6 +232,21 @@ def test_a_later_fill_counts_as_watched_even_one_refused_after_telling_its_price
     assert seen(j)[-1] == "2026-11-30T18:00:00+00:00"
 
 
+def test_a_replay_served_between_a_fills_check_and_its_write_still_refuses_it(j, monkeypatch):
+    sid = go(j)["id"]
+    checked = practice._priced
+
+    def then_a_peek(*args):
+        row = checked(*args)
+        practice.replay(j, "TSLA", DAY.isoformat(), "11:00")
+        return row
+
+    monkeypatch.setattr(practice, "_priced", then_a_peek)
+    with pytest.raises(entries.Invalid, match="watched this day's replay to 11:00"):
+        entry(j, sid, "10:00", stop=101)
+    assert j.db.execute("SELECT count(*) FROM practice_fills").fetchone()[0] == 0
+
+
 def test_an_entry_needs_a_stop_on_the_right_side_and_an_exit_none(j):
     sid = go(j)["id"]
     with pytest.raises(entries.Invalid, match="needs a stop"):

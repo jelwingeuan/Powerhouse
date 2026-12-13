@@ -245,6 +245,13 @@ def _write(j, s: dict, row: dict) -> dict:
             " target, correction_of) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (s["id"], _utc(now), row["at"], row["side"], row["kind"], row["qty"],
              row["price"], row["stop"], row["target"], row.get("correction_of")))
+        # again under the write lock: a replay served since _priced's check can't let it through
+        seen = j.db.execute("SELECT max(until) FROM practice_seen WHERE symbol = ? AND day = ?",
+                            (s["symbol"], s["day"])).fetchone()[0]
+        if seen and row["at"] < seen:
+            raise Invalid("The replay clock only moves forward: you have already watched this"
+                          f" day's replay to {_hm(s, seen)}, so a practice fill is at"
+                          f" {_hm(s, seen)} or later.")
         held = _positions(_q(j), s)  # Invalid rolls the fill back
     return {"fill": cur.lastrowid, "session": s["id"], "at": row["at"], "time": _hm(s, row["at"]),
             "price": row["price"], "positions": held}
