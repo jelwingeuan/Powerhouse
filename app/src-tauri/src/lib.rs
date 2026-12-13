@@ -298,12 +298,16 @@ async fn core_timemachine(plan: String) -> Result<String, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// One GET of an analysis view, a record (/record/{ref}) or the journal list: the JSON body
+/// One GET of an analysis view, a record (/record/{ref}), the journal list, a practice replay
+/// (/replay/{symbol}[/{day}?until=HH:MM]) or the practice list (/practice): the JSON body
 /// on 200, else a plain reason. Reads only.
 fn get_from(port: u16, token: &str, path: &str) -> Result<String, String> {
     // Visible ASCII only: a space, CR or LF could add a second request that inherits the token.
-    let allowed =
-        path.starts_with("/analysis/") || path.starts_with("/record/") || path == "/journal";
+    let allowed = path.starts_with("/analysis/")
+        || path.starts_with("/record/")
+        || path.starts_with("/replay/")
+        || path == "/journal"
+        || path == "/practice";
     // No dot segments either: /record/../today must not reach another route.
     let dots = path
         .split('/')
@@ -327,6 +331,45 @@ async fn core_get(path: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (token, port) = core_link().map_err(|_| NOT_REACHABLE.to_string())?;
         get_from(port, &token, &path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// A practice write: /practice (start), /practice/{session}/fill or
+/// /practice/fill/{id}/correct, nothing else. Its rows are about a replay of a past session
+/// and are sent nowhere; the core checks the body.
+fn practice_path(path: &str) -> Result<(), String> {
+    let digits = |s: &str| !s.is_empty() && s.len() <= 18 && s.bytes().all(|b| b.is_ascii_digit());
+    let seg: Vec<&str> = path.split('/').collect();
+    let ok = match seg.as_slice() {
+        ["", "practice"] => true,
+        ["", "practice", id, "fill"] => digits(id),
+        ["", "practice", "fill", id, "correct"] => digits(id),
+        _ => false,
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("{path} is not a practice path"))
+    }
+}
+
+/// One practice write: the core's JSON answer, else its reason.
+fn practice_to(port: u16, token: &str, path: &str, body: &str) -> Result<String, String> {
+    practice_path(path)?;
+    match send(port, token, path, body, 5)? {
+        (200, b) => String::from_utf8(b).map_err(|_| NO_ANSWER.to_string()),
+        (status @ (401 | 403), _) => Err(reason(status)),
+        (status, b) => Err(said(&b).unwrap_or_else(|| format!("the core answered {status}"))),
+    }
+}
+
+#[tauri::command]
+async fn core_practice(path: String, body: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (token, port) = core_link().map_err(|_| NOT_REACHABLE.to_string())?;
+        practice_to(port, &token, &path, &body)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -439,6 +482,7 @@ pub fn run() {
             core_skip,
             core_eod,
             core_timemachine,
+            core_practice,
             open_main,
             quit,
             tray::tray_update
@@ -621,6 +665,30 @@ mod tests {
         assert_eq!(replay_at(port, "t0k", "P-9"), Err("No such plan.".into()));
         core.join().unwrap();
         assert!(replay_at(port, "t0k", "../x").unwrap_err().contains("not a plan id"));
+    }
+
+    #[test]
+    fn practice_reads_and_writes_reach_only_their_own_paths() {
+        let (port, core) = serve("HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\n{\"id\":1}");
+        assert_eq!(practice_to(port, "t0k", "/practice", "{}"), Ok(r#"{"id":1}"#.into()));
+        assert!(core.join().unwrap().starts_with("POST /practice HTTP/1.1\r\n"));
+        for ok in ["/practice/7/fill", "/practice/fill/7/correct"] {
+            assert!(practice_path(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "/practice/x/fill",
+            "/practice/7/fill/",
+            "/practice/fill/7",
+            "/practice/../ack/1",
+            "/plan/P-1/took-it",
+            "/practice/7/fill HTTP/1.1\r\nX: 1",
+        ] {
+            assert!(practice_to(1, "t0k", bad, "{}").unwrap_err().contains("not a practice path"));
+        }
+        assert_eq!(get_from(1, "t0k", "/practice"), Err(NOT_REACHABLE.into()));
+        assert_eq!(get_from(1, "t0k", "/replay/TSLA/2026-11-30?until=10:00"), Err(NOT_REACHABLE.into()));
+        assert!(get_from(1, "t0k", "/replay/../today").is_err());
+        assert!(get_from(1, "t0k", "/practicex").unwrap_err().contains("not an analysis view"));
     }
 
     #[test]
