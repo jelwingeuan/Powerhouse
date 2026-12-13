@@ -106,6 +106,24 @@
       },
       "expires": null,
       "note": null
+    },
+    "timemachine": {
+      "label": "your tape",
+      "feed": "Time Machine forecasts against your 5-minute bars",
+      "as_of": null,
+      "received": null,
+      "age": null,
+      "limit": null,
+      "ring": 1.0,
+      "state": "no data",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": "no Time Machine forecast scored yet"
     }
   },
   "charts": [
@@ -667,7 +685,7 @@
     {
       "id": "me.setups",
       "title": "By setup",
-      "headline": "No setup has n 30 yet · most is breakout, n 18",
+      "headline": "No setup has n 30 yet · most is breakout, n 18 · no setup shows an edge yet (needs n 30 and an interval above 0)",
       "kind": "bars",
       "y": {
         "kind": "category",
@@ -679,7 +697,7 @@
         ]
       },
       "state": "partial",
-      "state_text": "win rate and mean R of closed positions; a group shows a value from n 30",
+      "state_text": "win rate and mean R of closed positions; a group shows a value from n 30; edge: n 30 and a 95% bootstrap interval on mean R above 0",
       "n": 40,
       "series": [
         {
@@ -760,7 +778,25 @@
             3,
             3
           ],
-          "note": "a value needs n 30"
+          "note": "a value needs n 30",
+          "lo": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "hi": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "edge": [
+            false,
+            false,
+            false,
+            false
+          ]
         }
       ],
       "markers": [],
@@ -1020,7 +1056,7 @@
       "headline": "Stale · last posture call Fri 27 Nov · Stated 60–69%: held 56%, n 102 · 1 of 4 buckets under n 30, hidden",
       "kind": "reliability",
       "state": "partial",
-      "state_text": "posture calls only, % stated by code, never by the AI; held: SPY's +5 close on the verdict's side · 4 pending, never estimated",
+      "state_text": "posture calls, % stated by code, never by the AI; held: SPY's +5 close on the verdict's side · 4 pending, never estimated",
       "n": 246,
       "series": [
         {

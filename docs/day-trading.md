@@ -19,7 +19,8 @@ credentials.
 | Entry window | A close before `no_entries_before` (09:45) or after `no_entries_after` (15:30) is not a trigger; past the cutoff with none, the setup expires. | Moves up with a 1 p.m. half day. Not for crypto. | built |
 | Flat by | A P1 alert at your `flat_by` time on a day you marked Took It. | Moves up 3 hours on a 1 p.m. half day. US names only. | built |
 | Time Machine | Replays your plan 10,000 times on sessions built from your own recorded bars of the symbol, plus your trigger's rule on each of those past sessions (`core/src/powerhouse/timemachine.py`). A simulation, not a prediction. | Needs 20 full sessions of your own recorded bars before the plan's day (it uses the last 60); half days and gappy days are left out. 5-minute bars only. | built |
-| Calibration | Checks stated probabilities against what happened. | | planned |
+| Calibration | Checks the Time Machine's stated odds against what your tape did next, by 10-point bucket, with a Brier score (Me tab, beside the posture calls). | A bucket shows a rate from n 30, the Brier score from 30 scored forecasts. A forecast that hit neither side, one stated after a side was hit, or one with a gap on your tape is counted, not scored; one still pending is never estimated. | built |
+| Setup scorecard | Win rate and mean R by setup, with a 95% bootstrap interval on mean R and an edge flag (Me tab, By setup). | An edge is shown only from 30 closed positions in a setup with the whole interval above 0. It describes your own past results, not what comes next. | built |
 | Practice | Paper practice on replayed sessions. | | planned |
 | Scanner | Finds watchlist names that match your setup. | | planned |
 | Filings | Intraday SEC filings for your names. | | planned |
@@ -130,6 +131,30 @@ as a call, so its stated odds can be scored later.
 - A trigger on 1-minute bars can't be the entry: give the entry and its 5-minute bar's close.
 - Each run is journalled. Its odds (target before stop, of the replays that hit one) count as
   a forecast only for the first run of a plan version and entry, made before the replay's end.
+
+## Calibration and the setup scorecard
+
+Both live on the Me tab and describe your own record: analysis, not a forecast of what comes
+next.
+
+- Calibration: once a Time Machine forecast's replay end has passed, your own 5-minute bars
+  after the entry bar, up to that end and as your tape held them then, say what happened:
+  the target first, the stop first (a bar touching both counts as the stop, as in the
+  replays) or neither. Neither is outside the forecast (it was about which side came first)
+  and is counted, not scored. A forecast whose end has not passed is pending and never
+  estimated. One with a bar missing before a side was hit, or a tape that stops short of the
+  end, has a gap: counted, not scored, and final, since the tape as it stood at the end does
+  not change. One journalled after the bar that hit a side had closed was stated in
+  hindsight: counted, not scored, so running only plans that already worked can't flatter
+  the score. Forecasts sit in 10-point buckets of their stated odds beside the posture
+  calls; a bucket shows how often the target came first only from n 30. The Brier score is
+  the mean of (stated odds - outcome) squared, with the outcome 1 for target first: 0 is
+  perfect and 0.25 is what always saying 50% scores. It shows from 30 scored forecasts.
+- Setup scorecard: for each setup with 30 or more closed positions, a 95% interval on its
+  mean R from 10,000 bootstrap resamples (seed 19, so the same record gives the same
+  interval). The edge rule: a setup shows an edge only with at least 30 closed positions and
+  the whole interval above 0R. Fewer positions, or an interval that reaches 0, and no edge is
+  shown. Practice positions will never count toward an edge once practice mode tags them.
 
 ## Bar conventions
 

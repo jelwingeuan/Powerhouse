@@ -53,6 +53,11 @@ export type Series = {
   flag?: number[] | null;
   /** A histogram's bin width, with its low edges in x. */
   w?: number;
+  /** The setup scorecard's 95% bootstrap interval on mean R, per point; null under n 30. */
+  lo?: (number | null)[];
+  hi?: (number | null)[];
+  /** True only from n 30 with the interval's low end above 0. */
+  edge?: boolean[];
 };
 
 export type Marker = {

@@ -26,7 +26,10 @@ export function valueText(s: Series, i: number): string {
   return n === undefined ? text : `${text} · n ${n}`;
 }
 
-type Row = { at: string; what: string; value: string; source: string; age: string };
+type Row = { at: string; what: string; value: string; source: string; age: string; lo?: string; hi?: string; edge?: string };
+
+/** A 95% interval end, at the core's 2 places, under n 30 never shown. */
+const end = (s: Series, e: (number | null)[] | undefined, i: number) => ((s.n?.[i] ?? 0) < MIN_N || e?.[i] == null ? "—" : signed(e[i]!, { ...s, precision: 2 }));
 
 /** One row per point and per marker. Source and Age are always there and can't be hidden. */
 export function tableRows(a: Analysis, chart: Chart): Row[] {
@@ -39,6 +42,7 @@ export function tableRows(a: Analysis, chart: Chart): Row[] {
       value: valueText(s, i),
       source: pointSource(a, s, i),
       age: pointAge(a, s, i),
+      ...(s.edge && { lo: end(s, s.lo, i), hi: end(s, s.hi, i), edge: s.edge[i] ? "yes" : "no" }),
     })),
   );
   const markers = (chart.markers ?? []).map((m) => ({
@@ -52,6 +56,8 @@ export function tableRows(a: Analysis, chart: Chart): Row[] {
 }
 
 export function ChartTable({ analysis, chart }: { analysis: Analysis; chart: Chart }) {
+  const rows = tableRows(analysis, chart);
+  const ci = rows.some((r) => r.edge); // the setup scorecard's interval and edge columns
   return (
     <table className="kit-table">
       <caption className="sr-only">{chart.table?.caption ?? chart.title}</caption>
@@ -62,16 +68,30 @@ export function ChartTable({ analysis, chart }: { analysis: Analysis; chart: Cha
           <th scope="col" className="num">Value</th>
           <th scope="col">Source</th>
           <th scope="col">Age</th>
+          {ci && (
+            <>
+              <th scope="col" className="num">95% low</th>
+              <th scope="col" className="num">95% high</th>
+              <th scope="col">Edge</th>
+            </>
+          )}
         </tr>
       </thead>
       <tbody>
-        {tableRows(analysis, chart).map((r, i) => (
+        {rows.map((r, i) => (
           <tr key={i}>
             <td>{r.at}</td>
             <td>{r.what}</td>
             <td className="num">{r.value}</td>
             <td>{r.source}</td>
             <td>{r.age}</td>
+            {ci && (
+              <>
+                <td className="num">{r.lo ?? ""}</td>
+                <td className="num">{r.hi ?? ""}</td>
+                <td>{r.edge ?? ""}</td>
+              </>
+            )}
           </tr>
         ))}
       </tbody>

@@ -70,6 +70,8 @@ button.tkc { color: var(--link-ink); }
 .me-gbar { position: relative; display: block; height: 16px; border: 0; padding: 0; background: none; }
 .me-fill { position: absolute; top: 0; bottom: 0; }
 .me-zero { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--hairline); }
+/* The 95% interval on mean R: a line across the bar with end caps, ink not colour. */
+.me-ci { position: absolute; top: 50%; height: 7px; transform: translateY(-50%); border: 1px solid var(--ink); border-width: 0 1px; background: linear-gradient(var(--ink), var(--ink)) center / 100% 1px no-repeat; }
 .me-val .strong, .me-pos .strong { font-weight: 600; }
 .me-scatter { position: relative; margin: 10px 56px 22px 0; }
 .me-scatter svg { display: block; width: 100%; touch-action: none; user-select: none; cursor: crosshair; }
@@ -90,4 +92,5 @@ button.tkc { color: var(--link-ink); }
   .me-pt.hollow { fill: Canvas; }
   .me-pt.focus { stroke: Highlight; }
   .me-zero { background: CanvasText; }
+  .me-ci { border-color: CanvasText; background: linear-gradient(CanvasText, CanvasText) center / 100% 1px no-repeat; }
 }

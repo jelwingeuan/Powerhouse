@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from test_analysis import BANNED, CONTRACTS, NOW, feeds, strings
 from test_api import APP, writes
+from test_calibration import forecast, prints
 
 from powerhouse import analysis, bars, entries
 from powerhouse.clock import NEW_YORK, add_trading_days, end_of_day
@@ -182,7 +183,25 @@ def cold(data, mp):
     return data
 
 
-SCENARIOS = {"regular": regular, "quiet": quiet, "blind": blind, "stale": stale, "cold": cold}
+def scored(data, mp):
+    """Regular, plus 43 Time Machine forecasts on TMX: 34 stated 60-69% (target first about as
+    often), 6 at 75% (a bucket under n 30), 2 that hit neither side, 1 with no bars (a gap)."""
+    regular(data, mp)
+    rng = random.Random(9)
+    for k, d in enumerate(days(date(2026, 9, 28), date(2026, 11, 30))[:43]):
+        p = 62 if k < 34 else 75 if k < 40 else 65
+        if k < 40:
+            hit = rng.random() * 100 < p
+            prints(data, d, [100, 101.5 if hit else 98.5])
+        elif k < 42:
+            prints(data, d, [100] * 69)  # every bar to 16:00, inside both sides
+        with contextlib.closing(Journal(data, now=lambda: ny(d, 10, 20))) as j:
+            forecast(j, k, p, d)
+    return data
+
+
+SCENARIOS = {"regular": regular, "quiet": quiet, "blind": blind, "stale": stale, "cold": cold,
+             "scored": scored}
 
 
 def golden(name: str) -> dict:
@@ -292,6 +311,35 @@ def test_calibration_buckets_hold_by_the_plus_5_rule_and_hide_under_30():
     assert chart(golden("quiet"), "me.calibration")["state"] == "empty"
     assert chart(golden("stale"), "me.calibration")["headline"].startswith(
         "Stale · last posture call Fri 27 Nov")
+
+
+def test_time_machine_forecasts_are_scored_once_until_has_passed():
+    c = chart(golden("scored"), "me.calibration")
+    posture_, tm, brier = c["series"]
+    assert posture_ == chart(golden("regular"), "me.calibration")["series"][0]
+    assert (tm["id"], tm["x"], tm["n"], tm["w"], tm["src"]) == (
+        "timemachine", [60, 70], [34, 6], 10, "timemachine")
+    assert tm["v"][0] is not None and tm["v"][1] is None and tm["flag"] == [0, 3]
+    assert "Time Machine: Brier 0.22, n 40 · 0 is perfect, 0.25 is a coin flip at 50%" in \
+        c["headline"]
+    assert (brier["id"], brier["v"], brier["n"], brier["src"]) == ("brier", [0.22], [40],
+                                                                    "timemachine")
+    assert c["state_text"].endswith("· 2 hit neither side, not scored · 1 with a gap on your"
+                                    " tape, not scored")
+    assert golden("scored")["sources"]["timemachine"]["state"] == "ok"
+    assert golden("regular")["sources"]["timemachine"]["state"] == "no data"
+
+
+def test_the_setup_scorecard_shows_an_edge_only_from_n_30_with_the_interval_above_0():
+    c = chart(golden("regular"), "me.setups")
+    e = c["series"][1]
+    assert c["headline"] == ("Edge shown: breakout, mean +0.54R, 95% interval +0.26 to +0.81,"
+                             " n 60")
+    for lo, hi, edge, n in zip(e["lo"], e["hi"], e["edge"], e["n"]):
+        assert (lo is None) == (hi is None) == (n < 30)
+        assert edge == (n >= 30 and lo > 0)
+    assert e["edge"][e["y"].index("pullback")] is False  # n 40, interval from below 0
+    assert "lo" not in chart(golden("regular"), "me.regimes")["series"][1]
 
 
 def test_alerts_count_the_newest_rating_per_watcher():
