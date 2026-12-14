@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-from powerhouse import api, collectors, deliver, egress_proxy, render, skills, triggers
+from powerhouse import api, collectors, deliver, egress_proxy, quality, render, skills, triggers
 from powerhouse.clock import NEW_YORK, add_trading_days, check_drift
 from powerhouse.compact import compact_closed_days
 from powerhouse.feeds import load_feeds
@@ -242,7 +242,7 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
         background.add(task)
         task.add_done_callback(background.discard)
 
-    next_beat = next_check = next_route = next_watch = 0.0
+    next_beat = next_check = next_route = next_watch = next_quality = 0.0
     next_drift = loop.time() + DRIFT_S
     compacted = filled = barred = None
     armed = False  # a live plan has a trigger or a flat_by: nothing runs until one does
@@ -282,6 +282,9 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
                     cfg = {"quiet": quiet, "watchlist": watch.watchlist}
                     if route_pending(db, datetime.now(UTC), modes, cfg):
                         trip(data_dir, "PAUSE_ALERTS", "alert storm", tape)
+                if loop.time() >= next_quality:
+                    next_quality = loop.time() + quality.EVERY_S
+                    spawn(_job("quality report", quality.build, data_dir, now))
                 if loop.time() >= next_drift:
                     next_drift = loop.time() + DRIFT_S
                     spawn(_drift(data_dir, tape))

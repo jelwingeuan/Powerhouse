@@ -41,7 +41,7 @@ FLAGS = ["ok", "stale", "blind", "no data", "expired"]
 STALE, BLIND, NO_DATA = 1, 2, 3
 SESSIONS = 90
 FILES = ("state/journal.db", "state/journal.db-wal", "state/feeds.json", "state/state.db",
-         "state/state.db-wal")  # what views read
+         "state/state.db-wal", "state/moomoo_quota.json", "state/quality.json")  # what views read
 OWN = {"personal_ok": True, "no_train": False, "purge_on_cancel": False}  # your journal
 # Posture's watched inputs: SPY's quote on the Finnhub tape, and the FMP-backed skills.
 INPUT_FEEDS = ("finnhub", *sorted({VENDOR[s] for s, _ in INPUTS.values() if s in VENDOR}))
@@ -1784,4 +1784,11 @@ def me(data_dir: Path, now: datetime, frm: date | None = None, to: date | None =
     return model
 
 
-VIEWS = {"posture": posture, "market": market, "me": me}
+def health(data_dir: Path, now: datetime, frm: date | None = None, to: date | None = None) -> dict:
+    """The Health screen (health_view.py: feeds, moomoo quota, data quality)."""
+    from powerhouse import health_view  # it imports this module
+
+    return health_view.health(data_dir, now)
+
+
+VIEWS = {"posture": posture, "market": market, "me": me, "health": health}
