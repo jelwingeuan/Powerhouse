@@ -149,7 +149,7 @@ mod tests {
 
     #[test]
     fn version_matches_manifest() {
-        assert_eq!(version(), "1.2.1");
+        assert_eq!(version(), "1.2.2");
     }
 
     #[test]
