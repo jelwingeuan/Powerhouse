@@ -123,6 +123,11 @@ refuses until `<data folder>/rollback` is moved back or deleted.
 then delete the app. On Windows, uninstalling the app removes the service. Both keep
 the data and the secrets.
 
+**moomoo quotes (optional).** HK and US quotes can come from your own moomoo OpenD.
+It's a broker login, so it stays off until you run
+`sudo /Applications/Powerhouse.app/Contents/MacOS/ph exception grant moomoo`. Quote
+calls only; Powerhouse stores no moomoo login. Setup: `prompts/powerhouse-api-keys.md`.
+
 **Departures from the build prompt.**
 
 - The Python runtime stays in `python/` and `venv/` under the data folder, where the
