@@ -4,7 +4,7 @@
 //! back and restarts them. With no service yet, it runs the bundled first-time setup instead.
 
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread::sleep;
@@ -32,6 +32,21 @@ const NEEDS_ROOT: &str = if cfg!(windows) {
 const LABEL: &str = "system/com.powerhouse.phd";
 const PLIST: &str = "/Library/LaunchDaemons/com.powerhouse.phd.plist";
 const SERVICE: &str = "Powerhouse";
+/// The owner's files in <data>, with the header each gets when missing. The core only reads
+/// them; the person who installed Powerhouse edits them without sudo or an elevated editor.
+const OWNER_FILES: [(&str, &str); 2] = [
+    (
+        "plans.yaml",
+        "# Your plans. Powerhouse reads this file and never writes it. A YAML list, one plan a line:\n\
+         # - {id: P-1, symbol: TICKER, entry: [LOW, HIGH], stop: STOP}\n\
+         # Optional: side, target, invalidation, expiry_day, thesis, setup, skill.\n",
+    ),
+    (
+        "watchlist.yaml",
+        "# Your watchlist. Powerhouse reads this file and never writes it. A YAML list of tickers:\n\
+         # - TICKER\n",
+    ),
+];
 
 /// What ph install does outside its folders: the OS service and the programs it runs.
 /// Tests fake it.
@@ -115,6 +130,7 @@ fn first_install(i: &Install, host: &dyn Host, hash: &str) -> Result<String, Str
     host.run(&mut setup)
         .map_err(|e| format!("the first-time setup failed: {e}"))?;
     record(&i.data, hash);
+    owner_files(&i.data);
     say!(
         "waiting up to {} s for the core heartbeat",
         i.wait.as_secs()
@@ -166,6 +182,7 @@ fn upgrade(i: &Install, host: &dyn Host, hash: &str) -> Result<String, String> {
             if sync {
                 record(&i.data, hash);
             }
+            owner_files(&i.data);
             if let Err(e) = settle("remove the rollback folder", || fs::remove_dir_all(&old)) {
                 say!(
                     "warning: {e}; delete {} before the next ph install",
@@ -269,6 +286,108 @@ fn record(data: &Path, hash: &str) {
     if let Err(e) = fs::write(data.join("core.hash"), hash) {
         say!("warning: cannot save the core's hash ({e}): the next ph install syncs again");
     }
+}
+
+/// Creates each owner file with its header when missing and hands it to the owner. Best
+/// effort: a failure is a warning line, never a failed install.
+fn owner_files(data: &Path) {
+    for (name, header) in OWNER_FILES {
+        if let Err(e) = owner_file(&data.join(name), header) {
+            say!("warning: {e}; editing {name} needs sudo or an elevated editor");
+        }
+    }
+}
+
+/// Existing content is never touched. A link or anything but a plain file is refused.
+fn owner_file(path: &Path, header: &str) -> Result<(), String> {
+    let failed = |e: io::Error| format!("cannot set up {}: {e}", path.display());
+    // create_new never follows a link: one in the way is AlreadyExists, then refused below
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+    {
+        Ok(mut f) => f.write_all(header.as_bytes()).map_err(failed)?,
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(failed(e)),
+    }
+    if !fs::symlink_metadata(path).map_err(failed)?.is_file() {
+        return Err(not_plain(path));
+    }
+    hand_over(path)
+}
+
+fn not_plain(path: &Path) -> String {
+    format!("{} is not a plain file, left as it is", path.display())
+}
+
+/// Mac: 0664, group admin, owned by the console user (root when no one is logged in, as in
+/// CI, so any admin edits it). Through the open file, never a path a link could replace; a
+/// file with a second hard link is refused, as install.sh does. chown needs root: run
+/// unprivileged (the tests), only the mode is set.
+#[cfg(unix)]
+fn hand_over(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+    let failed = |e: io::Error| format!("cannot hand over {}: {e}", path.display());
+    let f = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .map_err(failed)?;
+    let meta = f.metadata().map_err(failed)?;
+    if !meta.is_file() || meta.nlink() > 1 {
+        return Err(not_plain(path));
+    }
+    f.set_permissions(fs::Permissions::from_mode(0o664))
+        .map_err(failed)?;
+    if cfg!(target_os = "macos") && unsafe { libc::geteuid() } == 0 {
+        const ADMIN: u32 = 80;
+        let owner = fs::metadata("/dev/console").map_or(0, |m| m.uid());
+        std::os::unix::fs::fchown(&f, Some(owner), Some(ADMIN)).map_err(failed)?;
+    }
+    Ok(())
+}
+
+/// Windows: the data dir's entries, but the service only reads it (it may change the rest of
+/// the dir) and the user who ran the elevated installer may change it. /L: a link itself,
+/// never its target.
+#[cfg(windows)]
+fn hand_over(path: &Path) -> Result<(), String> {
+    let var = |k: &str| std::env::var(k).unwrap_or_default();
+    let (user, domain) = (var("USERNAME"), var("USERDOMAIN"));
+    if user.is_empty() || user.ends_with('$') {
+        return Err(format!(
+            "cannot hand over {}: the installing user is unknown",
+            path.display()
+        ));
+    }
+    let who = if domain.is_empty() {
+        format!("{user}:M")
+    } else {
+        format!(r"{domain}\{user}:M")
+    };
+    let file = path.display().to_string();
+    // Administrators own it, so a file the service created first can't keep its owner's
+    // implicit right to change the ACL back.
+    quiet(
+        system32("icacls.exe"),
+        &[file.as_str(), "/setowner", "*S-1-5-32-544", "/L"],
+    )?;
+    quiet(
+        system32("icacls.exe"),
+        &[
+            file.as_str(),
+            "/inheritance:r",
+            "/grant:r",
+            "*S-1-5-32-544:F",
+            "*S-1-5-18:F",
+            r"NT SERVICE\Powerhouse:RX",
+            "*S-1-5-32-545:RX",
+            who.as_str(),
+            "/L",
+        ],
+    )
+    .map(drop)
 }
 
 /// Waits for a heartbeat other than `before`, the last one of the stopped core.
@@ -888,6 +1007,55 @@ mod tests {
         );
         let hash = core_hash(&f.job.bundle.join("core")).unwrap();
         assert_eq!(f.read("core.hash"), hash);
+        for (name, header) in OWNER_FILES {
+            assert_eq!(f.read(name), header);
+        }
+    }
+
+    #[test]
+    fn an_upgrade_creates_the_owner_files_and_keeps_what_is_written() {
+        let f = Fixture::new("owner");
+        f.synced();
+        fs::write(f.job.data.join("plans.yaml"), "- {id: P-1}\n").unwrap();
+        install(&f.job, &Fake::new(&f)).unwrap();
+        assert_eq!(f.read("plans.yaml"), "- {id: P-1}\n");
+        assert!(f.read("watchlist.yaml").starts_with("# Your watchlist."));
+        #[cfg(unix)]
+        for name in ["plans.yaml", "watchlist.yaml"] {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(f.job.data.join(name))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o664, "{name}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_a_linked_owner_file_and_still_installs() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let f = Fixture::new("ownerlink");
+        f.synced();
+        let elsewhere = f.root.join("elsewhere");
+        fs::write(&elsewhere, "not yours").unwrap();
+        fs::set_permissions(&elsewhere, fs::Permissions::from_mode(0o600)).unwrap();
+        let (plans, watch) = (
+            f.job.data.join("plans.yaml"),
+            f.job.data.join("watchlist.yaml"),
+        );
+        symlink(&elsewhere, &plans).unwrap();
+        fs::hard_link(&elsewhere, &watch).unwrap();
+
+        let done = install(&f.job, &Fake::new(&f)).unwrap();
+        assert!(done.starts_with("Powerhouse upgraded"), "{done}");
+        for (path, header) in [(&plans, OWNER_FILES[0].1), (&watch, OWNER_FILES[1].1)] {
+            let e = owner_file(path, header).unwrap_err();
+            assert!(e.ends_with("is not a plain file, left as it is"), "{e}");
+        }
+        assert_eq!(fs::read_to_string(&elsewhere).unwrap(), "not yours");
+        let mode = fs::metadata(&elsewhere).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
     }
 
     #[test]

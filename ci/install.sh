@@ -15,6 +15,12 @@ plist=/Library/LaunchDaemons/com.powerhouse.phd.plist
 user=_powerhouse
 
 launchctl bootout system/com.powerhouse.phd 2>/dev/null || true
+# bootout can return before launchd has let go of the job (phd gives the core up to 10 s),
+# and a bootstrap before then fails with "5: Input/output error". Wait for it, as ph install does.
+for _ in $(seq 30); do
+  launchctl print system/com.powerhouse.phd >/dev/null 2>&1 || break
+  sleep 1
+done
 mkdir -p "$data/bin" "$data/logs"
 
 # The hidden user the core runs as: no shell, no home, and an ID that no user or group has,
@@ -82,4 +88,30 @@ if [ -n "${PH_FEEDS:-}" ]; then
   plutil -insert EnvironmentVariables -json "{\"PH_FEEDS\":\"$PH_FEEDS\"}" "$plist"
 fi
 launchctl bootstrap system "$plist"
+
+# plans.yaml and watchlist.yaml are the owner's: 0664, group admin, owned by the console
+# user (root when no one is logged in, as in CI), who edits them without sudo. The core only
+# reads them.
+# As ph install does: a link, a folder or a file with a second hard link is left as it is.
+owner=$(stat -f %Su /dev/console 2>/dev/null || echo root)
+for f in plans.yaml watchlist.yaml; do
+  p="$data/$f"
+  if [ -n "$(find "$data" -maxdepth 1 -name "$f" \( ! -type f -o -links +1 \))" ]; then
+    echo "warning: $p is not a plain file, left as it is"
+    continue
+  fi
+  if [ ! -e "$p" ] && ! case $f in
+    plans.yaml) printf '%s\n' \
+      '# Your plans. Powerhouse reads this file and never writes it. A YAML list, one plan a line:' \
+      '# - {id: P-1, symbol: TICKER, entry: [LOW, HIGH], stop: STOP}' \
+      '# Optional: side, target, invalidation, expiry_day, thesis, setup, skill.' ;;
+    *) printf '%s\n' \
+      '# Your watchlist. Powerhouse reads this file and never writes it. A YAML list of tickers:' \
+      '# - TICKER' ;;
+    esac >"$p" 2>/dev/null; then
+    echo "warning: cannot create $p"
+    continue
+  fi
+  chown -h "$owner:admin" "$p" && chmod 664 "$p" || echo "warning: cannot hand $p to $owner"
+done
 echo "phd installed and started, logs in $data/logs"

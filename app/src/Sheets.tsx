@@ -174,10 +174,14 @@ export function SkipSheet({ plan, symbol, onClose, onDone }: { plan: string; sym
 
 /** Edit…: plans are written in plans.yaml; the app has no plan editor yet. */
 export function EditSheet({ plan, onClose }: { plan: string; onClose: () => void }) {
+  const file =
+    document.documentElement.dataset.os === "windows"
+      ? "C:\\ProgramData\\Powerhouse\\plans.yaml"
+      : "/Library/Application Support/Powerhouse/plans.yaml";
   return (
     <Sheet title="Edit your plan" aside={plan} onClose={onClose}>
       <p className="lead">
-        Edit {plan} in plans.yaml in your data folder. A changed plan is journalled as a new version, and the earlier one stays as it was.
+        Edit {plan} in {file} in a text editor that writes the file directly, such as VS Code or nano, no admin password needed. A changed plan is journalled as a new version, and the earlier one stays as it was.
       </p>
       <div className="sheet-foot">
         <Button className="action" slot="close" autoFocus>

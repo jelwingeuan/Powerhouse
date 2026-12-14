@@ -141,6 +141,17 @@ the service, and the new version sets it up fresh; the data is kept either way.
 non-zero with the reason. If `ph install` itself is killed halfway, the next run
 refuses until `<data folder>/rollback` is moved back or deleted.
 
+**Your plans and watchlist.** You write them in `plans.yaml` and `watchlist.yaml` in the
+data folder: `/Library/Application Support/Powerhouse/` on Mac,
+`%ProgramData%\Powerhouse\` (usually `C:\ProgramData\Powerhouse\`) on Windows. The core
+only reads them. From v1.1.1, every `ph install` creates them if missing, with a short
+commented example, and hands them to you, so an editor that saves in place (VS Code, nano, vim) saves
+them without sudo or admin rights. On Mac the folder itself stays root's, so an editor that
+saves by replacing the file can't. On Mac they belong to the logged-in user, group admin, mode 664; on Windows
+the installing user gets Modify on just those two files and the service reads them only.
+A link in their place is left as it is, with a warning. If you delete `plans.yaml`, the
+next `ph install` puts back the empty example, which closes any plans still open.
+
 **Uninstall.** On Mac, run
 `sudo sh /Applications/Powerhouse.app/Contents/Resources/bundle/ci/uninstall.sh`,
 then delete the app. On Windows, uninstalling the app removes the service. Both keep
