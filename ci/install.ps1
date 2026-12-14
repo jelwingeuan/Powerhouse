@@ -22,6 +22,9 @@ $env:UV_PROJECT_ENVIRONMENT = "$data\venv"
 $env:UV_PYTHON_PREFERENCE = 'only-managed'
 # Copy wheels into the service venv so the files inherit permissions there instead of
 # sharing NTFS permissions with hardlinks to the installing user's temporary cache.
+# ph install skips its sync while core.hash matches the bundled core; this sync may put in
+# another core.
+Remove-Item "$data\core.hash" -ErrorAction SilentlyContinue
 & $uv sync --frozen --no-editable --no-dev --no-cache --link-mode copy --reinstall --compile-bytecode --directory "$repo\core"; Check 'uv sync'
 
 # The skills the gates and posture run, re-copied on every install.

@@ -66,7 +66,9 @@ chgrp admin "$data/state"
 
 # Python and the venv live under the data dir, never in a user's home, and the core
 # is copied in (no editable link), so the service runs without the repo. No uv cache:
-# under sudo it would land in the invoking user's home, owned by root.
+# under sudo it would land in the invoking user's home, owned by root. ph install skips its
+# sync while core.hash matches the bundled core; this sync may put in another core.
+rm -f "$data/core.hash"
 (cd "$repo/core" &&
   UV_PYTHON_INSTALL_DIR="$data/python" UV_PROJECT_ENVIRONMENT="$data/venv" \
   UV_PYTHON_PREFERENCE=only-managed "$uv" sync --frozen --no-editable --no-dev --no-cache --compile-bytecode)
