@@ -38,3 +38,68 @@ cd app && npm ci && npm test && npm run build
 cd app/src-tauri && cargo check
 cd app && npm run tauri dev
 ```
+
+## Packaging and install
+
+Installers are built locally and never published.
+
+**Build.** Run `npm ci` in `app/` first. The scripts build phd and ph, stage the
+tracked core, the setup scripts and uv 0.13.15 as the app's bundle, then run
+`tauri build`. uv is downloaded once into `build/uv/` and refused unless its sha256
+matches the pinned value.
+
+```sh
+# Mac (needs: rustup target add aarch64-apple-darwin x86_64-apple-darwin)
+sh scripts/package-mac.sh     # app/src-tauri/target/<triple>/release/bundle/dmg/
+```
+
+```powershell
+# Windows
+.\scripts\package-win.ps1     # app\src-tauri\target\x86_64-pc-windows-msvc\release\bundle\nsis\
+```
+
+**First install, Mac.** Open the DMG, drag Powerhouse to Applications, then run:
+
+```sh
+sudo /Applications/Powerhouse.app/Contents/MacOS/ph install
+```
+
+The app is ad hoc signed. A DMG copied from another Mac needs
+`xattr -dr com.apple.quarantine /Applications/Powerhouse.app` first. With no service
+yet, `ph install` runs the bundled `install.sh`, which sets up the data folder, Python,
+the LaunchDaemon and the skills. It then waits up to 60 s for the core's heartbeat.
+
+**First install, Windows.** Run the installer and accept the one UAC prompt. It runs
+`ph install` itself. If that fails, a message says so; run
+`"C:\Program Files\Powerhouse\ph.exe" install` in a terminal opened as administrator
+to see why.
+
+**Upgrades.** Install the new version the same way and run `ph install` again (on Mac,
+the sudo command above; on Windows, the installer runs it). `ph install` stops the
+service and moves `bin` into `<data folder>/rollback`. It also moves the venv there if
+the bundled core differs from the one last installed. Then it copies in the new phd
+and ph, runs `uv sync` if the core changed, re-copies the skills, starts the service
+and waits up to 60 s for a heartbeat. On Windows, choose "Do not uninstall" on the
+installer's upgrade page to upgrade in place. "Uninstall before installing" removes
+the service, and the new version sets it up fresh; the data is kept either way.
+
+**Rollback.** If any step after the stop fails, including no heartbeat within 60 s,
+`ph install` puts the previous `bin` and venv back, restarts the service and exits
+non-zero with the reason. If `ph install` itself is killed halfway, the next run
+refuses until `<data folder>/rollback` is moved back or deleted.
+
+**Uninstall.** On Mac, run
+`sudo sh /Applications/Powerhouse.app/Contents/Resources/bundle/ci/uninstall.sh`,
+then delete the app. On Windows, uninstalling the app removes the service. Both keep
+the data and the secrets.
+
+**Departures from the build prompt.**
+
+- The Python runtime stays in `python/` and `venv/` under the data folder, where the
+  setup scripts already put it, not in `runtime/`.
+- The scenario pack isn't built yet, so the core's heartbeat is the health check after
+  an install until it exists.
+- `uv sync` runs when anything the venv is built from changes (`uv.lock`,
+  `pyproject.toml`, `.python-version` or `core/src`), not only `uv.lock`: the venv
+  holds a built copy of the core, and `uv.lock` doesn't change when the core's own
+  code does.
