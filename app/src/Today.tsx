@@ -105,10 +105,13 @@ function NotInstalled() {
 }
 
 /** The core's one line, the same as the tray's; its ages are coarse, so it isn't re-announced every second. */
-export function BlindBanner({ model }: { model: TodayModel | null }) {
+export function BlindBanner({ model, install = true }: { model: TodayModel | null; install?: boolean }) {
   const reason = useCoreReason();
   if (model && !model.banner) return null;
-  if (!model && reason === NOT_INSTALLED) return <NotInstalled />;
+  if (!model && reason === NOT_INSTALLED) {
+    // The flyout can't run the install (main window only): it points there instead.
+    return install ? <NotInstalled /> : <p className="banner hatch" role="status">◌ Not installed · open Powerhouse to set it up</p>;
+  }
   return (
     <p className="banner hatch" role="status">
       ◌ {model ? model.banner : "Blind · core not reachable"}

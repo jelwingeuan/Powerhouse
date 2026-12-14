@@ -86,3 +86,14 @@ test("never installed, on Windows: a failure shows the administrator-terminal co
   );
   expect(screen.getByRole("alert").querySelector("code")?.textContent).toBe('"C:\\Program Files\\Powerhouse\\ph.exe" install');
 });
+
+test("never installed, in the tray flyout: it points to the main window, with no button", async () => {
+  notInstalled();
+  history.replaceState(null, "", "/?view=flyout");
+  vi.resetModules();
+  const { default: FlyoutApp } = await import("./App");
+  render(<FlyoutApp />);
+  await waitFor(() => expect(screen.getByText("◌ Not installed · open Powerhouse to set it up")).toBeTruthy());
+  expect(screen.queryByRole("button", { name: "Install service…" })).toBeNull();
+  history.replaceState(null, "", "/");
+});
