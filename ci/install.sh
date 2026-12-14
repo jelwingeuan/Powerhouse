@@ -15,6 +15,12 @@ plist=/Library/LaunchDaemons/com.powerhouse.phd.plist
 user=_powerhouse
 
 launchctl bootout system/com.powerhouse.phd 2>/dev/null || true
+# bootout can return before launchd has let go of the job (phd gives the core up to 10 s),
+# and a bootstrap before then fails with "5: Input/output error". Wait for it, as ph install does.
+for _ in $(seq 30); do
+  launchctl print system/com.powerhouse.phd >/dev/null 2>&1 || break
+  sleep 1
+done
 mkdir -p "$data/bin" "$data/logs"
 
 # The hidden user the core runs as: no shell, no home, and an ID that no user or group has,
