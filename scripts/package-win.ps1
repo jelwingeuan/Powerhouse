@@ -9,6 +9,17 @@ $tauri = "$repo\app\src-tauri"
 $triple = 'x86_64-pc-windows-msvc'
 function Check($what) { if ($LASTEXITCODE) { throw "$what failed with exit code $LASTEXITCODE" } }
 
+# No local paths in the binaries: remap the build machine's paths. CARGO_ENCODED_RUSTFLAGS
+# (flags split by 0x1f), since a path may hold a space; an existing value is kept.
+$us = [char]0x1f
+$remap = @(
+    "--remap-path-prefix=$env:USERPROFILE\.cargo\registry\src=/cargo/registry/src",
+    "--remap-path-prefix=$env:USERPROFILE\.cargo\git\checkouts=/cargo/git",
+    "--remap-path-prefix=$env:USERPROFILE\.rustup=/rustup",
+    "--remap-path-prefix=$repo=/build"
+) -join $us
+$env:CARGO_ENCODED_RUSTFLAGS = if ($env:CARGO_ENCODED_RUSTFLAGS) { "$env:CARGO_ENCODED_RUSTFLAGS$us$remap" } else { $remap }
+
 # uv, pinned to a release and to the sha256 GitHub publishes for the asset.
 $uvVersion = '0.13.15'
 $uvSha256 = 'acd56d3aa1f34368c52f7f5d3230abdf3e17f43247c396c0096821f5219b5c6c'

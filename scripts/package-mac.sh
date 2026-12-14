@@ -9,6 +9,13 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 tauri="$repo/app/src-tauri"
 cache="$repo/build/uv"
 
+# No local paths in the binaries: remap the build machine's paths. CARGO_ENCODED_RUSTFLAGS
+# (flags split by 0x1f), since the repo path may hold a space; an existing value is kept.
+us=$(printf '\037')
+remap="--remap-path-prefix=$HOME/.cargo/registry/src=/cargo/registry/src$us--remap-path-prefix=$HOME/.cargo/git/checkouts=/cargo/git$us--remap-path-prefix=$HOME/.rustup=/rustup$us--remap-path-prefix=$repo=/build"
+CARGO_ENCODED_RUSTFLAGS="${CARGO_ENCODED_RUSTFLAGS:+$CARGO_ENCODED_RUSTFLAGS$us}$remap"
+export CARGO_ENCODED_RUSTFLAGS
+
 # uv, pinned to a release and to the sha256 GitHub publishes for each asset.
 uv_version=0.13.15
 uv_sha256() {
