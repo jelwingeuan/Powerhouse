@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- moomoo quota in Health: OpenD's subscription and history-candle quota (used, left), who gets
+  push quota first (open plans and triggers, closest to entry, then the watchlist) and who
+  missed out. Read every 5 minutes; nothing is subscribed yet.
+- A per-day, per-source data-quality report (`state/quality.json`), starting with quota
+  misses, and the Health view at `GET /analysis/health` with its app contracts.
+
 ## [1.1.1] - 2026-12-14
 
 ### Changed
