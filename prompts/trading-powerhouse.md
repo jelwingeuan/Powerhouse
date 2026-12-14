@@ -878,24 +878,25 @@ Egress (order hosts blocked at the host firewall for Powerhouse's own identities
     client that refuses hosts not in feeds.yaml or egress.yaml, and a daily
     self-test, run as those identities, that must fail to reach an order host.
 Packaging, signing, update:
-  Mac: DMG with ship-mac-app's ad hoc signing only (not its release workflow),
-    built locally, never published. Developer ID and notarization ($99/yr) only
-    with my OK.
+  Mac: DMG with ship-mac-app's ad hoc signing only, not notarized, published on
+    GitHub Releases by release.yml (see Release). Developer ID and notarization
+    ($99/yr) only with my OK.
   Windows: NSIS per-machine installer that places the files and runs ph install
     (one UAC prompt). Unsigned for my own PC. Signing only with my OK: Artifact
     Signing about $120/yr (individuals in US/Canada only) or an OV certificate.
     No EV: it no longer skips SmartScreen. Smart App Control blocks unsigned files,
     so if it is on, signing is needed even for my own PC.
-  Both, personal edition: the repo is public (all rights reserved), but nothing is
-    published as a release. I build locally and run ph install, which stops phd,
+  Both, personal edition: the repo is public (all rights reserved). Since 2026-12-14
+    release.yml publishes the installers on GitHub Releases on a v* tag. I download
+    one (or build locally) and run ph install, which stops phd,
     swaps the binaries, runs uv sync --frozen when the lock changes, runs the
     scenario pack, then starts phd or rolls back. No Tauri updater. The Python env
     sits outside the bundle: the installer ships uv, and phd sets
     UV_PYTHON_INSTALL_DIR and the venv to <data folder>/runtime. The first-install
     runtime fetch (uv sync --frozen from the phd hosts in egress.yaml) is the one
     outbound call allowed in SETUP besides the test alerts (ONBOARDING).
-    GitHub Releases and the Tauri updater (latest.json, its own signing key) only
-    after the PUBLIC LAUNCH GATE.
+    The Tauri updater (latest.json, its own signing key) only with my OK, after
+    the PUBLIC LAUNCH GATE.
 Menu bar and tray:
   Mac: template ring with words beside it.
   Windows: icon only (Windows can't show text beside it); the words go in the
@@ -982,12 +983,14 @@ Native glue (Rust, thin): notifications on UNUserNotificationCenter and WinRT
   toasts (Tauri's notification plugin has no desktop actions), materials, tray.
 Delivery: the app with menu bar / tray, Telegram, Pushover for P0.
 Model access: Anthropic API key in a Console workspace with a monthly spend limit.
-Release: none in the personal edition. I build the Mac DMG (arm64 + x64) and the
-  Windows NSIS installer (x64, per-machine) locally and run ph install
-  (PLATFORMS). CI runs the scenario pack on macos-latest and windows-latest; it
-  builds no installers and uploads no artifacts (the repo is public).
+Release: decided 2026-12-14: on a v* tag, .github/workflows/release.yml builds the
+  ad hoc signed Mac DMGs (arm64 + x64) and the unsigned Windows NSIS installer (x64,
+  per-machine) and publishes them with SHA256SUMS on GitHub Releases; I install one
+  and run ph install (PLATFORMS). CI on pushes and PRs runs the scenario pack on
+  macos-latest and windows-latest; it builds no installers and uploads no artifacts.
+  The Tauri updater, Developer ID and notarization still need my OK.
   Windows dev loop: a Windows 11 VM on the Mac.
-Windows distribution: a local build for the personal edition. Store (MSIX,
+Windows distribution: the GitHub Release for the personal edition. Store (MSIX,
   signed free by Microsoft) vs direct is decided at the PUBLIC LAUNCH GATE.
 Items in the UI spec that were SwiftUI-only map per PLATFORMS and INTERFACE.
 
