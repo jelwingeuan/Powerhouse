@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import type { Analysis } from "./kit/types";
 
 /**
@@ -47,3 +48,28 @@ export const quit = () => invoke<void>("quit");
 /** Sets up the background service with ph install, after the system's own admin prompt (main window only):
  *  ph's last line, or a plain reason ("cancelled" when the prompt was dismissed). */
 export const installService = () => invoke<string>("install_service");
+
+/** OpenD, moomoo's own quote gateway, on this computer. running: its API answers on 127.0.0.1:11111. */
+export type OpendStatus = { installed: boolean; path: string | null; version: string | null; running: boolean; autostart: boolean };
+export type OpendProgress = { step: "download" | "verify" | "install"; pct: number | null };
+
+/** The OpenD commands are main window only; each rejects with a plain reason. */
+export const opendStatus = () => invoke<string>("opend_status").then((body) => JSON.parse(body) as OpendStatus);
+
+/** Downloads OpenD from moomoo's official link, checks moomoo's signature and installs it for this user: the installed version. */
+export const opendInstall = () => invoke<string>("opend_install");
+
+/** Opens OpenD's own window, where the owner signs in. */
+export const opendOpen = () => invoke<string>("opend_open");
+
+/** Opens OpenD at login (a per-user login item), or stops doing so. */
+export const opendAutostart = (on: boolean) => invoke<string>("opend_autostart", { on });
+
+/** Opens moomoo's own OpenD download page in the default browser: the way out when an error starts "download page:". */
+export const openOpendDownloadPage = () => invoke<string>("opend_download_page");
+
+/** Grants the moomoo exception with ph, after one admin prompt: ph's last line, or "cancelled". */
+export const grantMoomoo = () => invoke<string>("grant_moomoo");
+
+/** Progress of opendInstall; resolves to the function that stops listening. */
+export const onOpendProgress = (f: (p: OpendProgress) => void) => listen<OpendProgress>("opend-progress", (e) => f(e.payload));
