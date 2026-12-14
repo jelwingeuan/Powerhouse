@@ -664,6 +664,18 @@ mod tests {
     }
 
     #[test]
+    fn the_default_bundle_is_where_tauri_puts_resources() {
+        let app = Path::new("Powerhouse.app").join("Contents");
+        let bins = app.join("MacOS");
+        let want = if cfg!(target_os = "macos") {
+            app.join("Resources").join("bundle")
+        } else {
+            bins.join("bundle")
+        };
+        assert_eq!(default_bundle(&bins), want);
+    }
+
+    #[test]
     fn refuses_without_root_or_admin() {
         let mut f = Fixture::new("refuse");
         f.job.admin = false;
