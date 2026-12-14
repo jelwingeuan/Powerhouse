@@ -59,3 +59,29 @@ def test_skills_may_reach_the_feed_and_skill_hosts_but_not_the_alert_channels():
     assert hosts["financialmodelingprep.com"] == "fmp"
     assert hosts["tradermonty.github.io"] == hosts["raw.githubusercontent.com"] == "monty"
     assert "api.telegram.org" not in hosts
+
+
+def test_skills_never_reach_loopback_where_opend_and_the_core_api_listen():
+    hosts = egress_proxy.hosts()
+    assert not {"127.0.0.1", "localhost", "::1", "[::1]"} & set(hosts)  # moomoo's OpenD host
+
+    async def go():
+        proxy = egress_proxy.EgressProxy(hosts)
+        port = (await proxy.start()).rpartition(":")[2]
+        try:
+            reader, writer = await asyncio.open_connection("127.0.0.1", int(port))
+            writer.write(b"CONNECT 127.0.0.1:11111 HTTP/1.1\r\nHost: 127.0.0.1:11111\r\n\r\n")
+            reply = await reader.read()
+            writer.close()
+        finally:
+            proxy.close()
+        return reply, proxy.counts
+
+    reply, counts = asyncio.run(go())
+    assert reply.startswith(b"HTTP/1.1 403 Forbidden") and not counts
+
+
+def test_the_loopback_guard_holds_whatever_the_lists_say():
+    assert all(map(egress_proxy._loopback, ["127.0.0.1", "127.8.9.10", "::1", "[::1]",
+                                            "localhost", "api.localhost"]))
+    assert not any(map(egress_proxy._loopback, ["10.0.0.1", "financialmodelingprep.com"]))
