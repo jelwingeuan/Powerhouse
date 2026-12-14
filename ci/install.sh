@@ -1,11 +1,15 @@
 #!/bin/sh
 # Installs phd as a LaunchDaemon (Mac). From a repo checkout, after
 # `cargo build --release` in phd/:  sudo sh ci/install.sh
+# It also runs from the app's bundle, which is laid out like the repo: ph install runs it
+# for a first install, with PH_BIN_DIR (the folder with phd and ph) and PH_UV (the bundled uv).
 # PH_FEEDS, if set, is passed to the service (CI uses PH_FEEDS=none).
 # PH_SKILLS_DIR, if set, is where the skills are copied from (default: the console user's
 # ~/.agents/skills).
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
+bins=${PH_BIN_DIR:-$repo/phd/target/release}
+uv=${PH_UV:-uv}
 data="/Library/Application Support/Powerhouse"
 plist=/Library/LaunchDaemons/com.powerhouse.phd.plist
 user=_powerhouse
@@ -65,12 +69,12 @@ chgrp admin "$data/state"
 # under sudo it would land in the invoking user's home, owned by root.
 (cd "$repo/core" &&
   UV_PYTHON_INSTALL_DIR="$data/python" UV_PROJECT_ENVIRONMENT="$data/venv" \
-  UV_PYTHON_PREFERENCE=only-managed uv sync --frozen --no-editable --no-dev --no-cache --compile-bytecode)
+  UV_PYTHON_PREFERENCE=only-managed "$uv" sync --frozen --no-editable --no-dev --no-cache --compile-bytecode)
 
 # The skills the gates and posture run, re-copied on every install.
 sh "$repo/ci/skills.sh"
 
-install -m 755 "$repo/phd/target/release/phd" "$repo/phd/target/release/ph" "$data/bin/"
+install -m 755 "$bins/phd" "$bins/ph" "$data/bin/"
 install -m 644 "$repo/ci/com.powerhouse.phd.plist" "$plist"
 if [ -n "${PH_FEEDS:-}" ]; then
   plutil -insert EnvironmentVariables -json "{\"PH_FEEDS\":\"$PH_FEEDS\"}" "$plist"
