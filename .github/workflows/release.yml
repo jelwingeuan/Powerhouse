@@ -1,0 +1,87 @@
+# Publishes the installers on GitHub Releases when a v* tag is pushed.
+# Mac: one DMG per architecture, ad hoc signed, not notarized.
+# Windows: the NSIS installer, unsigned.
+# No secrets beyond the built-in GITHUB_TOKEN.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            phd
+            app/src-tauri
+      - run: npm ci
+        working-directory: app
+      - run: sh scripts/package-mac.sh
+      - run: |
+          mkdir dist
+          cp app/src-tauri/target/*/release/bundle/dmg/*.dmg dist/
+          cd dist && shasum -a 256 *.dmg > SHA256SUMS-mac
+      - uses: softprops/action-gh-release@v3
+        with:
+          name: "Powerhouse ${{ github.ref_name }}"
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: dist/*
+
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add x86_64-pc-windows-msvc
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            phd
+            app/src-tauri
+      - run: npm ci
+        working-directory: app
+      - run: ./scripts/package-win.ps1
+      - run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $name = "Powerhouse_${version}_x64-setup.exe"
+          $nsis = 'app/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis'
+          $setup = @(Get-ChildItem "$nsis/*-setup.exe")
+          if ($setup.Count -ne 1) { throw "expected one installer in $nsis, found $($setup.Count)" }
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item $setup[0].FullName "dist/$name"
+          $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Encoding ascii dist/SHA256SUMS-windows "$hash  $name"
+      - uses: softprops/action-gh-release@v3
+        with:
+          name: "Powerhouse ${{ github.ref_name }}"
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: dist/*
