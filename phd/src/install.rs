@@ -414,28 +414,29 @@ impl Host for System {
     }
 
     fn stop(&self) -> Result<(), String> {
-        if cfg!(windows) {
-            let _ = sc(&["stop", SERVICE]); // fails when it is already stopped
-            // sc.exe returns at STOP_PENDING, and phd gives the core up to 10 s.
-            let end = Instant::now() + Duration::from_secs(30);
-            while !sc(&["query", SERVICE])?
-                .split_whitespace()
-                .any(|w| w == "STOPPED")
-            {
-                if Instant::now() >= end {
-                    return Err("the service did not stop within 30 s".into());
-                }
-                sleep(Duration::from_millis(500));
+        // Each fails when the service is already stopped, and may return before it has gone:
+        // sc.exe at STOP_PENDING, and phd gives the core up to 10 s.
+        let stopped = || {
+            if cfg!(windows) {
+                let query = sc(&["query", SERVICE])?;
+                Ok::<_, String>(query.split_whitespace().any(|w| w == "STOPPED"))
+            } else {
+                Ok(launchctl(&["print", LABEL]).is_err()) // no longer loaded
             }
-            Ok(())
+        };
+        let _ = if cfg!(windows) {
+            sc(&["stop", SERVICE])
         } else {
-            // bootout returns once phd has exited, and fails when the service isn't loaded.
-            let _ = launchctl(&["bootout", LABEL]);
-            match launchctl(&["print", LABEL]) {
-                Ok(_) => Err("the service is still loaded after launchctl bootout".into()),
-                Err(_) => Ok(()),
+            launchctl(&["bootout", LABEL])
+        };
+        let end = Instant::now() + Duration::from_secs(30);
+        while !stopped()? {
+            if Instant::now() >= end {
+                return Err("the service did not stop within 30 s".into());
             }
+            sleep(Duration::from_millis(500));
         }
+        Ok(())
     }
 
     fn start(&self) -> Result<(), String> {
