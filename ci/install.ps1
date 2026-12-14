@@ -19,27 +19,8 @@ $env:UV_PYTHON_PREFERENCE = 'only-managed'
 # sharing NTFS permissions with hardlinks to the installing user's temporary cache.
 uv sync --frozen --no-editable --no-dev --no-cache --link-mode copy --reinstall --compile-bytecode --directory "$repo\core"; Check 'uv sync'
 
-# The skills the gates and posture run, re-copied on every install; the core reads them only
-# from $data\skills. The console user's, not this elevated shell's, which may be another account.
-$skills = $env:PH_SKILLS_DIR
-if (-not $skills) {
-    try {
-        $user = [Security.Principal.NTAccount](Get-CimInstance Win32_ComputerSystem).UserName
-        $sid = $user.Translate([Security.Principal.SecurityIdentifier]).Value
-        $skills = Join-Path (Get-CimInstance Win32_UserProfile -Filter "SID='$sid'").LocalPath '.agents\skills'
-    } catch { $skills = $null }  # nobody signed in at the console
-}
-if ($skills -and (Test-Path $skills)) {
-    $names = & "$data\venv\Scripts\python.exe" -c 'from powerhouse.skills import SCRIPTS; print(*SCRIPTS)'; Check 'skill list'
-    New-Item -ItemType Directory -Force "$data\skills" | Out-Null
-    foreach ($name in $names -split ' ') {
-        Remove-Item -Recurse -Force "$data\skills\$name" -ErrorAction SilentlyContinue
-        if (Test-Path "$skills\$name") { Copy-Item -Recurse "$skills\$name" "$data\skills\$name" }
-        else { Write-Warning "no $name in $skills" }
-    }
-} else {
-    Write-Warning "no skills folder (set PH_SKILLS_DIR): gates and posture read 'skill not installed'"
-}
+# The skills the gates and posture run, re-copied on every install.
+& "$PSScriptRoot\skills.ps1"
 
 Copy-Item "$repo\phd\target\release\phd.exe", "$repo\phd\target\release\ph.exe" "$data\bin" -Force
 sc.exe create Powerhouse binPath= "$data\bin\phd.exe service" obj= 'NT SERVICE\Powerhouse' start= delayed-auto; Check 'sc.exe create'
