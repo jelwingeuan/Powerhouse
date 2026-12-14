@@ -1,23 +1,26 @@
 """Daily bars from your own tape: OHLC per symbol per day, each with its asof, src and ref.
 
 US names: Finnhub trades in the New York regular session (a half day ends at 13:00 ET), so
-a bar is a session. Crypto: Coinbase ticks by UTC day, else Kraken's, the order outcomes.py
-takes closes in. Closed days come from the Parquet history (compact.py), the rest from the
-JSONL; a tick counts on the day of its source_ts, whichever file holds it, and only up to
-`now`. Nothing is backfilled: history starts when collection started. A bar holds numbers,
-its asof (its close's source_ts), src (the tape source) and ref (the close's tape record,
-for GET /record), never a vendor payload.
+a bar is a session; moomoo snapshots fill a day Finnhub has none. HK names ("HK.00700"):
+moomoo snapshots in the HKEX regular session, lunch break out, by Hong Kong day. Crypto:
+Coinbase ticks by UTC day, else Kraken's, the order outcomes.py takes closes in. Closed
+days come from the Parquet history (compact.py), the rest from the JSONL; a tick counts on
+the day of its source_ts, whichever file holds it, and only up to `now`. Nothing is
+backfilled: history starts when collection started. A bar holds numbers, its asof (its
+close's source_ts), src (the tape source) and ref (the close's tape record, for GET
+/record), never a vendor payload.
 """
 
 import json
 from datetime import UTC, date, datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 
 import duckdb
 
-from powerhouse.clock import NEW_YORK
+from powerhouse.clock import HONG_KONG, NEW_YORK, session_state
 from powerhouse.outcomes import _norm, _regular
-from powerhouse.watchers import PRICE
+from powerhouse.watchers import EQUITY, PRICE
 
 SHA = 16  # hex digits of a record's sha256 in its ref
 KEYS = ("source", "feed", "no_train", "purge_on_cancel", "source_ts", "received_ts", "symbol")
@@ -26,6 +29,20 @@ KEYS = ("source", "feed", "no_train", "purge_on_cancel", "source_ts", "received_
 def ref(source: str, day: date, sha: str) -> str:
     """A tape record's reference: its source, its file's UTC day and its sha256 prefix."""
     return f"tape:{source}:{day.isoformat()}:{sha[:SHA]}"
+
+
+@lru_cache(maxsize=4096)
+def _hk(minute: datetime) -> bool:
+    return session_state("hk_equity", minute) == "regular"
+
+
+def _session_day(symbol: str, ts: datetime) -> date | None:
+    """An equity tick's session day (Hong Kong's for HK names, else New York's); None
+    outside the regular session."""
+    minute = ts.replace(second=0, microsecond=0)
+    if symbol.startswith("HK."):
+        return ts.astimezone(HONG_KONG).date() if _hk(minute) else None
+    return ts.astimezone(NEW_YORK).date() if _regular(minute) else None
 
 
 def records(data_dir: Path, source: str, day: date, symbols=None, feed: str | None = None,
@@ -73,7 +90,7 @@ def records(data_dir: Path, source: str, day: date, symbols=None, feed: str | No
 def daily(data_dir: Path, symbol: str, crypto: bool, frm: date, to: date,
           now: datetime) -> list[dict]:
     """[{day, o, h, l, c, asof, src, ref}] oldest first, days frm to to (New York sessions,
-    or UTC days for crypto), from ticks at or before now."""
+    Hong Kong's for HK names, or UTC days for crypto), from ticks at or before now."""
     return daily_many(data_dir, [symbol], crypto, frm, to, now)[_norm(symbol)]
 
 
@@ -86,7 +103,7 @@ def daily_many(data_dir: Path, symbols: list[str], crypto: bool, frm: date, to: 
     con = duckdb.connect()
     try:
         for (source, feed), field in PRICE.items():
-            if (source != "finnhub") != crypto:
+            if (source in EQUITY) == crypto:
                 continue
             d = frm - timedelta(days=1)  # a file holds a tick by its received day
             while d <= min(to + timedelta(days=1), now.astimezone(UTC).date()):
@@ -99,13 +116,8 @@ def daily_many(data_dir: Path, symbols: list[str], crypto: bool, frm: date, to: 
                         continue
                     if ts > now or datetime.fromisoformat(rec["received_ts"]) > now:
                         continue  # not on the tape yet at now
-                    if crypto:
-                        day = ts.date()
-                    elif _regular(ts.replace(second=0, microsecond=0)):
-                        day = ts.astimezone(NEW_YORK).date()
-                    else:
-                        continue
-                    if not frm <= day <= to or sym not in wanted:
+                    day = ts.date() if crypto else _session_day(sym, ts)
+                    if day is None or not frm <= day <= to or sym not in wanted:
                         continue
                     bars = found.setdefault((sym, source), {})
                     b = bars.get(day)
@@ -124,7 +136,8 @@ def daily_many(data_dir: Path, symbols: list[str], crypto: bool, frm: date, to: 
     result = {}
     for sym in wanted:
         out = {}
-        for source, _ in PRICE:  # PRICE order: Coinbase's day before Kraken's
+        # PRICE order: Finnhub's day before moomoo's, Coinbase's before Kraken's
+        for source, _ in PRICE:
             for day, b in found.get((sym, source), {}).items():
                 out.setdefault(day, b)
         result[sym] = [{"day": day.isoformat(), "o": b["o"], "h": b["h"], "l": b["l"],
@@ -136,13 +149,14 @@ def daily_many(data_dir: Path, symbols: list[str], crypto: bool, frm: date, to: 
 def extremes(data_dir: Path, symbol: str, crypto: bool, start: datetime, end: datetime,
              now: datetime) -> tuple | None:
     """(low, high, n, src) of symbol's prices on the tape from start to end, both included,
-    as on the tape by now: US names from regular-session Finnhub prints, crypto from Coinbase
-    else Kraken (the first source with any). None when the tape has none."""
+    as on the tape by now: equities from regular-session Finnhub prints else moomoo
+    snapshots (HK names: moomoo, HKEX session), crypto from Coinbase else Kraken (the first
+    source with any). None when the tape has none."""
     names = sorted({_norm(symbol), _norm(symbol).replace("-", "/")})
     con = duckdb.connect()
     try:
         for (source, feed), field in PRICE.items():
-            if (source != "finnhub") != crypto:
+            if (source in EQUITY) == crypto:
                 continue
             lo = hi = None
             n = 0
@@ -157,7 +171,7 @@ def extremes(data_dir: Path, symbol: str, crypto: bool, start: datetime, end: da
                     except (TypeError, ValueError, KeyError):
                         continue
                     if late or not start <= ts <= end or (
-                            not crypto and not _regular(ts.replace(second=0, microsecond=0))):
+                            not crypto and _session_day(_norm(symbol), ts) is None):
                         continue
                     lo, hi, n = min(price, lo or price), max(price, hi or price), n + 1
                 d += timedelta(days=1)

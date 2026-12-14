@@ -30,9 +30,11 @@ ITEM = re.compile(r"Item (\d+\.\d+)")
 NEAR_ATR = 0.5
 NEAR_PCT = 0.01  # until an ATR exists: the spec gives none, so 1% of the price
 ATR_DAYS = 14
-PRICE = {("finnhub", "trade"): "p", ("coinbase", "ticker"): "price", ("kraken", "ticker"): "last"}
+PRICE = {("finnhub", "trade"): "p", ("moomoo", "snapshot"): "last_price",
+         ("coinbase", "ticker"): "price", ("kraken", "ticker"): "last"}
+EQUITY = ("finnhub", "moomoo")  # equity price sources, in PRICE order: Finnhub first
 LABEL = {"halts": "Nasdaq halts", "edgar": "SEC EDGAR", "finnhub": "Finnhub",
-         "coinbase": "Coinbase", "kraken": "Kraken"}
+         "moomoo": "moomoo", "coinbase": "Coinbase", "kraken": "Kraken"}
 WATCHLIST = "on your watchlist"
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"  # CIK to ticker, keyless
 DAY_S, RETRY_S = 86400.0, 3600.0
