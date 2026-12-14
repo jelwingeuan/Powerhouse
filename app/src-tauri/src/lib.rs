@@ -503,19 +503,18 @@ fn elevate(ph: &Path, job: Job, windows: bool) -> std::process::Command {
         .env("PH_EXE", ph);
         c
     } else {
+        // A DMG update leaves an older service behind; one that doesn't know the job is
+        // brought up to this app's version with ph install, in the same admin prompt.
+        let script = if job.args == INSTALL.args {
+            format!("set ph to quoted form of item 1 of argv\ndo shell script ph & \" {}\" with administrator privileges", job.args)
+        } else {
+            format!(
+                "set ph to quoted form of item 1 of argv\ndo shell script ph & \" {a} || (\" & ph & \" install && \" & ph & \" {a})\" with administrator privileges",
+                a = job.args
+            )
+        };
         let mut c = std::process::Command::new("/usr/bin/osascript");
-        c.args([
-            "-e",
-            "on run argv",
-            "-e",
-            &format!(
-                "do shell script (quoted form of item 1 of argv) & \" {}\" with administrator privileges",
-                job.args
-            ),
-            "-e",
-            "end run",
-        ])
-        .arg(ph);
+        c.args(["-e", "on run argv", "-e", &script, "-e", "end run"]).arg(ph);
         c
     }
 }
@@ -754,7 +753,7 @@ mod tests {
         assert_eq!(args[6], ph.as_os_str());
         assert_eq!(
             args[3],
-            "do shell script (quoted form of item 1 of argv) & \" exception grant moomoo\" with administrator privileges"
+            "set ph to quoted form of item 1 of argv\ndo shell script ph & \" exception grant moomoo || (\" & ph & \" install && \" & ph & \" exception grant moomoo)\" with administrator privileges"
         );
         let win = elevate(Path::new(r"C:\Program Files\Powerhouse\ph.exe"), GRANT_MOOMOO, true);
         assert!(win.get_args().any(|a| a
