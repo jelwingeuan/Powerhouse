@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, ViewTransition, ty
 import { Button, Group, Meter } from "react-aria-components";
 import { ack, rate } from "./core";
 import { firstOpen, MORPH, planName, reduced, spring, useReducedMotion, useVisible } from "./motion";
-import { spoken } from "./kit/format";
+import { dir as arrow, fmt, spoken } from "./kit/format";
 import { Ring } from "./kit/Ring";
 import { PostureBand } from "./PostureBand";
 import { EodSheet } from "./Sheets";
@@ -32,7 +32,7 @@ function Rail({ plan }: { plan: TodayModel["closest"][number] }) {
       className="rail"
       value={(rail.pos ?? 0) * 100}
       aria-label={`${plan.symbol} rail`}
-      valueLabel={`${rail.pos === null ? "no position" : `${Math.round(rail.pos * 100)}% of the way from stop to target`}, stop ${stop}, entry ${entry}, target ${target ?? "none"}`}
+      valueLabel={`${rail.pos === null ? "no position" : `${fmt(rail.pos * 100, "pct", 0)} of the way from stop to target`}, stop ${stop}, entry ${entry}, target ${target ?? "none"}`}
     >
       <span aria-hidden="true">
         {before}
@@ -146,7 +146,7 @@ export function Verdict({ verdict }: { verdict: TodayModel["verdict"] }) {
         <p>
           {flipped && dir !== 0 && (
             <span className="delta" ref={glyph} role="img" aria-label={dir > 0 ? "up" : "down"}>
-              {dir > 0 ? "▲" : "▼"}{" "}
+              {arrow(dir)}{" "}
             </span>
           )}
           {verdict.change}
