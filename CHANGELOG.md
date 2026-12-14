@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-15
+
+### Fixed
+
+- On Mac, Allow on the Connect moomoo card failed with "unknown request" when the background
+  service was older than the app (a DMG update leaves the service as it was). Allow now updates
+  the service first, in the same admin prompt, and the card says why Health can't be read yet.
+
 ## [1.2.0] - 2026-12-14
 
 ### Added
@@ -85,7 +93,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back if the new version fails its heartbeat.
 - Mac DMGs (ad hoc signed) and a Windows NSIS installer, built by local scripts.
 
-[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/jelwingeuan/Powerhouse/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/jelwingeuan/Powerhouse/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/jelwingeuan/Powerhouse/compare/v1.0.1...v1.1.0
