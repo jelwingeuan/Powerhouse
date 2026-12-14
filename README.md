@@ -157,11 +157,6 @@ next `ph install` puts back the empty example, which closes any plans still open
 then delete the app. On Windows, uninstalling the app removes the service. Both keep
 the data and the secrets.
 
-**moomoo quotes (optional).** HK and US quotes can come from your own moomoo OpenD.
-It's a broker login, so it stays off until you run
-`sudo /Applications/Powerhouse.app/Contents/MacOS/ph exception grant moomoo`. Quote
-calls only; Powerhouse stores no moomoo login. Setup: `prompts/powerhouse-api-keys.md`.
-
 **Departures from the build prompt.**
 
 - The Python runtime stays in `python/` and `venv/` under the data folder, where the
@@ -172,6 +167,65 @@ calls only; Powerhouse stores no moomoo login. Setup: `prompts/powerhouse-api-ke
   `pyproject.toml`, `.python-version` or `core/src`), not only `uv.lock`: the venv
   holds a built copy of the core, and `uv.lock` doesn't change when the core's own
   code does.
+
+### moomoo quotes
+
+Optional. HK and US quotes can come from your own moomoo OpenD, moomoo's local quote
+gateway. Powerhouse walks you through it on Today:
+
+1. Open Powerhouse. The **Connect moomoo** card shows on Today until quotes are live.
+2. **Get OpenD.** Powerhouse downloads OpenD from moomoo's own download link (HTTPS,
+   `www.moomoo.com` and `softwaredownload.futustatic.com` only), checks it and installs it
+   for you alone: `~/Applications` on Mac, `%LOCALAPPDATA%\Programs\moomoo OpenD` on
+   Windows. No admin rights.
+3. **Open OpenD and sign in** with your own moomoo ID, in OpenD's own window.
+   Powerhouse never sees or stores your moomoo password and never edits OpenD's
+   settings. Leave OpenD running; **Open OpenD at login** keeps it so.
+4. **Allow Powerhouse to read moomoo quotes.** One admin prompt (your Mac password, or
+   Windows UAC) runs `ph exception grant moomoo`. moomoo is a broker login, so it stays
+   off until you allow it.
+5. A green check: **Connected: HK and US quotes live**. Health shows "OpenD up" and the
+   quota. If you pressed Allow in this step, Powerhouse also turns on **Open OpenD at
+   login** (a per-user login item, no admin); the switch on the card turns it off.
+
+**What stays local.** OpenD runs on your computer and Powerhouse talks to it only at
+`127.0.0.1:11111`. Quote calls only: there is no order code in Powerhouse, and CI
+fails the build if any appears. moomoo data never leaves your device.
+
+**OpenD is never bundled.** moomoo's terms don't allow it, so Powerhouse downloads it
+from moomoo each time. On Mac the app must pass `codesign --verify --deep --strict` and
+`spctl`, be signed with moomoo's Team ID `6HE4ZULJ45` and have the bundle ID
+`com.moomoo.opend`; anything else is deleted and refused. On Windows every `.exe` and
+`.dll` in OpenD's folder must have a valid Authenticode signature whose signer names
+Futu Network Technology. The exact Windows signer and the archive's layout haven't been
+checked against a real download yet. If Windows can't unpack moomoo's archive, or moomoo's
+site refuses the download, the card opens moomoo's download page instead.
+
+**When OpenD stops.** Health says "OpenD is closed" or "Sign in to OpenD again". If
+that lasts 2 minutes while the HK or US regular session is open, one P2 alert (in the
+hourly digest) says so; it clears when quotes are back.
+
+**By hand.** Install OpenD from moomoo's OpenAPI page yourself (the card finds it in
+`/Applications` or `~/Applications` on Mac, or under `%LOCALAPPDATA%\Programs` or Program
+Files on Windows, and opens it only after the same signature check) and run
+`sudo /Applications/Powerhouse.app/Contents/MacOS/ph exception grant moomoo` (Windows:
+`ph.exe exception grant moomoo` in a terminal opened as administrator). Details:
+`prompts/powerhouse-api-keys.md`.
+
+**Clean-account test.** To check the whole flow on a fresh Mac account:
+
+- [ ] Create a new macOS user in System Settings > Users & Groups and log in as them.
+- [ ] Open the Powerhouse DMG, drag Powerhouse to Applications, open it and install the
+      service if asked.
+- [ ] On the Connect moomoo card: **Get OpenD** (download, verify, install, then a
+      version), **Open OpenD** and sign in in OpenD's window, **Allow…** and approve
+      the one admin prompt.
+- [ ] Add `HK.00700` and `AAPL` to `watchlist.yaml`.
+- [ ] Expected: the card shows the green check; Health shows "OpenD up", push and
+      history quota used and left, and both symbols live; Today shows HK.00700 and AAPL
+      prices during their sessions.
+- [ ] Quit OpenD: within two minutes Health shows "OpenD is closed". Open it again
+      and Health is back to "OpenD up".
 
 ## Security
 

@@ -14,6 +14,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   missed out. Read every 5 minutes; nothing is subscribed yet.
 - A per-day, per-source data-quality report (`state/quality.json`), starting with quota
   misses, and the Health view at `GET /analysis/health` with its app contracts.
+- OpenD's state in Health: up, closed or signed out ("Sign in to OpenD again"), read once a
+  minute and written at once when it changes. Closed or signed out for 2 minutes of an open
+  HK or US regular session raises one P2 per outage, cleared when OpenD is back.
+- CI fails on `login_pwd` in the code and on a Yahoo host in `feeds.yaml` or
+  `egress.yaml`. Releases check that the packaged core imports the moomoo SDK before
+  publishing.
+
+### Changed
+
+- The README and the API keys guide describe the guided moomoo setup: Get OpenD (from
+  moomoo, checked against moomoo's signature, never bundled), sign in in OpenD, one admin
+  prompt. `ph exception grant moomoo` by hand stays as the fallback.
 
 ## [1.1.1] - 2026-12-14
 
