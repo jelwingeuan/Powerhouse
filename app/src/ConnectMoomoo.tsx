@@ -288,7 +288,9 @@ function Card({ onNotNow, onClose }: { onNotNow: () => void; onClose: () => void
           n={4}
           title={connected ? "Connected: HK and US quotes live" : "Quotes live"}
           state={connected ? "done" : "todo"}
-          note={quota ? quota.line : health && "error" in health ? `Health not read: ${health.error}` : undefined}
+          note={quota ? quota.line : health && "error" in health ? (health.error === "not found"
+            ? "Your background service is older than this app. Allow… updates it with the same admin prompt."
+            : `Health not read: ${health.error}`) : undefined}
         >
           {connected && auto && (
             <>

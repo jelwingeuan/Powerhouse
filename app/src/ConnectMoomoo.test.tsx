@@ -278,3 +278,9 @@ test("a health read that fails shows the card with the reason", async () => {
   render(<ConnectMoomoo />);
   expect(await screen.findByText("Health not read: core not reachable")).toBeTruthy();
 });
+
+test("a core too old for the health view says Allow updates it", async () => {
+  vi.mocked(coreGet).mockRejectedValue("not found");
+  render(<ConnectMoomoo />);
+  expect(await screen.findByText(/older than this app\. Allow… updates it/)).toBeTruthy();
+});
