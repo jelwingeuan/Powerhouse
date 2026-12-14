@@ -53,7 +53,7 @@ Download the latest release from
 to Applications. It is ad hoc signed, not notarized, so the first launch is blocked:
 choose Open Anyway in System Settings > Privacy & Security, or run
 `xattr -dr com.apple.quarantine /Applications/Powerhouse.app`. Then install the
-service once, as below.
+service once: see [Install the service](#install-the-service).
 
 **Download, Windows.** Run `Powerhouse_<version>_x64-setup.exe`. It is unsigned, so
 SmartScreen warns: choose More info, then Run anyway. Accept the UAC prompt; the
@@ -83,14 +83,16 @@ sh scripts/package-mac.sh     # app/src-tauri/target/<triple>/release/bundle/dmg
 .\scripts\package-win.ps1     # app\src-tauri\target\x86_64-pc-windows-msvc\release\bundle\nsis\
 ```
 
-**First install, Mac.** Open the DMG, drag Powerhouse to Applications, then run:
+### Install the service
+
+**First install, Mac.** Open Powerhouse. Until the service is set up it says "Not
+installed" and offers **Install service…** (v1.0.1 and later): click it and enter your
+Mac password when macOS asks. The first install takes a few minutes. Or run the same
+command yourself in Terminal:
 
 ```sh
 sudo /Applications/Powerhouse.app/Contents/MacOS/ph install
 ```
-
-Or open the app and click **Install service…**, which asks for your admin password and
-runs the same command.
 
 The app is ad hoc signed. A DMG copied from another Mac needs
 `xattr -dr com.apple.quarantine /Applications/Powerhouse.app` first. With no service
