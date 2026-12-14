@@ -68,6 +68,9 @@ sh scripts/package-mac.sh     # app/src-tauri/target/<triple>/release/bundle/dmg
 sudo /Applications/Powerhouse.app/Contents/MacOS/ph install
 ```
 
+Or open the app and click **Install service…**, which asks for your admin password and
+runs the same command.
+
 The app is ad hoc signed. A DMG copied from another Mac needs
 `xattr -dr com.apple.quarantine /Applications/Powerhouse.app` first. With no service
 yet, `ph install` runs the bundled `install.sh`, which sets up the data folder, Python,
