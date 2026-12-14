@@ -143,15 +143,23 @@ fn upgrade(i: &Install, host: &dyn Host, hash: &str) -> Result<String, String> {
     if old.exists() {
         return Err(format!(
             "{} is left from a ph install that did not finish and holds the previous phd, ph \
-             and venv: move them back into {} or delete it, then run ph install again",
+             and venv; the service may be stopped. Move them back into {} or delete it, then \
+             run ph install again",
             old.display(),
             i.data.display()
         ));
     }
     let sync = fs::read_to_string(i.data.join("core.hash")).ok().as_deref() != Some(hash);
     say!("stopping the service");
-    host.stop()
-        .map_err(|e| format!("cannot stop the service, nothing changed: {e}"))?;
+    if let Err(e) = host.stop() {
+        // a stop that timed out may still finish (Windows): start it again, files untouched
+        let again = host.start().err().map_or(String::new(), |s| {
+            format!("; restarting it failed too: {s}")
+        });
+        return Err(format!(
+            "cannot stop the service, nothing changed: {e}{again}"
+        ));
+    }
     let mut moved = Moved::default();
     match swap(i, host, &old, sync, &mut moved) {
         Ok(took) => {
@@ -229,11 +237,14 @@ fn roll_back(i: &Install, host: &dyn Host, old: &Path, moved: &Moved, why: Strin
             fs::rename(&prev, &now)
         })
     };
-    let put_back = [("bin", moved.bin), ("venv", moved.venv)]
+    // try each one, so a failed bin restore still puts the venv back
+    let failed: Vec<String> = [("bin", moved.bin), ("venv", moved.venv)]
         .into_iter()
         .filter(|(_, was)| *was)
-        .try_for_each(|(name, _)| restore(name));
-    if let Err(e) = put_back {
+        .filter_map(|(name, _)| restore(name).err())
+        .collect();
+    if !failed.is_empty() {
+        let e = failed.join("; ");
         return format!(
             "{why}. The rollback failed too ({e}): the previous version is in {}",
             old.display()
@@ -578,6 +589,7 @@ mod tests {
         installed: bool,
         beats: bool,
         uv_fails: bool,
+        stop_fails: bool,
         calls: RefCell<Vec<String>>,
         commands: RefCell<Vec<Command>>,
     }
@@ -589,6 +601,7 @@ mod tests {
                 installed: true,
                 beats: true,
                 uv_fails: false,
+                stop_fails: false,
                 calls: RefCell::default(),
                 commands: RefCell::default(),
             }
@@ -614,6 +627,9 @@ mod tests {
 
         fn stop(&self) -> Result<(), String> {
             self.calls.borrow_mut().push("stop".into());
+            if self.stop_fails {
+                return Err("timed out".into());
+            }
             Ok(())
         }
 
@@ -792,6 +808,22 @@ mod tests {
         install(&f.job, &fake).unwrap();
         assert!(fake.calls().contains(&"uv".to_string()));
         assert_eq!(f.read("core.hash"), hash);
+    }
+
+    #[test]
+    fn a_stop_that_times_out_changes_nothing_and_starts_the_service_again() {
+        let f = Fixture::new("badstop");
+        f.synced();
+        let mut fake = Fake::new(&f);
+        fake.stop_fails = true;
+        let e = install(&f.job, &fake).unwrap_err();
+        assert!(
+            e.starts_with("cannot stop the service, nothing changed"),
+            "{e}"
+        );
+        assert_eq!(fake.calls(), ["stop", "start"]);
+        assert_eq!(f.bin("phd"), "old phd");
+        assert!(!f.job.data.join("rollback").exists());
     }
 
     #[test]
