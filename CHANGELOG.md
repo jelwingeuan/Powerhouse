@@ -1,0 +1,40 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- An Install service… button in the app when the service was never set up.
+- A release workflow that publishes the Mac DMGs and the Windows installer on GitHub
+  Releases when a `v*` tag is pushed.
+
+### Changed
+
+- The packaged binaries no longer carry build-machine paths.
+
+## [1.0.0] - 2026-12-14
+
+### Added
+
+- The core: a Python engine that records market data from Finnhub, FMP, FRED, SEC
+  EDGAR, Coinbase and Kraken onto a local tape.
+- The `phd` supervisor and the `ph` CLI, which run the core as a service.
+- Watchers for halts, filings and your plan levels, with alerts routed to the app,
+  Telegram and Pushover.
+- A journal of every call and how it turned out.
+- Plans you write, checked against your own rules as gates, including the day-trading
+  desk's risk checks, triggers, exit helper and size calculator.
+- The Time Machine replay, calibration of its odds and a setup scorecard.
+- The desktop app (Tauri 2, React) with Today, Analysis and Practice views and a menu
+  bar or tray flyout.
+- `ph install`, which sets up or upgrades the service from the packaged app and rolls
+  back if the new version fails its heartbeat.
+- Mac DMGs (ad hoc signed) and a Windows NSIS installer, built by local scripts.
+
+[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/jelwingeuan/Powerhouse/releases/tag/v1.0.0
