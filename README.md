@@ -45,7 +45,28 @@ cd app && npm run tauri dev
 
 ## Packaging and install
 
-Installers are built locally and never published.
+Download the latest release from
+[GitHub Releases](https://github.com/jelwingeuan/Powerhouse/releases/latest).
+
+**Download, Mac.** Pick `Powerhouse_<version>_aarch64.dmg` (Apple silicon) or
+`Powerhouse_<version>_x64.dmg` (Intel); macOS 11 or later. Open it and drag Powerhouse
+to Applications. It is ad hoc signed, not notarized, so the first launch is blocked:
+choose Open Anyway in System Settings > Privacy & Security, or run
+`xattr -dr com.apple.quarantine /Applications/Powerhouse.app`. Then install the
+service once, as below.
+
+**Download, Windows.** Run `Powerhouse_<version>_x64-setup.exe`. It is unsigned, so
+SmartScreen warns: choose More info, then Run anyway. Accept the UAC prompt; the
+installer runs `ph install` itself.
+
+**Verify.** Each release has checksums beside the installers (v1.0.0's file is named
+`SHA256SUMS`). On Mac, run `shasum -a 256 -c SHA256SUMS-mac` in the download folder.
+On Windows, compare `Get-FileHash Powerhouse_<version>_x64-setup.exe` with the line in
+`SHA256SUMS-windows`.
+
+Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
+
+### Build your own installer
 
 **Build.** Run `npm ci` in `app/` first. The scripts build phd and ph, stage the
 tracked core, the setup scripts and uv 0.13.15 as the app's bundle, then run
