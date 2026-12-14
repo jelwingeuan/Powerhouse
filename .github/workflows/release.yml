@@ -47,6 +47,7 @@ jobs:
           files: dist/*
 
   windows:
+    needs: mac # one job creates the release, the other adds to it
     runs-on: windows-latest
     permissions:
       contents: write
