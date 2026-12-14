@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-wordmark-dark.svg">
+    <img src="docs/brand/logo-wordmark-light.svg" alt="Powerhouse" width="220">
+  </picture>
+</p>
+
 # Powerhouse
 
 [![CI](https://github.com/jelwingeuan/Powerhouse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jelwingeuan/Powerhouse/actions/workflows/ci.yml)
@@ -10,6 +17,22 @@ how it turned out. It never places orders and never holds broker credentials.
 only after written data permissions and a legal review.
 
 **Analysis and education, not financial advice.**
+
+## Screenshots
+
+Synthetic fixture data only (the app's contract goldens), not real markets or a real journal.
+
+![Today: the verdict sentence, posture, what needs you and the plans closest to trigger](docs/screenshots/today.png)
+Today: the verdict sentence, posture history, what needs you and the plans closest to trigger.
+
+![Plan detail: your levels on the daily tape, with markers and the rule check](docs/screenshots/plan.png)
+Plan detail: your own levels on the daily tape, with event markers and the rule check.
+
+![Analysis, Market: breadth and regime lanes on one time axis](docs/screenshots/market.png)
+Analysis › Market: breadth and regime lanes on one time axis.
+
+![Analysis, Me: your equity in R, drawdown and R-multiples](docs/screenshots/me.png)
+Analysis › Me: your journal as charts, equity in R, drawdown and R-multiples.
 
 ## What's here
 
