@@ -1,4 +1,4 @@
-//! ph secrets set, list and rm. A value crosses only the admin-only local socket (a Unix
+//! ph secrets set, list and rm, and ph exception grant, revoke and list. A value crosses only the admin-only local socket (a Unix
 //! socket on Mac, a named pipe on Windows) and phd stores it itself: the System keychain on
 //! Mac, a DPAPI blob under phd's own account on Windows. Nothing here logs a value.
 
@@ -6,7 +6,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use crate::{RESTART, log, os};
+use crate::{RESTART, exceptions, log, os};
 
 const MAX_FIELDS: u8 = 3;
 const MAX_FIELD: usize = 64 * 1024;
@@ -120,6 +120,31 @@ fn handle(data: &Path, req: &[Vec<u8>]) -> Result<String, String> {
                 &format!("secret {n} removed by ph, restarting the core"),
             );
             Ok(format!("{n} removed, the core restarts without it"))
+        }
+        [op] if op == b"exceptions" => Ok(exceptions::list(data)?
+            .iter()
+            .map(|(n, at)| format!("{n} granted {at}"))
+            .collect::<Vec<_>>()
+            .join("\n")),
+        [op, n] if op == b"grant" => {
+            let n = String::from_utf8_lossy(n);
+            exceptions::grant(data, &n, &crate::utc_now())?;
+            changed(
+                data,
+                &format!("exception {n} granted by ph, restarting the core"),
+            );
+            Ok(format!("{n} granted, the core restarts with it"))
+        }
+        [op, n] if op == b"revoke" => {
+            let n = String::from_utf8_lossy(n);
+            if !exceptions::revoke(data, &n)? {
+                return Err(format!("no exception {n}"));
+            }
+            changed(
+                data,
+                &format!("exception {n} revoked by ph, restarting the core"),
+            );
+            Ok(format!("{n} revoked, the core restarts without it"))
         }
         _ => Err("unknown request".into()),
     }
