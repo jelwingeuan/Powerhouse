@@ -7,6 +7,7 @@
  * plan fixture opens in Plan detail; ?tab=Me opens Analysis › Me.
  */
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { fmt } from "./kit/format";
 import market from "./contracts/analysis.market.regular.json";
 import me from "./contracts/analysis.me.regular.json";
 import plan from "./contracts/analysis.plan.regular.json";
@@ -38,6 +39,14 @@ mockIPC(
   { shouldMockEvents: true },
 );
 
+// The goldens come from separate core tests: the plan's row in /today gets the plan golden's
+// latest close, so Plan detail's last price sits on its chart.
+const closes = plan.charts[0].series[0].c;
+const last = closes[closes.length - 1];
+for (const row of today.closest)
+  if (row.symbol === plan.plan.symbol)
+    Object.assign(row.price, { value: last, text: fmt(last, "", 2) });
+
 /** Sends /today once on "open", then stays open. */
 class FixtureSocket {
   onmessage: ((e: { data: string }) => void) | null = null;
@@ -67,7 +76,9 @@ if (place >= 1 && place <= 10)
       const mac = document.documentElement.dataset.os !== "windows";
       window.dispatchEvent(new KeyboardEvent("keydown", { key: String(place % 10), metaKey: mac, ctrlKey: !mac }));
       const open = `[aria-label^="${plan.plan.symbol},"]`;
-      if (place === 2) until(() => document.querySelector<HTMLElement>(`.ticker.open${open}`), (b) => b.click());
+      // The scripted click counts as keyboard, so Plan detail's focused back link would show its ring.
+      const blur = () => until(() => (document.activeElement?.matches(".kit-link") ? (document.activeElement as HTMLElement) : null), (b) => b.blur());
+      if (place === 2) until(() => document.querySelector<HTMLElement>(`.ticker.open${open}`), (b) => (b.click(), blur()));
       if (q.get("tab")) until(() => document.getElementById(`an-tab-${q.get("tab")}`), (b) => b.click());
     }, 100),
   );
