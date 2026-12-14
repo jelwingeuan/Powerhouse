@@ -1,6 +1,7 @@
 """moomoo quota: who would get OpenD's push quota, against a fake quote context."""
 
 import json
+import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import yaml
@@ -101,3 +102,89 @@ def test_the_collector_writes_the_file_atomically_once_per_five_minutes(tmp_path
         {"symbol": "HK.00700", "subtypes": ["K_1M", "QUOTE", "TICKER"], "why": "watchlist 1"},
         {"symbol": "AAPL", "subtypes": ["K_1M", "QUOTE", "TICKER"], "why": "watchlist 2"}]
     assert doc["missed"] == []
+
+
+class States(Fake):
+    """A Fake whose get_global_state answers from a list, the last one repeating."""
+
+    def __init__(self, *a, states, **k):
+        super().__init__(*a, **k)
+        self.states, self.state_calls = list(states), 0
+
+    def get_global_state(self):
+        self.state_calls += 1
+        return self.states.pop(0) if len(self.states) > 1 else self.states[0]
+
+
+class Boom(Fake):
+    def get_global_state(self):
+        raise OSError("refused")
+
+
+def test_opend_is_up_logged_out_or_down():
+    assert moomoo_quota.opend(Fake({})) == "up"
+    assert moomoo_quota.opend(Fake({}, state=(0, {"qot_logined": "1"}))) == "up"
+    assert moomoo_quota.opend(Fake({}, state=(0, {"qot_logined": False}))) == "logged_out"
+    assert moomoo_quota.opend(Fake({}, state=(0, {"qot_logined": "0"}))) == "logged_out"
+    assert moomoo_quota.opend(Fake({}, state=(-1, "Connect timeout"))) == "down"
+    assert moomoo_quota.opend(Boom({})) == "down"
+
+
+def test_logged_out_misses_everything_and_holds_nothing(tmp_path, monkeypatch):
+    plans(tmp_path, monkeypatch, [], ["AAPL"])
+    held = {"AAPL": NOW - timedelta(seconds=5)}
+    doc = report(Fake({}), tmp_path, set(), {}, held, NOW, "logged_out")
+    assert doc["opend"] == "logged_out" and doc["allocation"] == [] and held == {}
+    assert doc["missed"] == [{"symbol": "AAPL", "why": moomoo_quota.SIGNED_OUT}]
+    down = report(Fake({}, sub=(-1, "Connect timeout")), tmp_path, set(), {}, {}, NOW,
+                  "logged_out")
+    assert down["opend"] == "down"  # a failed quota read wins
+
+
+def test_a_state_change_rewrites_the_file_at_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(moomoo_quota, "STATE_S", 0.0)
+    signed_out = (0, {"qot_logined": False})
+    fake = States({"HK": (0, [HK])}, states=[(0, {"qot_logined": True}), signed_out])
+    poll(tmp_path, monkeypatch, fake, ["HK.00700"], calls=4)
+    path = tmp_path / "state" / "moomoo_quota.json"
+    assert json.loads(path.read_text(encoding="utf-8"))["opend"] == "logged_out"
+    assert fake.quota_calls == ["query_subscription", "get_history_kl_quota"] * 2  # 2 writes
+
+
+def test_the_state_is_read_once_a_minute(tmp_path, monkeypatch):
+    fake = States({"HK": (0, [HK])}, states=[(0, {"qot_logined": True})])
+    poll(tmp_path, monkeypatch, fake, ["HK.00700"], calls=4)
+    assert fake.state_calls == 1
+
+
+def alerts(tmp_path) -> list:
+    db = sqlite3.connect(tmp_path / "state" / "state.db")
+    try:
+        return db.execute("SELECT priority, kind, event, status FROM outbox ORDER BY id").fetchall()
+    finally:
+        db.close()
+
+
+def test_no_alert_outside_the_hk_and_us_sessions(tmp_path):
+    out = moomoo_quota.Outage(tmp_path)
+    night = datetime(2026, 12, 14, 12, tzinfo=UTC)  # 07:00 New York, 20:00 Hong Kong
+    for k in range(10):
+        out.update("down", night + timedelta(minutes=k))
+    assert not (tmp_path / "state" / "state.db").exists()
+    out.update("down", NOW)  # 10:00 New York: the outage counts from here
+    out.update("down", NOW + timedelta(seconds=119))
+    assert not (tmp_path / "state" / "state.db").exists()
+
+
+def test_one_p2_per_outage_cleared_when_opend_is_back(tmp_path):
+    out = moomoo_quota.Outage(tmp_path)
+    for k in range(6):
+        out.update("logged_out" if k < 3 else "down", NOW + timedelta(minutes=k))
+    assert alerts(tmp_path) == [
+        ("P2", "opend", "Sign in to OpenD again: moomoo quotes stopped", "queued")]
+    out.update("up", NOW + timedelta(minutes=7))
+    assert alerts(tmp_path)[0][3] == "suppressed"
+    for k in range(8, 11):  # a second outage is a second alert
+        out.update("down", NOW + timedelta(minutes=k))
+    assert alerts(tmp_path)[1:] == [("P2", "opend", "Open OpenD: moomoo quotes stopped",
+                                     "queued")]

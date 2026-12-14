@@ -6,7 +6,9 @@ skipped until the core restarts, and so is a code OpenD rejects (one bad code fa
 call, so a failed call is asked again one code at a time). With OpenD down nothing beats and
 the cadence makes the feed blind. Finnhub stays the first source for US prices; HK prices come only from here.
 Every moomoo_quota.QUOTA_S (and on the first pass) it also writes state/moomoo_quota.json:
-OpenD's quota and which symbols would get push quota (moomoo_quota.py).
+OpenD's quota and which symbols would get push quota (moomoo_quota.py). Every
+moomoo_quota.STATE_S it reads OpenD's state (up, logged_out, down): a change rewrites that file
+at once, and a long outage in an open session raises a P2 (moomoo_quota.Outage).
 """
 
 import asyncio
@@ -137,6 +139,8 @@ async def run(net, tape, health, cfg: dict, stop) -> None:
     last: dict[str, float] = {}  # each symbol's last snapshot price, for the quota report
     held: dict[str, datetime] = {}  # the quota report's allocated slots and since when
     due = 0.0  # monotonic time of the next quota report
+    state, state_due = "up", 0.0  # OpenD's last state and when to read it again
+    outage = moomoo_quota.Outage(data_dir)
     try:
         while not stop.is_set():
             markets = _codes(collectors.watchlist(), crypto)
@@ -176,11 +180,20 @@ async def run(net, tape, health, cfg: dict, stop) -> None:
                     health.beat(SOURCE)
                 elif set(markets) <= refused:
                     health.fail(SOURCE, f"no quote right for {', '.join(sorted(refused))}")
+            if time.monotonic() >= state_due:
+                state_due = time.monotonic() + moomoo_quota.STATE_S
+                got = await asyncio.to_thread(moomoo_quota.opend, ctx)
+                if got != state:
+                    state, due = got, 0.0  # written at once
+                try:
+                    await asyncio.to_thread(outage.update, state, datetime.now(UTC))
+                except Exception as e:  # the alert never ends the collector
+                    log.warning("moomoo outage: %r", e)
             if time.monotonic() >= due:
                 due = time.monotonic() + moomoo_quota.QUOTA_S
                 try:
                     await asyncio.to_thread(moomoo_quota.report, ctx, data_dir, crypto, last,
-                                            held, datetime.now(UTC))
+                                            held, datetime.now(UTC), state)
                 except Exception as e:  # the report never ends the collector
                     log.warning("moomoo quota: %r", e)
             if await collectors.wait(stop, POLL_S):

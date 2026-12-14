@@ -1,0 +1,118 @@
+{
+  "schema": "powerhouse.health/1",
+  "as_of": "2026-12-01T14:42:07+00:00",
+  "tz": "America/New_York",
+  "sources": {
+    "watchdog": {
+      "label": "Watchdog",
+      "feed": "watchdog",
+      "as_of": "2026-12-01T14:42:05+00:00",
+      "received": "2026-12-01T14:42:05+00:00",
+      "age": "2s",
+      "limit": "2m",
+      "ring": 0.017,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": null
+    },
+    "quota": {
+      "label": "moomoo quota",
+      "feed": "moomoo",
+      "as_of": "2026-12-01T14:41:07+00:00",
+      "received": "2026-12-01T14:41:07+00:00",
+      "age": "1m",
+      "limit": "15m",
+      "ring": 0.067,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": true,
+        "purge_on_cancel": true
+      },
+      "expires": null,
+      "note": null
+    },
+    "quality": {
+      "label": "Data quality report",
+      "feed": "quality",
+      "as_of": null,
+      "received": null,
+      "age": null,
+      "limit": "10m",
+      "ring": 1.0,
+      "state": "no data",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": "no report yet"
+    }
+  },
+  "feeds": [
+    {
+      "feed": "Finnhub",
+      "state": "ok",
+      "age": "6s",
+      "ring": 0.02,
+      "src": "watchdog"
+    },
+    {
+      "feed": "moomoo",
+      "state": "blind",
+      "age": "11m",
+      "ring": 1.0,
+      "src": "watchdog"
+    }
+  ],
+  "quota": {
+    "src": "quota",
+    "state": "ok",
+    "opend": "logged_out",
+    "subscription": {
+      "used": 0,
+      "left": 300
+    },
+    "history": {
+      "used": 2,
+      "left": 98,
+      "symbols": [
+        {
+          "code": "HK.00700",
+          "ts": "2026-11-30T14:41:07+00:00"
+        },
+        {
+          "code": "US.AAPL",
+          "ts": "2026-11-29T14:41:07+00:00"
+        }
+      ]
+    },
+    "allocation": [],
+    "missed": [
+      {
+        "symbol": "HK.00700",
+        "why": "OpenD is signed out"
+      },
+      {
+        "symbol": "AAPL",
+        "why": "OpenD is signed out"
+      }
+    ],
+    "line": "Sign in to OpenD again · push 0 slots used, 300 left · history 2 symbols used, 98 left · 0 symbols live · 2 missed"
+  },
+  "quality": {
+    "src": "quality",
+    "days": []
+  },
+  "readiness": [],
+  "disclaimer": "Analysis and education, not financial advice."
+}
