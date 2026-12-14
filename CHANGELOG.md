@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-14
+
 ### Added
 
 - An Install service… button in the app when the service was never set up.
@@ -16,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The packaged binaries no longer carry build-machine paths.
+- The README leads the Mac service install with the in-app button.
 
 ## [1.0.0] - 2026-12-14
 
@@ -36,5 +39,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back if the new version fails its heartbeat.
 - Mac DMGs (ad hoc signed) and a Windows NSIS installer, built by local scripts.
 
-[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/jelwingeuan/Powerhouse/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/jelwingeuan/Powerhouse/releases/tag/v1.0.0
