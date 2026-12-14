@@ -181,7 +181,7 @@ export function EditSheet({ plan, onClose }: { plan: string; onClose: () => void
   return (
     <Sheet title="Edit your plan" aside={plan} onClose={onClose}>
       <p className="lead">
-        Edit {plan} in {file} in a text editor that saves in place, such as VS Code or nano, no admin password needed. A changed plan is journalled as a new version, and the earlier one stays as it was.
+        Edit {plan} in {file} in a text editor that writes the file directly, such as VS Code or nano, no admin password needed. A changed plan is journalled as a new version, and the earlier one stays as it was.
       </p>
       <div className="sheet-foot">
         <Button className="action" slot="close" autoFocus>
