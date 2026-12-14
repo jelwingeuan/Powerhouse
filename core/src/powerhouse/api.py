@@ -41,7 +41,8 @@ sessions, fills, positions and R), POST /practice (start one), POST
 /practice/{session}/fill and POST /practice/fill/{id}/correct. Its fills are journal rows
 about the replay; nothing is sent anywhere. Same token, Origin rule and JSON only.
 GET /journal lists those rows and plan versions, newest first, as final strings; read-only,
-with the same token and Origin rule.
+with the same token and Origin rule. GET /analysis/health serves the Health screen's model
+(health_view.py: feeds, moomoo quota, data quality) like the other views, with an ETag.
 """
 
 import asyncio
@@ -270,6 +271,7 @@ async def _safer(request: web.Request) -> web.Response:
     changed = trip(data, to, f"app: {to}", request.app[TAPE])
     log.warning("app: safer %s -> %s%s", to, read_mode(data), "" if changed else " (unchanged)")
     return web.json_response({"mode": read_mode(data)})
+
 
 
 async def _journal(request: web.Request) -> web.Response:

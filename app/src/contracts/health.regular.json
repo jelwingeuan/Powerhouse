@@ -1,0 +1,178 @@
+{
+  "schema": "powerhouse.health/1",
+  "as_of": "2026-12-01T14:42:07+00:00",
+  "tz": "America/New_York",
+  "sources": {
+    "watchdog": {
+      "label": "Watchdog",
+      "feed": "watchdog",
+      "as_of": "2026-12-01T14:42:05+00:00",
+      "received": "2026-12-01T14:42:05+00:00",
+      "age": "2s",
+      "limit": "2m",
+      "ring": 0.017,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": null
+    },
+    "quota": {
+      "label": "moomoo quota",
+      "feed": "moomoo",
+      "as_of": "2026-12-01T14:39:07+00:00",
+      "received": "2026-12-01T14:39:07+00:00",
+      "age": "3m",
+      "limit": "15m",
+      "ring": 0.2,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": true,
+        "purge_on_cancel": true
+      },
+      "expires": null,
+      "note": null
+    },
+    "quality": {
+      "label": "Data quality report",
+      "feed": "quality",
+      "as_of": "2026-12-01T14:39:07+00:00",
+      "received": "2026-12-01T14:39:07+00:00",
+      "age": "3m",
+      "limit": "10m",
+      "ring": 0.3,
+      "state": "ok",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": null
+    }
+  },
+  "feeds": [
+    {
+      "feed": "Finnhub",
+      "state": "ok",
+      "age": "6s",
+      "ring": 0.02,
+      "src": "watchdog"
+    },
+    {
+      "feed": "moomoo",
+      "state": "ok",
+      "age": "27s",
+      "ring": 0.045,
+      "src": "watchdog"
+    },
+    {
+      "feed": "Coinbase",
+      "state": "ok",
+      "age": "5s",
+      "ring": 0.008,
+      "src": "watchdog"
+    }
+  ],
+  "quota": {
+    "src": "quota",
+    "state": "ok",
+    "opend": "up",
+    "subscription": {
+      "used": 9,
+      "left": 291
+    },
+    "history": {
+      "used": 2,
+      "left": 98,
+      "symbols": [
+        {
+          "code": "HK.00700",
+          "ts": "2026-11-30T14:39:07+00:00"
+        },
+        {
+          "code": "US.AAPL",
+          "ts": "2026-11-29T14:39:07+00:00"
+        }
+      ]
+    },
+    "allocation": [
+      {
+        "symbol": "HK.00700",
+        "subtypes": [
+          "K_1M",
+          "QUOTE",
+          "TICKER"
+        ],
+        "why": "plan P-1"
+      },
+      {
+        "symbol": "AAPL",
+        "subtypes": [
+          "K_1M",
+          "QUOTE",
+          "TICKER"
+        ],
+        "why": "trigger P-2"
+      },
+      {
+        "symbol": "MSFT",
+        "subtypes": [
+          "K_1M",
+          "QUOTE",
+          "TICKER"
+        ],
+        "why": "watchlist 3"
+      }
+    ],
+    "missed": [],
+    "line": "OpenD up · push 9 slots used, 291 left · history 2 symbols used, 98 left · 3 symbols live"
+  },
+  "quality": {
+    "src": "quality",
+    "days": [
+      {
+        "day": "2026-12-01",
+        "label": "Tue 1 Dec",
+        "sources": [
+          {
+            "source": "moomoo",
+            "label": "moomoo",
+            "gaps": [],
+            "disagreements": [],
+            "late": [],
+            "quota_misses": []
+          }
+        ]
+      },
+      {
+        "day": "2026-11-30",
+        "label": "Mon 30 Nov",
+        "sources": [
+          {
+            "source": "moomoo",
+            "label": "moomoo",
+            "gaps": [],
+            "disagreements": [],
+            "late": [],
+            "quota_misses": [
+              {
+                "symbol": "MSFT",
+                "why": "no room: needs 3 subscriptions, 0 left"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "readiness": [],
+  "disclaimer": "Analysis and education, not financial advice."
+}
