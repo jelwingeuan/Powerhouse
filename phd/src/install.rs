@@ -1,0 +1,907 @@
+//! `ph install`: puts the phd and ph shipped with the app into <data>/bin, rebuilds the core's
+//! venv when the shipped core changed, re-copies the skills, restarts the service and waits
+//! for the core's heartbeat. A failure after the stop puts the previous binaries and venv
+//! back and restarts them. With no service yet, it runs the bundled first-time setup instead.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::thread::sleep;
+use std::time::{Duration, Instant, SystemTime};
+
+use crate::heartbeat;
+
+/// Progress on stdout. A closed stdout (ph install | head) must not stop an install midway,
+/// as println! would by panicking.
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        use std::io::Write;
+        let _ = writeln!(std::io::stdout(), $($arg)*);
+    }};
+}
+
+/// How long ph install waits for the restarted core's first heartbeat.
+pub const WAIT: Duration = Duration::from_secs(60);
+
+const NEEDS_ROOT: &str = if cfg!(windows) {
+    "ph install needs administrator rights: run elevated (open the terminal as administrator)"
+} else {
+    "ph install needs root: run with sudo"
+};
+const LABEL: &str = "system/com.powerhouse.phd";
+const PLIST: &str = "/Library/LaunchDaemons/com.powerhouse.phd.plist";
+const SERVICE: &str = "Powerhouse";
+
+/// What ph install does outside its folders: the OS service and the programs it runs.
+/// Tests fake it.
+pub trait Host {
+    /// Whether the service is set up. When not, this is a first install.
+    fn installed(&self) -> bool;
+    /// Returns once the service and its core have stopped.
+    fn stop(&self) -> Result<(), String>;
+    fn start(&self) -> Result<(), String>;
+    /// Runs uv or a bundled script to the end.
+    fn run(&self, cmd: &mut Command) -> Result<(), String>;
+}
+
+pub struct Install {
+    pub data: PathBuf,
+    /// Laid out like the repo: core/ (src, pyproject.toml, uv.lock, .python-version),
+    /// ci/ (the setup and skills scripts, the plist) and the uv binary.
+    pub bundle: PathBuf,
+    /// The folder with the new phd and ph.
+    pub bins: PathBuf,
+    /// Root on Mac, an elevated token on Windows.
+    pub admin: bool,
+    pub wait: Duration,
+}
+
+/// Where the app ships the bundle: Contents/Resources/bundle beside Contents/MacOS on Mac,
+/// bundle\ beside ph.exe on Windows.
+pub fn default_bundle(bins: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        bins.parent()
+            .unwrap_or(bins)
+            .join("Resources")
+            .join("bundle")
+    } else {
+        bins.join("bundle")
+    }
+}
+
+/// Upgrades the installed service, or sets it up when there is none. Ok holds the last line
+/// to print, Err the plain reason.
+pub fn install(i: &Install, host: &dyn Host) -> Result<String, String> {
+    if !i.admin {
+        return Err(NEEDS_ROOT.into());
+    }
+    let installed = fs::canonicalize(i.data.join("bin")).ok();
+    if installed.is_some() && fs::canonicalize(&i.bins).ok() == installed {
+        return Err("this is the installed ph: run the ph inside the app".into());
+    }
+    let script = |name: &str| script_path(&i.bundle, name);
+    let parts = [
+        i.bins.join(exe("phd")),
+        i.bins.join(exe("ph")),
+        i.bundle.join(exe("uv")),
+        i.bundle.join("core").join("uv.lock"),
+        i.bundle.join("core").join("pyproject.toml"),
+        script("install"),
+        script("skills"),
+    ];
+    if let Some(part) = parts.iter().find(|p| !p.is_file()) {
+        return Err(format!(
+            "no Powerhouse bundle here: {} is missing (pass --bundle DIR)",
+            part.display()
+        ));
+    }
+    let hash = core_hash(&i.bundle.join("core"))
+        .map_err(|e| format!("cannot read the bundled core: {e}"))?;
+    if host.installed() {
+        upgrade(i, host, &hash)
+    } else {
+        first_install(i, host, &hash)
+    }
+}
+
+fn first_install(i: &Install, host: &dyn Host, hash: &str) -> Result<String, String> {
+    say!("no Powerhouse service yet: running the first-time setup");
+    let before = heartbeat(&i.data);
+    let mut setup = script(&i.bundle, "install");
+    setup
+        .env("PH_BIN_DIR", &i.bins)
+        .env("PH_UV", i.bundle.join(exe("uv")));
+    host.run(&mut setup)
+        .map_err(|e| format!("the first-time setup failed: {e}"))?;
+    record(&i.data, hash);
+    say!(
+        "waiting up to {} s for the core heartbeat",
+        i.wait.as_secs()
+    );
+    let took = wait_for_beat(&i.data, before, i.wait).map_err(|e| {
+        format!(
+            "{e}: the service is set up but the core is not running, see {}",
+            i.data.join("logs").display()
+        )
+    })?;
+    Ok(format!(
+        "Powerhouse installed, core heartbeat after {} s",
+        took.as_secs()
+    ))
+}
+
+/// What the upgrade has moved into <data>/rollback so far, so a rollback puts back just that.
+#[derive(Default)]
+struct Moved {
+    bin: bool,
+    venv: bool,
+}
+
+fn upgrade(i: &Install, host: &dyn Host, hash: &str) -> Result<String, String> {
+    let old = i.data.join("rollback");
+    if old.exists() {
+        return Err(format!(
+            "{} is left from a ph install that did not finish and holds the previous phd, ph \
+             and venv; the service may be stopped. Move them back into {} or delete it, then \
+             run ph install again",
+            old.display(),
+            i.data.display()
+        ));
+    }
+    let sync = fs::read_to_string(i.data.join("core.hash")).ok().as_deref() != Some(hash);
+    say!("stopping the service");
+    if let Err(e) = host.stop() {
+        // a stop that timed out may still finish (Windows): start it again, files untouched
+        let again = host.start().err().map_or(String::new(), |s| {
+            format!("; restarting it failed too: {s}")
+        });
+        return Err(format!(
+            "cannot stop the service, nothing changed: {e}{again}"
+        ));
+    }
+    let mut moved = Moved::default();
+    match swap(i, host, &old, sync, &mut moved) {
+        Ok(took) => {
+            if sync {
+                record(&i.data, hash);
+            }
+            if let Err(e) = settle("remove the rollback folder", || fs::remove_dir_all(&old)) {
+                say!(
+                    "warning: {e}; delete {} before the next ph install",
+                    old.display()
+                );
+            }
+            Ok(format!(
+                "Powerhouse upgraded, core heartbeat after {} s",
+                took.as_secs()
+            ))
+        }
+        Err(e) => Err(roll_back(i, host, &old, &moved, e)),
+    }
+}
+
+/// Moves bin (and, for a sync, the venv) aside, puts the new ones in, restarts the service
+/// and waits for the new core's first heartbeat.
+fn swap(
+    i: &Install,
+    host: &dyn Host,
+    old: &Path,
+    sync: bool,
+    moved: &mut Moved,
+) -> Result<Duration, String> {
+    let (bin, venv) = (i.data.join("bin"), i.data.join("venv"));
+    fs::create_dir_all(old).map_err(|e| format!("cannot create {}: {e}", old.display()))?;
+    if bin.exists() {
+        settle("move bin aside", || fs::rename(&bin, old.join("bin")))?;
+        moved.bin = true;
+    }
+    if sync && venv.exists() {
+        settle("move the venv aside", || {
+            fs::rename(&venv, old.join("venv"))
+        })?;
+        moved.venv = true;
+    }
+    fs::create_dir_all(&bin).map_err(|e| format!("cannot create {}: {e}", bin.display()))?;
+    for name in ["phd", "ph"] {
+        copy_bin(&i.bins.join(exe(name)), &bin.join(exe(name)))?;
+    }
+    if sync {
+        say!("the bundled core changed: rebuilding the venv with uv sync");
+        host.run(&mut uv_sync(i))?;
+    } else {
+        say!("the bundled core is unchanged: venv kept");
+    }
+    host.run(&mut script(&i.bundle, "skills"))?;
+    say!(
+        "starting the service, waiting up to {} s for the core heartbeat",
+        i.wait.as_secs()
+    );
+    let before = heartbeat(&i.data);
+    host.start()?;
+    wait_for_beat(&i.data, before, i.wait)
+}
+
+/// Stops the service, puts back what was moved aside and restarts it. Returns the reason
+/// to print.
+fn roll_back(i: &Install, host: &dyn Host, old: &Path, moved: &Moved, why: String) -> String {
+    let _ = host.stop();
+    let restore = |name: &str| {
+        let (now, prev) = (i.data.join(name), old.join(name));
+        if now.exists() {
+            settle(&format!("remove the new {name}"), || {
+                fs::remove_dir_all(&now)
+            })?;
+        }
+        settle(&format!("put back the previous {name}"), || {
+            fs::rename(&prev, &now)
+        })
+    };
+    // try each one, so a failed bin restore still puts the venv back
+    let failed: Vec<String> = [("bin", moved.bin), ("venv", moved.venv)]
+        .into_iter()
+        .filter(|(_, was)| *was)
+        .filter_map(|(name, _)| restore(name).err())
+        .collect();
+    if !failed.is_empty() {
+        let e = failed.join("; ");
+        return format!(
+            "{why}. The rollback failed too ({e}): the previous version is in {}",
+            old.display()
+        );
+    }
+    let _ = fs::remove_dir_all(old);
+    let what = if moved.venv {
+        "phd, ph and venv"
+    } else {
+        "phd and ph"
+    };
+    match host.start() {
+        Ok(()) => format!("{why}. Put back the previous {what} and restarted the service"),
+        Err(e) => {
+            format!("{why}. Put back the previous {what}, but the service did not start: {e}")
+        }
+    }
+}
+
+/// Saves the bundled core's hash, so the next ph install skips the sync while it matches.
+fn record(data: &Path, hash: &str) {
+    if let Err(e) = fs::write(data.join("core.hash"), hash) {
+        say!("warning: cannot save the core's hash ({e}): the next ph install syncs again");
+    }
+}
+
+/// Waits for a heartbeat other than `before`, the last one of the stopped core.
+fn wait_for_beat(
+    data: &Path,
+    before: Option<SystemTime>,
+    wait: Duration,
+) -> Result<Duration, String> {
+    let start = Instant::now();
+    loop {
+        let beat = heartbeat(data);
+        if beat.is_some() && beat != before {
+            return Ok(start.elapsed());
+        }
+        if start.elapsed() >= wait {
+            return Err(format!("no core heartbeat within {} s", wait.as_secs()));
+        }
+        sleep(Duration::from_millis(200));
+    }
+}
+
+/// A hash of what uv syncs from: uv.lock, pyproject.toml, .python-version and src/. Not
+/// uv.lock alone: the venv holds a built copy of the core, and uv.lock doesn't change with
+/// the core's own code.
+pub fn core_hash(core: &Path) -> io::Result<String> {
+    let mut files: Vec<PathBuf> = ["uv.lock", "pyproject.toml", ".python-version"]
+        .map(|f| core.join(f))
+        .into_iter()
+        .filter(|p| p.is_file())
+        .collect();
+    sources(&core.join("src"), &mut files)?;
+    files.sort();
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325; // FNV-1a
+    for file in &files {
+        let name = file.strip_prefix(core).unwrap_or(file).to_string_lossy();
+        let body = fs::read(file)?;
+        let bytes = name
+            .bytes()
+            .chain([0])
+            .chain((body.len() as u64).to_le_bytes());
+        for b in bytes.chain(body) {
+            hash = (hash ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    Ok(format!("{hash:016x}"))
+}
+
+/// Every file under `dir`, bytecode caches left out.
+fn sources(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if !path.is_dir() {
+            out.push(path);
+        } else if path.file_name().is_none_or(|n| n != "__pycache__") {
+            sources(&path, out)?;
+        }
+    }
+    Ok(())
+}
+
+/// The same sync as the setup scripts: the managed Python and the venv under the data dir,
+/// the core copied in (no editable link) and no uv cache.
+fn uv_sync(i: &Install) -> Command {
+    let mut uv = Command::new(i.bundle.join(exe("uv")));
+    uv.args([
+        "sync",
+        "--frozen",
+        "--no-editable",
+        "--no-dev",
+        "--no-cache",
+        "--compile-bytecode",
+    ]);
+    if cfg!(windows) {
+        // As install.ps1: copies, so the files take the venv's permissions, not the cache's.
+        uv.args(["--link-mode", "copy", "--reinstall"]);
+    }
+    uv.current_dir(i.bundle.join("core"))
+        .env("UV_PYTHON_INSTALL_DIR", i.data.join("python"))
+        .env("UV_PROJECT_ENVIRONMENT", i.data.join("venv"))
+        .env("UV_PYTHON_PREFERENCE", "only-managed");
+    uv
+}
+
+fn script_path(bundle: &Path, name: &str) -> PathBuf {
+    let ext = if cfg!(windows) { "ps1" } else { "sh" };
+    bundle.join("ci").join(format!("{name}.{ext}"))
+}
+
+/// A bundled script: install (the first-time setup) or skills.
+fn script(bundle: &Path, name: &str) -> Command {
+    let path = script_path(bundle, name);
+    if cfg!(windows) {
+        let mut ps = Command::new(system32(r"WindowsPowerShell\v1.0\powershell.exe"));
+        ps.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+        ])
+        .arg(path);
+        ps
+    } else {
+        let mut sh = Command::new("/bin/sh");
+        sh.arg(path);
+        sh
+    }
+}
+
+fn exe(name: &str) -> String {
+    format!("{name}{}", std::env::consts::EXE_SUFFIX)
+}
+
+fn system32(file: &str) -> PathBuf {
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    PathBuf::from(root).join("System32").join(file)
+}
+
+fn copy_bin(from: &Path, to: &Path) -> Result<(), String> {
+    let failed = |e: io::Error| format!("cannot copy {} to {}: {e}", from.display(), to.display());
+    fs::copy(from, to).map_err(failed)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(to, fs::Permissions::from_mode(0o755)).map_err(failed)?;
+    }
+    Ok(())
+}
+
+/// Windows keeps a stopped service's files locked until its processes have exited, so moves
+/// and deletes there are retried for up to 15 s.
+fn settle(what: &str, mut op: impl FnMut() -> io::Result<()>) -> Result<(), String> {
+    let patience = if cfg!(windows) { 15 } else { 0 };
+    let end = Instant::now() + Duration::from_secs(patience);
+    loop {
+        match op() {
+            Ok(()) => return Ok(()),
+            Err(e) if Instant::now() >= end => return Err(format!("cannot {what}: {e}")),
+            Err(_) => sleep(Duration::from_millis(250)),
+        }
+    }
+}
+
+/// The real host: launchd on Mac, the Service Control Manager (sc.exe) on Windows.
+pub struct System;
+
+impl Host for System {
+    fn installed(&self) -> bool {
+        if cfg!(windows) {
+            sc(&["query", SERVICE]).is_ok()
+        } else {
+            Path::new(PLIST).is_file()
+        }
+    }
+
+    fn stop(&self) -> Result<(), String> {
+        // Each fails when the service is already stopped, and may return before it has gone:
+        // sc.exe at STOP_PENDING, and phd gives the core up to 10 s.
+        let stopped = || {
+            if cfg!(windows) {
+                let query = sc(&["query", SERVICE])?;
+                Ok::<_, String>(query.split_whitespace().any(|w| w == "STOPPED"))
+            } else {
+                Ok(launchctl(&["print", LABEL]).is_err()) // no longer loaded
+            }
+        };
+        let _ = if cfg!(windows) {
+            sc(&["stop", SERVICE])
+        } else {
+            launchctl(&["bootout", LABEL])
+        };
+        let end = Instant::now() + Duration::from_secs(30);
+        while !stopped()? {
+            if Instant::now() >= end {
+                return Err("the service did not stop within 30 s".into());
+            }
+            sleep(Duration::from_millis(500));
+        }
+        Ok(())
+    }
+
+    fn start(&self) -> Result<(), String> {
+        if cfg!(windows) {
+            sc(&["start", SERVICE]).map(drop)
+        } else {
+            launchctl(&["bootstrap", "system", PLIST]).map(drop)
+        }
+    }
+
+    fn run(&self, cmd: &mut Command) -> Result<(), String> {
+        // A script by its file name, anything else (uv) by the program's.
+        let script = cmd
+            .get_args()
+            .last()
+            .map(Path::new)
+            .filter(|p| p.extension().is_some_and(|e| e == "sh" || e == "ps1"));
+        let name = script
+            .unwrap_or(Path::new(cmd.get_program()))
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let status = cmd
+            .status()
+            .map_err(|e| format!("cannot run {name}: {e}"))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(format!("{name} failed ({status})"))
+        }
+    }
+}
+
+fn sc(args: &[&str]) -> Result<String, String> {
+    quiet(system32("sc.exe"), args)
+}
+
+fn launchctl(args: &[&str]) -> Result<String, String> {
+    quiet(PathBuf::from("/bin/launchctl"), args)
+}
+
+/// Runs a system tool and returns its output, or what it said when it failed.
+fn quiet(program: PathBuf, args: &[&str]) -> Result<String, String> {
+    let out = Command::new(&program)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("cannot run {}: {e}", program.display()))?;
+    let text = |b: &[u8]| String::from_utf8_lossy(b).trim().to_string();
+    if out.status.success() {
+        Ok(text(&out.stdout))
+    } else {
+        let said = [text(&out.stdout), text(&out.stderr)].join(" ");
+        Err(format!(
+            "{} {} failed: {}",
+            program.display(),
+            args.join(" "),
+            said.trim()
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::ffi::OsStr;
+
+    /// A temp tree: the app's folder with the new phd, ph and the bundle, and a data dir with
+    /// the old phd, ph and venv.
+    struct Fixture {
+        root: PathBuf,
+        job: Install,
+    }
+
+    impl Fixture {
+        fn new(name: &str) -> Fixture {
+            let root =
+                std::env::temp_dir().join(format!("phd-install-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            let (app, data) = (root.join("app"), root.join("data"));
+            let bundle = app.join("bundle");
+            let script = |name: &str| script_path(&bundle, name);
+            let core = bundle.join("core");
+            for (path, text) in [
+                (app.join(exe("phd")), "new phd"),
+                (app.join(exe("ph")), "new ph"),
+                (bundle.join(exe("uv")), "uv"),
+                (core.join("uv.lock"), "lock 2"),
+                (core.join("pyproject.toml"), "[project]"),
+                (core.join(".python-version"), "3.13"),
+                (
+                    core.join("src").join("powerhouse").join("__init__.py"),
+                    "code 2",
+                ),
+                (script("install"), "setup"),
+                (script("skills"), "skills"),
+                (data.join("bin").join(exe("phd")), "old phd"),
+                (data.join("bin").join(exe("ph")), "old ph"),
+                (data.join("venv").join("marker"), "old venv"),
+            ] {
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, text).unwrap();
+            }
+            let job = Install {
+                data,
+                bundle,
+                bins: app,
+                admin: true,
+                wait: Duration::from_secs(5),
+            };
+            Fixture { root, job }
+        }
+
+        fn read(&self, rel: &str) -> String {
+            fs::read_to_string(self.job.data.join(rel)).unwrap_or_default()
+        }
+
+        fn bin(&self, name: &str) -> String {
+            self.read(&format!("bin/{}", exe(name)))
+        }
+
+        /// The installed venv matches the bundle, as after an earlier ph install.
+        fn synced(&self) {
+            let hash = core_hash(&self.job.bundle.join("core")).unwrap();
+            fs::write(self.job.data.join("core.hash"), hash).unwrap();
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    /// Records each call. uv writes a new venv (and fails if told to); the setup script
+    /// starts the service as the real one does.
+    struct Fake {
+        data: PathBuf,
+        installed: bool,
+        beats: bool,
+        uv_fails: bool,
+        stop_fails: bool,
+        calls: RefCell<Vec<String>>,
+        commands: RefCell<Vec<Command>>,
+    }
+
+    impl Fake {
+        fn new(f: &Fixture) -> Fake {
+            Fake {
+                data: f.job.data.clone(),
+                installed: true,
+                beats: true,
+                uv_fails: false,
+                stop_fails: false,
+                calls: RefCell::default(),
+                commands: RefCell::default(),
+            }
+        }
+
+        fn calls(&self) -> Vec<String> {
+            self.calls.borrow().clone()
+        }
+
+        fn beat(&self) {
+            if self.beats {
+                let state = self.data.join("state");
+                fs::create_dir_all(&state).unwrap();
+                fs::write(state.join("core.heartbeat"), "{}").unwrap();
+            }
+        }
+    }
+
+    impl Host for Fake {
+        fn installed(&self) -> bool {
+            self.installed
+        }
+
+        fn stop(&self) -> Result<(), String> {
+            self.calls.borrow_mut().push("stop".into());
+            if self.stop_fails {
+                return Err("timed out".into());
+            }
+            Ok(())
+        }
+
+        fn start(&self) -> Result<(), String> {
+            self.calls.borrow_mut().push("start".into());
+            self.beat();
+            Ok(())
+        }
+
+        fn run(&self, cmd: &mut Command) -> Result<(), String> {
+            let program = Path::new(cmd.get_program()).file_stem().unwrap();
+            let call = if program == "uv" {
+                let venv = self.data.join("venv");
+                fs::create_dir_all(&venv).unwrap();
+                fs::write(venv.join("marker"), "new venv").unwrap();
+                "uv"
+            } else {
+                let script = Path::new(cmd.get_args().last().unwrap());
+                match script.file_stem().unwrap().to_str().unwrap() {
+                    "install" => {
+                        self.beat();
+                        "setup"
+                    }
+                    other => other,
+                }
+            };
+            self.calls.borrow_mut().push(call.into());
+            let mut copy = Command::new(cmd.get_program());
+            copy.args(cmd.get_args());
+            for (k, v) in cmd.get_envs() {
+                copy.env(k, v.unwrap_or_default());
+            }
+            if let Some(dir) = cmd.get_current_dir() {
+                copy.current_dir(dir);
+            }
+            self.commands.borrow_mut().push(copy);
+            if call == "uv" && self.uv_fails {
+                return Err("uv failed (exit status: 2)".into());
+            }
+            Ok(())
+        }
+    }
+
+    fn env<'a>(cmd: &'a Command, name: &str) -> Option<&'a OsStr> {
+        cmd.get_envs()
+            .find(|(k, _)| *k == name)
+            .and_then(|(_, v)| v)
+    }
+
+    #[test]
+    fn the_default_bundle_is_where_tauri_puts_resources() {
+        let app = Path::new("Powerhouse.app").join("Contents");
+        let bins = app.join("MacOS");
+        let want = if cfg!(target_os = "macos") {
+            app.join("Resources").join("bundle")
+        } else {
+            bins.join("bundle")
+        };
+        assert_eq!(default_bundle(&bins), want);
+    }
+
+    #[test]
+    fn refuses_without_root_or_admin() {
+        let mut f = Fixture::new("refuse");
+        f.job.admin = false;
+        let fake = Fake::new(&f);
+        let e = install(&f.job, &fake).unwrap_err();
+        assert!(
+            e.contains(if cfg!(windows) {
+                "run elevated"
+            } else {
+                "run with sudo"
+            }),
+            "{e}"
+        );
+        assert!(fake.calls().is_empty());
+        assert_eq!(f.bin("phd"), "old phd");
+    }
+
+    #[test]
+    fn swaps_in_the_new_phd_and_ph() {
+        let f = Fixture::new("swap");
+        f.synced();
+        let fake = Fake::new(&f);
+        let done = install(&f.job, &fake).unwrap();
+        assert!(done.starts_with("Powerhouse upgraded"), "{done}");
+        assert_eq!(
+            (f.bin("phd"), f.bin("ph")),
+            ("new phd".into(), "new ph".into())
+        );
+        assert_eq!(fake.calls(), ["stop", "skills", "start"]);
+        assert!(!f.job.data.join("rollback").exists());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(f.job.data.join("bin/phd"))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o755);
+        }
+    }
+
+    #[test]
+    fn keeps_the_venv_when_the_core_is_unchanged() {
+        let f = Fixture::new("nosync");
+        f.synced();
+        let before = f.read("core.hash");
+        let fake = Fake::new(&f);
+        install(&f.job, &fake).unwrap();
+        assert!(!fake.calls().contains(&"uv".to_string()));
+        assert_eq!(f.read("venv/marker"), "old venv");
+        assert_eq!(f.read("core.hash"), before);
+    }
+
+    #[test]
+    fn syncs_a_new_venv_when_uv_lock_changed() {
+        let f = Fixture::new("sync");
+        f.synced();
+        fs::write(f.job.bundle.join("core/uv.lock"), "lock 3").unwrap();
+        let fake = Fake::new(&f);
+        install(&f.job, &fake).unwrap();
+        assert_eq!(fake.calls(), ["stop", "uv", "skills", "start"]);
+        assert_eq!(f.read("venv/marker"), "new venv");
+        assert_eq!(f.bin("phd"), "new phd");
+        let hash = core_hash(&f.job.bundle.join("core")).unwrap();
+        assert_eq!(f.read("core.hash"), hash);
+
+        let uv = &fake.commands.borrow()[0];
+        let args: Vec<_> = uv.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(
+            args[..6],
+            [
+                "sync",
+                "--frozen",
+                "--no-editable",
+                "--no-dev",
+                "--no-cache",
+                "--compile-bytecode"
+            ]
+        );
+        assert_eq!(uv.get_program(), f.job.bundle.join(exe("uv")));
+        assert_eq!(
+            uv.get_current_dir(),
+            Some(f.job.bundle.join("core").as_path())
+        );
+        let data = &f.job.data;
+        assert_eq!(
+            env(uv, "UV_PYTHON_INSTALL_DIR"),
+            Some(data.join("python").as_os_str())
+        );
+        assert_eq!(
+            env(uv, "UV_PROJECT_ENVIRONMENT"),
+            Some(data.join("venv").as_os_str())
+        );
+        assert_eq!(
+            env(uv, "UV_PYTHON_PREFERENCE"),
+            Some(OsStr::new("only-managed"))
+        );
+    }
+
+    #[test]
+    fn syncs_when_only_the_core_code_changed() {
+        let f = Fixture::new("code");
+        f.synced();
+        let init = f.job.bundle.join("core/src/powerhouse/__init__.py");
+        fs::write(init, "code 3").unwrap();
+        // Bytecode isn't source: a new cache alone changes nothing.
+        let cache = f.job.bundle.join("core/src/powerhouse/__pycache__");
+        fs::create_dir_all(&cache).unwrap();
+        let hash = core_hash(&f.job.bundle.join("core")).unwrap();
+        fs::write(cache.join("x.pyc"), "bytes").unwrap();
+        assert_eq!(core_hash(&f.job.bundle.join("core")).unwrap(), hash);
+
+        let fake = Fake::new(&f);
+        install(&f.job, &fake).unwrap();
+        assert!(fake.calls().contains(&"uv".to_string()));
+        assert_eq!(f.read("core.hash"), hash);
+    }
+
+    #[test]
+    fn a_stop_that_times_out_changes_nothing_and_starts_the_service_again() {
+        let f = Fixture::new("badstop");
+        f.synced();
+        let mut fake = Fake::new(&f);
+        fake.stop_fails = true;
+        let e = install(&f.job, &fake).unwrap_err();
+        assert!(
+            e.starts_with("cannot stop the service, nothing changed"),
+            "{e}"
+        );
+        assert_eq!(fake.calls(), ["stop", "start"]);
+        assert_eq!(f.bin("phd"), "old phd");
+        assert!(!f.job.data.join("rollback").exists());
+    }
+
+    #[test]
+    fn rolls_back_after_a_failed_sync() {
+        let f = Fixture::new("badsync");
+        fs::write(f.job.data.join("core.hash"), "an older core").unwrap();
+        let mut fake = Fake::new(&f);
+        fake.uv_fails = true;
+        let e = install(&f.job, &fake).unwrap_err();
+        assert!(e.starts_with("uv failed"), "{e}");
+        assert!(
+            e.contains("Put back the previous phd, ph and venv and restarted"),
+            "{e}"
+        );
+        assert_eq!(fake.calls(), ["stop", "uv", "stop", "start"]);
+        assert_eq!(
+            (f.bin("phd"), f.bin("ph")),
+            ("old phd".into(), "old ph".into())
+        );
+        assert_eq!(f.read("venv/marker"), "old venv");
+        assert_eq!(f.read("core.hash"), "an older core");
+        assert!(!f.job.data.join("rollback").exists());
+    }
+
+    #[test]
+    fn rolls_back_when_the_new_core_sends_no_heartbeat() {
+        let mut f = Fixture::new("nobeat");
+        f.job.wait = Duration::from_millis(300);
+        fs::write(f.job.data.join("core.hash"), "an older core").unwrap();
+        let mut fake = Fake::new(&f);
+        fake.beats = false;
+        let e = install(&f.job, &fake).unwrap_err();
+        assert!(e.starts_with("no core heartbeat within"), "{e}");
+        assert_eq!(
+            fake.calls(),
+            ["stop", "uv", "skills", "start", "stop", "start"]
+        );
+        assert_eq!(
+            (f.bin("phd"), f.bin("ph")),
+            ("old phd".into(), "old ph".into())
+        );
+        assert_eq!(f.read("venv/marker"), "old venv");
+        assert_eq!(f.read("core.hash"), "an older core");
+        assert!(!f.job.data.join("rollback").exists());
+    }
+
+    #[test]
+    fn a_first_install_runs_the_bundled_setup() {
+        let f = Fixture::new("first");
+        let mut fake = Fake::new(&f);
+        fake.installed = false;
+        let done = install(&f.job, &fake).unwrap();
+        assert!(done.starts_with("Powerhouse installed"), "{done}");
+        assert_eq!(fake.calls(), ["setup"]);
+        let setup = &fake.commands.borrow()[0];
+        let script = script_path(&f.job.bundle, "install");
+        assert_eq!(setup.get_args().last(), Some(script.as_os_str()));
+        assert_eq!(env(setup, "PH_BIN_DIR"), Some(f.job.bins.as_os_str()));
+        assert_eq!(
+            env(setup, "PH_UV"),
+            Some(f.job.bundle.join(exe("uv")).as_os_str())
+        );
+        let hash = core_hash(&f.job.bundle.join("core")).unwrap();
+        assert_eq!(f.read("core.hash"), hash);
+    }
+
+    #[test]
+    fn refuses_an_unfinished_install_or_a_partial_bundle() {
+        let f = Fixture::new("leftover");
+        fs::create_dir_all(f.job.data.join("rollback")).unwrap();
+        let fake = Fake::new(&f);
+        let e = install(&f.job, &fake).unwrap_err();
+        assert!(e.contains("did not finish"), "{e}");
+
+        fs::remove_file(f.job.bundle.join(exe("uv"))).unwrap();
+        let e = install(&f.job, &fake).unwrap_err();
+        assert!(e.starts_with("no Powerhouse bundle here"), "{e}");
+        assert!(fake.calls().is_empty());
+        assert_eq!(f.bin("phd"), "old phd");
+    }
+}

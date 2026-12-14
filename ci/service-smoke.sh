@@ -2,8 +2,9 @@
 # CI (Mac): install the LaunchDaemon for real, kill -9 the core, check that phd starts a new
 # one as _powerhouse and that only root reaches phd's socket, set a secret and check the core
 # gets it, no file holds it and only root can read the keychain item, rebuild phd and check
-# the item still loads, remove the secret, stop the service, check the core stopped cleanly,
-# then uninstall.  sudo sh ci/service-smoke.sh
+# the item still loads, upgrade with ph install and check the core comes back, remove the
+# secret, stop the service, check the core stopped cleanly, then uninstall.
+#   sudo sh ci/service-smoke.sh
 set -eu
 ci=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$ci")
@@ -104,10 +105,31 @@ fourth=$(new_core 120 "$third") || fail "no core heartbeat after the reinstall"
 loaded 30 "$before" || fail "KEYCHAIN ACL LOST AFTER REBUILD: the rebuilt phd cannot read PH_TEST_KEY"
 echo "the rebuilt phd still reads PH_TEST_KEY (core $fourth)"
 
+# An upgrade through ph install, from a bundle made from this checkout the way the package
+# script makes it. install.sh left no core.hash, so the first run syncs a new venv; the
+# second keeps it.
+bundle=$(mktemp -d)
+mkdir "$bundle/core"
+cp -R "$repo/core/src" "$repo/core/pyproject.toml" "$repo/core/uv.lock" \
+  "$repo/core/.python-version" "$bundle/core/"
+cp -R "$ci" "$bundle/ci"
+cp "$(command -v uv)" "$bundle/uv"
+before=$(count "secret PH_TEST_KEY present")
+"$repo/phd/target/release/ph" install --bundle "$bundle" || fail "ph install failed"
+fifth=$(new_core 30 "$fourth") || fail "no new core heartbeat after ph install"
+loaded 30 "$before" || fail "the core lost PH_TEST_KEY after ph install"
+out=$("$repo/phd/target/release/ph" install --bundle "$bundle") || fail "the second ph install failed"
+echo "$out"
+echo "$out" | grep -q "core is unchanged" || fail "the second ph install synced the venv again"
+sixth=$(new_core 30 "$fifth") || fail "no new core heartbeat after the second ph install"
+[ ! -e "$data/rollback" ] || fail "ph install left its rollback folder"
+rm -rf "$bundle"
+echo "ph install upgraded the service in place (core $sixth)"
+
 "$ph" secrets rm PH_TEST_KEY || fail "ph secrets rm failed"
-fifth=$(new_core 30 "$fourth") || fail "the core did not restart after ph secrets rm"
+seventh=$(new_core 30 "$sixth") || fail "the core did not restart after ph secrets rm"
 if "$ph" secrets list | grep -qx PH_TEST_KEY; then fail "PH_TEST_KEY is still listed"; fi
-echo "PH_TEST_KEY removed, core $fifth runs without it"
+echo "PH_TEST_KEY removed, core $seventh runs without it"
 
 stops=$(count "clean stop")
 launchctl bootout system/com.powerhouse.phd

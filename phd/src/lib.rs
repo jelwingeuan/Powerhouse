@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub mod install;
 pub mod secrets;
 pub mod supervisor;
 
@@ -44,6 +45,14 @@ pub fn core_python(data: &Path) -> PathBuf {
     } else {
         data.join("venv/bin/python")
     }
+}
+
+/// When the core last wrote <data>/state/core.heartbeat: what ph status shows and ph install
+/// waits for.
+pub fn heartbeat(data: &Path) -> Option<SystemTime> {
+    fs::metadata(data.join("state").join("core.heartbeat"))
+        .and_then(|m| m.modified())
+        .ok()
 }
 
 /// The value after `name` in `args`, e.g. `--data-dir DIR`.

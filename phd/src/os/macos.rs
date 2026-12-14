@@ -101,6 +101,11 @@ fn is_root() -> bool {
     unsafe { libc::geteuid() == 0 }
 }
 
+/// ph install's check: root, as sudo makes it.
+pub fn elevated() -> bool {
+    is_root()
+}
+
 /// As root (the LaunchDaemon), the core runs as _powerhouse; a dev run keeps its own user.
 pub fn as_service_user(core: &mut Command) -> io::Result<()> {
     if !is_root() {

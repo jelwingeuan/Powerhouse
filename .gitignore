@@ -8,3 +8,6 @@ __pycache__/
 
 # local data from dev runs
 /data/
+
+# uv downloads for scripts/package-*
+/build/
