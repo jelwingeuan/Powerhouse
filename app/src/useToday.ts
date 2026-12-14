@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
 /** The core's render model (core/src/powerhouse/render.py). Every string is final. */
@@ -84,6 +84,24 @@ export type EodSheetModel = {
 
 const RETRY_MS = 2000;
 
+/** core_link's reason when Powerhouse's data folder doesn't exist: the service was never set up (lib.rs). */
+export const NOT_INSTALLED = "not installed";
+
+/** The last core_link failure, or null once it answered: shared by every banner in this window. */
+let reason: string | null = null;
+const heard = new Set<() => void>();
+function setReason(r: string | null) {
+  if (r === reason) return;
+  reason = r;
+  heard.forEach((f) => f());
+}
+export function useCoreReason(): string | null {
+  return useSyncExternalStore(
+    (f) => (heard.add(f), () => void heard.delete(f)),
+    () => reason,
+  );
+}
+
 /**
  * The model from the core's WebSocket, or null while the core can't be reached.
  * The token and port come from the Rust side (core_link), re-read on every connect
@@ -102,6 +120,7 @@ export function useToday(): TodayModel | null {
     async function connect() {
       try {
         const [token, port] = await invoke<[string, number]>("core_link");
+        setReason(null);
         if (done) return;
         ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, [token]);
         ws.onmessage = (e) => setModel(JSON.parse(e.data));
@@ -110,7 +129,8 @@ export function useToday(): TodayModel | null {
           setModel(null);
           retry();
         };
-      } catch {
+      } catch (e) {
+        setReason(String(e));
         retry();
       }
     }
