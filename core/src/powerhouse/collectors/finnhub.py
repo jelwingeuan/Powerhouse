@@ -1,8 +1,9 @@
 """Finnhub free tier: one trades websocket for the watchlist, plus the earnings calendar.
 
 The free websocket takes 50 symbols on one connection: the first 50 on the watchlist.
-With none, nothing is subscribed and the feed idles. An error reply (over the symbol
-limit, say) is logged and the socket kept, so what's subscribed stays subscribed.
+HK names ("HK.00700") are left to moomoo, here and in the earnings calendar. With none,
+nothing is subscribed and the feed idles. An error reply (over the symbol limit, say) is
+logged and the socket kept, so what's subscribed stays subscribed.
 """
 
 import asyncio
@@ -33,6 +34,10 @@ class KeyRejected(Exception):
         self.status = status
 
 
+def _watchlist() -> list[str]:
+    return [s for s in collectors.watchlist() if not s.startswith("HK.")]
+
+
 def _ts(ms: int) -> str:
     return datetime.fromtimestamp(ms / 1000, UTC).isoformat()
 
@@ -42,7 +47,7 @@ async def _sync(ws, subscribed: list[str]) -> list[str]:
 
     In that order, so a swap never asks for a 51st symbol, which Finnhub would refuse.
     """
-    names = collectors.watchlist()
+    names = _watchlist()
     want = names[:BUDGET]
     if want != subscribed and len(names) > BUDGET:
         log.warning("watchlist has %d symbols; finnhub takes the first %d", len(names), BUDGET)
@@ -59,7 +64,7 @@ async def _stream(net, tape, health, key: str, stop) -> None:
     loop = asyncio.get_running_loop()
     attempt = 0
     while not stop.is_set():
-        if not collectors.watchlist():
+        if not _watchlist():
             health.idle(SOURCE)
             if await collectors.wait(stop, WATCHLIST_S):
                 return
@@ -111,7 +116,7 @@ async def _earnings(net, tape, key: str, stop) -> None:
     seen: set[str] = set()
     while True:
         fetched = False
-        symbols = set(collectors.watchlist())
+        symbols = set(_watchlist())
         if symbols:
             today = datetime.now(UTC).date()
             params = {
