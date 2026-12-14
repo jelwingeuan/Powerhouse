@@ -32,6 +32,18 @@ jobs:
       - run: npm ci
         working-directory: app
       - run: sh scripts/package-mac.sh
+      # The packaged core, synced as ph install does with the bundled uv, must import the
+      # moomoo SDK, or the release would ship without HK quotes.
+      - name: The packaged core imports futu
+        run: |
+          case $(uname -m) in arm64) triple=aarch64-apple-darwin ;; *) triple=x86_64-apple-darwin ;; esac
+          tmp=$(mktemp -d)
+          tar -xzf build/uv/uv-*-"$triple".tar.gz -C "$tmp"
+          uv=$(find "$tmp" -type f -name uv | head -n 1)
+          (cd app/src-tauri/bundle/core &&
+            UV_PROJECT_ENVIRONMENT="$tmp/venv" UV_PYTHON_PREFERENCE=only-managed \
+            "$uv" sync --frozen --no-editable --no-dev)
+          "$tmp/venv/bin/python" -c "from futu import OpenQuoteContext"
       - run: |
           mkdir dist
           cp app/src-tauri/target/*/release/bundle/dmg/*.dmg dist/
@@ -67,6 +79,16 @@ jobs:
       - run: npm ci
         working-directory: app
       - run: ./scripts/package-win.ps1
+      # The packaged core, synced as ph install does with the bundled uv, must import the
+      # moomoo SDK, or the release would ship without HK quotes.
+      - name: The packaged core imports futu
+        run: |
+          $env:UV_PROJECT_ENVIRONMENT = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid())
+          $env:UV_PYTHON_PREFERENCE = 'only-managed'
+          ./app/src-tauri/bundle/uv.exe sync --frozen --no-editable --no-dev --directory app/src-tauri/bundle/core
+          if ($LASTEXITCODE) { throw "uv sync of the packaged core failed" }
+          & "$env:UV_PROJECT_ENVIRONMENT\Scripts\python.exe" -c "from futu import OpenQuoteContext"
+          if ($LASTEXITCODE) { throw "futu doesn't import from the packaged core" }
       - run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
           $name = "Powerhouse_${version}_x64-setup.exe"

@@ -1,11 +1,12 @@
 """The Health screen's render model, served by GET /health.
 
 It reads the watchdog's state/feeds.json (each feed's state, age and ring, as /today shows
-them), the moomoo collector's state/moomoo_quota.json (OpenD up or down, subscription and
-history quota used and left, who holds the push quota and who missed it; stale once older
-than QUOTA_STALE) and state/quality.json (quality.py: the last DAYS New York days). As in
-the analysis views, a block's numbers name their source in "src", and sources{} gives that
-source's as_of, age, state and ring. readiness stays [] until Time Machine readiness exists.
+them), the moomoo collector's state/moomoo_quota.json (OpenD up, logged out or down,
+subscription and history quota used and left, who holds the push quota and who missed it;
+stale once older than QUOTA_STALE) and state/quality.json (quality.py: the last DAYS New York
+days). As in the analysis views, a block's numbers name their source in "src", and sources{}
+gives that source's as_of, age, state and ring. readiness stays [] until Time Machine
+readiness exists.
 """
 
 import json
@@ -14,6 +15,7 @@ from pathlib import Path
 
 from powerhouse import analysis, render
 from powerhouse.clock import NEW_YORK
+from powerhouse.collectors.moomoo_quota import SAY
 from powerhouse.feeds import load_feeds
 from powerhouse.quality import EVERY_S, LISTS
 from powerhouse.router import age
@@ -73,7 +75,7 @@ def _quota(data: Path, now: datetime) -> tuple[dict, dict]:
                           state=state, licence=lic)
     sub, hist = doc.get("subscription"), doc.get("history")
     allocation, missed = doc.get("allocation") or [], doc.get("missed") or []
-    said = [f"OpenD {doc.get('opend')}"]
+    said = [SAY.get(doc.get("opend"), f"OpenD {doc.get('opend')}")]
     if sub:
         said.append("push " + _count(sub, "slots"))
     if hist:

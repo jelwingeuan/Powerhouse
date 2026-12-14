@@ -1,5 +1,6 @@
 mod chrome;
 mod flyout;
+mod opend;
 mod tray;
 
 use std::io::{Read, Write};
@@ -440,13 +441,28 @@ fn full_stop(app: &AppHandle) {
     });
 }
 
-/// Only the main window may set up the service: the flyout can call every app command too.
+/// Only the main window may run what changes this computer: the flyout can call every app command too.
 fn main_only(label: &str) -> Result<(), String> {
     if label == "main" {
         Ok(())
     } else {
-        Err("set up the service from the main window".into())
+        Err("do this from the main window".into())
     }
+}
+
+/// %SystemRoot%, the Windows folder.
+fn system_root() -> PathBuf {
+    let root = std::env::var_os("SystemRoot").filter(|r| !r.is_empty());
+    PathBuf::from(root.unwrap_or_else(|| r"C:\Windows".into()))
+}
+
+/// Windows PowerShell from the system's own folder, never one found on PATH.
+fn powershell() -> PathBuf {
+    system_root()
+        .join("System32")
+        .join("WindowsPowerShell")
+        .join("v1.0")
+        .join("powershell.exe")
 }
 
 /// ph beside the app's own binary, as the bundle lays it out (Contents/MacOS, or beside app.exe).
@@ -459,26 +475,43 @@ fn ph_beside(exe: &Path) -> Result<PathBuf, String> {
     }
 }
 
-/// `ph install` behind the system's own admin prompt. The path goes in as an argument
+/// What ph runs behind the admin prompt: fixed words, never a path or a typed value, and
+/// what to say when it prints nothing.
+#[derive(Clone, Copy)]
+struct Job {
+    args: &'static str,
+    done: &'static str,
+}
+
+const INSTALL: Job = Job { args: "install", done: "installed" };
+const GRANT_MOOMOO: Job = Job { args: "exception grant moomoo", done: "granted" };
+
+/// `ph <job>` behind the system's own admin prompt. The path goes in as an argument
 /// (osascript's argv) or an environment variable (PowerShell), never into the script.
-fn elevate(ph: &Path, windows: bool) -> std::process::Command {
+fn elevate(ph: &Path, job: Job, windows: bool) -> std::process::Command {
     if windows {
-        let mut c = std::process::Command::new("powershell");
+        let mut c = std::process::Command::new(powershell());
         c.args([
             "-NoProfile",
             "-NonInteractive",
             "-Command",
-            "$p = Start-Process -FilePath $env:PH_EXE -ArgumentList install -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
+            &format!(
+                "$p = Start-Process -FilePath $env:PH_EXE -ArgumentList '{}' -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
+                job.args
+            ),
         ])
         .env("PH_EXE", ph);
         c
     } else {
-        let mut c = std::process::Command::new("osascript");
+        let mut c = std::process::Command::new("/usr/bin/osascript");
         c.args([
             "-e",
             "on run argv",
             "-e",
-            "do shell script (quoted form of item 1 of argv) & \" install\" with administrator privileges",
+            &format!(
+                "do shell script (quoted form of item 1 of argv) & \" {}\" with administrator privileges",
+                job.args
+            ),
             "-e",
             "end run",
         ])
@@ -496,9 +529,9 @@ fn last_line(out: &[u8]) -> Option<String> {
 }
 
 /// The run's last output line, or a plain reason; a dismissed password or UAC prompt is "cancelled".
-fn outcome(ok: bool, stdout: &[u8], stderr: &[u8]) -> Result<String, String> {
+fn outcome(ok: bool, stdout: &[u8], stderr: &[u8], job: Job) -> Result<String, String> {
     if ok {
-        return Ok(last_line(stdout).unwrap_or_else(|| "installed".into()));
+        return Ok(last_line(stdout).unwrap_or_else(|| job.done.into()));
     }
     let err = String::from_utf8_lossy(stderr);
     if err.contains("(-128)")
@@ -509,18 +542,16 @@ fn outcome(ok: bool, stdout: &[u8], stderr: &[u8]) -> Result<String, String> {
     }
     Err(last_line(stderr)
         .or_else(|| last_line(stdout))
-        .unwrap_or_else(|| "ph install failed".into()))
+        .unwrap_or_else(|| format!("ph {} failed", job.args)))
 }
 
-/// Sets up the background service with `ph install`, after the system's admin prompt.
-/// Blocking: the first run downloads Python packages.
-#[tauri::command]
-async fn install_service(window: tauri::Window) -> Result<String, String> {
+/// `ph <job>` from the main window, after the system's admin prompt.
+async fn elevated(window: tauri::Window, job: Job) -> Result<String, String> {
     main_only(window.label())?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let ph = ph_beside(&exe)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let mut cmd = elevate(&ph, cfg!(windows));
+        let mut cmd = elevate(&ph, job, cfg!(windows));
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -529,10 +560,24 @@ async fn install_service(window: tauri::Window) -> Result<String, String> {
         let out = cmd
             .output()
             .map_err(|e| format!("couldn't ask for admin rights: {e}"))?;
-        outcome(out.status.success(), &out.stdout, &out.stderr)
+        outcome(out.status.success(), &out.stdout, &out.stderr, job)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Sets up the background service with `ph install`, after the system's admin prompt.
+/// Blocking: the first run downloads Python packages.
+#[tauri::command]
+async fn install_service(window: tauri::Window) -> Result<String, String> {
+    elevated(window, INSTALL).await
+}
+
+/// Grants the moomoo exception (`ph exception grant moomoo`) behind one admin prompt, so the
+/// core may read quotes from the owner's own OpenD.
+#[tauri::command]
+async fn grant_moomoo(window: tauri::Window) -> Result<String, String> {
+    elevated(window, GRANT_MOOMOO).await
 }
 
 #[tauri::command]
@@ -591,6 +636,12 @@ pub fn run() {
             core_timemachine,
             core_practice,
             install_service,
+            grant_moomoo,
+            opend::opend_status,
+            opend::opend_install,
+            opend::opend_open,
+            opend::opend_autostart,
+            opend::opend_download_page,
             open_main,
             quit,
             tray::tray_update
@@ -639,7 +690,7 @@ mod tests {
     #[test]
     fn only_the_main_window_finds_ph_beside_the_app() {
         assert_eq!(main_only("main"), Ok(()));
-        assert!(main_only("flyout").is_err());
+        assert_eq!(main_only("flyout"), Err("do this from the main window".into()));
         let dir = std::env::temp_dir().join(format!("ph-beside-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let exe = dir.join("app");
@@ -658,8 +709,8 @@ mod tests {
     #[test]
     fn the_ph_path_goes_in_as_an_argument_never_into_the_script() {
         let ph = Path::new("/Applications/Power house.app/Contents/MacOS/ph");
-        let mac = elevate(ph, false);
-        assert_eq!(mac.get_program(), "osascript");
+        let mac = elevate(ph, INSTALL, false);
+        assert_eq!(mac.get_program(), "/usr/bin/osascript");
         let args: Vec<_> = mac.get_args().collect();
         assert_eq!(args.len(), 7);
         assert_eq!(args[6], ph.as_os_str());
@@ -673,8 +724,9 @@ mod tests {
                 .to_string_lossy()
                 .contains("with administrator privileges")
         );
-        let win = elevate(Path::new(r"C:\Program Files\Powerhouse\ph.exe"), true);
-        assert_eq!(win.get_program(), "powershell");
+        let win = elevate(Path::new(r"C:\Program Files\Powerhouse\ph.exe"), INSTALL, true);
+        assert_eq!(win.get_program(), powershell().as_os_str());
+        assert!(win.get_program().to_string_lossy().ends_with("powershell.exe"));
         assert!(
             win.get_args()
                 .all(|a| !a.to_string_lossy().contains("Program Files"))
@@ -694,21 +746,49 @@ mod tests {
     }
 
     #[test]
+    fn the_moomoo_grant_takes_the_same_admin_prompt_with_fixed_words() {
+        let ph = Path::new("/Applications/Power house.app/Contents/MacOS/ph");
+        let mac = elevate(ph, GRANT_MOOMOO, false);
+        let args: Vec<_> = mac.get_args().collect();
+        assert_eq!(args.len(), 7);
+        assert_eq!(args[6], ph.as_os_str());
+        assert_eq!(
+            args[3],
+            "do shell script (quoted form of item 1 of argv) & \" exception grant moomoo\" with administrator privileges"
+        );
+        let win = elevate(Path::new(r"C:\Program Files\Powerhouse\ph.exe"), GRANT_MOOMOO, true);
+        assert!(win.get_args().any(|a| a
+            == "$p = Start-Process -FilePath $env:PH_EXE -ArgumentList 'exception grant moomoo' -Verb RunAs -Wait -PassThru; exit $p.ExitCode"));
+        assert!(win.get_args().all(|a| !a.to_string_lossy().contains("Program Files")));
+        assert_eq!(outcome(true, b"", b"", GRANT_MOOMOO), Ok("granted".into()));
+        assert_eq!(
+            outcome(true, b"exception moomoo granted\n", b"", GRANT_MOOMOO),
+            Ok("exception moomoo granted".into())
+        );
+        let cancel = b"0:83: execution error: User canceled. (-128)\n";
+        assert_eq!(outcome(false, b"", cancel, GRANT_MOOMOO), Err("cancelled".into()));
+        assert_eq!(
+            outcome(false, b"", b"", GRANT_MOOMOO),
+            Err("ph exception grant moomoo failed".into())
+        );
+    }
+
+    #[test]
     fn the_outcome_is_the_last_line_or_a_plain_reason_and_a_dismissed_prompt_is_cancelled() {
         assert_eq!(
-            outcome(true, b"a\nService running.\n\n", b""),
+            outcome(true, b"a\nService running.\n\n", b"", INSTALL),
             Ok("Service running.".into())
         );
-        assert_eq!(outcome(true, b"", b""), Ok("installed".into()));
+        assert_eq!(outcome(true, b"", b"", INSTALL), Ok("installed".into()));
         let mac = b"0:83: execution error: User canceled. (-128)\n";
-        assert_eq!(outcome(false, b"", mac), Err("cancelled".into()));
+        assert_eq!(outcome(false, b"", mac, INSTALL), Err("cancelled".into()));
         let win = b"Start-Process : This command cannot be run due to the error: The operation was canceled by the user.\n";
-        assert_eq!(outcome(false, b"", win), Err("cancelled".into()));
+        assert_eq!(outcome(false, b"", win, INSTALL), Err("cancelled".into()));
         assert_eq!(
-            outcome(false, b"", b"no heartbeat in 60 s\n"),
+            outcome(false, b"", b"no heartbeat in 60 s\n", INSTALL),
             Err("no heartbeat in 60 s".into())
         );
-        assert_eq!(outcome(false, b"", b""), Err("ph install failed".into()));
+        assert_eq!(outcome(false, b"", b"", INSTALL), Err("ph install failed".into()));
     }
 
     #[test]

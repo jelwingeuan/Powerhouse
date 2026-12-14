@@ -78,7 +78,15 @@ def starved(data: Path) -> Path:
     return data
 
 
-SCENARIOS = {"cold": cold, "regular": regular, "starved": starved}
+def loggedout(data: Path) -> Path:
+    """OpenD answers but is signed out of quotes: nothing live, every name missed."""
+    feeds(data, finnhub=(4, 300, "ok"), moomoo=(700, 600, "blind"))
+    quota(data, NOW - timedelta(minutes=1), opend="logged_out", sub=(0, 300),
+          missed=[("HK.00700", "OpenD is signed out"), ("AAPL", "OpenD is signed out")])
+    return data
+
+
+SCENARIOS = {"cold": cold, "regular": regular, "starved": starved, "loggedout": loggedout}
 
 
 def golden(name: str) -> dict:
@@ -117,7 +125,7 @@ def test_every_block_names_a_source_with_an_age(name):
 
 
 def test_what_each_scenario_says():
-    c, r, s = golden("cold"), golden("regular"), golden("starved")
+    c, r, s, o = golden("cold"), golden("regular"), golden("starved"), golden("loggedout")
     assert c["quota"]["line"] == "No quota read from OpenD yet"
     assert (c["sources"]["quota"]["state"], c["quality"]["days"]) == ("no data", [])
     assert r["quota"]["line"] == (
@@ -128,6 +136,15 @@ def test_what_each_scenario_says():
         {"symbol": "MSFT", "why": "no room: needs 3 subscriptions, 0 left"}]
     assert (s["quota"]["subscription"]["left"], len(s["quota"]["missed"])) == (0, 4)
     assert len(s["quality"]["days"][0]["sources"][0]["quota_misses"]) == 4  # no repeats
+    assert (o["quota"]["opend"], o["quota"]["allocation"]) == ("logged_out", [])
+    assert o["quota"]["line"].startswith("Sign in to OpenD again · ")
+
+
+def test_each_opend_state_has_its_own_line(tmp_path):
+    for state, line in [("up", "OpenD up"), ("down", "OpenD is closed"),
+                        ("logged_out", "Sign in to OpenD again")]:
+        quota(tmp_path, NOW, opend=state, sub=None, hist=None)
+        assert health_view.health(tmp_path, NOW)["quota"]["line"] == f"{line} · 0 symbols live"
 
 
 def test_a_quota_read_over_15_minutes_old_is_stale(tmp_path):

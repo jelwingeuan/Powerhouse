@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, ViewTransition, type ReactNode } from "react";
 import { Button, Group, Meter } from "react-aria-components";
 import { ack, installService, rate } from "./core";
+import { ConnectMoomoo } from "./ConnectMoomoo";
 import { firstOpen, MORPH, planName, reduced, spring, useReducedMotion, useVisible } from "./motion";
 import { dir as arrow, fmt, spoken } from "./kit/format";
 import { Ring } from "./kit/Ring";
@@ -487,6 +488,7 @@ export function Today({ model, onPlan }: { model: TodayModel | null; onPlan?: (i
           <Verdict verdict={model.verdict} />
           <PostureBand today={model} />
           <NeedsYou items={model.needs_you} />
+          <ConnectMoomoo />
           {model.quiet_line && (
             <div className="quiet">
               <p>{model.quiet_line}</p>

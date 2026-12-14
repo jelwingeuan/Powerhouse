@@ -3,7 +3,7 @@
 Every QUOTA_S the moomoo collector reads, on its own quote context, the subscription quota
 of its connection and the history K-line quota (reads only, nothing is subscribed yet), and
 writes state/moomoo_quota.json for Health:
-  {ts, opend: up|down, subscription: {used, left} | null,
+  {ts, opend: up|logged_out|down, subscription: {used, left} | null,
    history: {used, left, symbols: [{code, ts}]} | null,
    allocation: [{symbol, subtypes, why}], missed: [{symbol, why}]}
 Open plans come first (why "plan P-1", or "trigger P-2" with a trigger block), closest to
@@ -11,17 +11,22 @@ their entry zone first and those without a price last, then the watchlist in fil
 ("watchlist 3", its place in the file). A symbol gets all of SUBTYPES or none. A slot is held
 at least HOLD_S, as OpenD refuses to drop a subscription younger than that; a held symbol
 nothing wants any more keeps its slot with why HELD.
+Every STATE_S it also asks OpenD's global state: down (no answer), logged_out (answering but
+not signed in to quotes) or up. A change rewrites the file at once. Down or logged out for
+OUTAGE of an open HK or US regular session raises one P2 per outage (Outage).
 """
 
 import json
 import logging
 import os
-from datetime import UTC, datetime
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from powerhouse import collectors, render
-from powerhouse.clock import NEW_YORK
+from powerhouse.clock import NEW_YORK, session_state
+from powerhouse.router import insert_alert, open_outbox
 
 SUBTYPES = ["K_1M", "QUOTE", "TICKER"]  # one subscription unit each
 HOLD_S = 60
@@ -31,6 +36,13 @@ OK = 0  # futu's RET_OK
 OPEND_TIME = ZoneInfo("Asia/Shanghai")
 HELD = "held: OpenD keeps a slot at least a minute"
 DOWN = "OpenD is down"
+SIGNED_OUT = "OpenD is signed out"
+STATE_S = 60.0  # OpenD's global state is read this often, never more
+OUTAGE = timedelta(minutes=2)
+SESSIONS = ("hk_equity", "us_equity")
+SAY = {"up": "OpenD up", "down": "OpenD is closed", "logged_out": "Sign in to OpenD again"}
+STOPPED = {"down": "Open OpenD: moomoo quotes stopped",
+           "logged_out": "Sign in to OpenD again: moomoo quotes stopped"}
 
 log = logging.getLogger(__name__)
 
@@ -94,6 +106,48 @@ def read(ctx) -> tuple[str, dict | None, dict | None]:
     return "up", {"used": int(sub["own_used"]), "left": int(sub["remain"])}, history
 
 
+def opend(ctx) -> str:
+    """OpenD's state from get_global_state (a read): "up", "logged_out" or "down".
+    Never raises. The SDK documents qot_logined as '1'/'0' but returns a bool."""
+    try:
+        ret, data = ctx.get_global_state()
+    except Exception as e:
+        log.warning("moomoo state: %r", e)
+        return "down"
+    if ret != OK:
+        return "down"
+    return "up" if data.get("qot_logined") in (True, "1") else "logged_out"
+
+
+class Outage:
+    """One P2 per outage: OpenD down or logged out for OUTAGE of an open HK or US regular
+    session (time outside both sessions doesn't count). When OpenD is up again the outage ends
+    and its alert, if still waiting for the digest, is cleared (suppressed)."""
+
+    def __init__(self, data_dir: Path):
+        self.data_dir = Path(data_dir)
+        self.since: datetime | None = None  # when the in-session outage started
+        self.alert: int | None = None  # this outage's outbox row
+
+    def update(self, state: str, now: datetime) -> None:
+        if state == "up":
+            if self.alert is not None:
+                with closing(open_outbox(self.data_dir)) as db, db:
+                    db.execute("UPDATE outbox SET status = 'suppressed' WHERE id = ?"
+                               " AND status IN ('queued', 'held')", (self.alert,))
+            self.since = self.alert = None
+            return
+        if not any(session_state(m, now) == "regular" for m in SESSIONS):
+            self.since = None
+            return
+        self.since = self.since or now
+        if self.alert is None and now - self.since >= OUTAGE:
+            why = f"{SAY[state]} since {self.since.astimezone(NEW_YORK):%H:%M} ET"
+            with closing(open_outbox(self.data_dir)) as db:
+                self.alert = insert_alert(db, "P2", "opend", None, STOPPED[state], why, "moomoo",
+                                          (now - self.since).total_seconds(), now)
+
+
 def wanted(data_dir: Path, crypto: set[str], last: dict[str, float],
            now: datetime) -> list[tuple[str, str, float | None]]:
     """Open plans (latest version, not invalidated, not past expiry_day) with their distance
@@ -116,20 +170,23 @@ def wanted(data_dir: Path, crypto: set[str], last: dict[str, float],
 
 
 def report(ctx, data_dir: Path, crypto: set[str], last: dict[str, float],
-           held: dict[str, datetime], now: datetime) -> dict:
+           held: dict[str, datetime], now: datetime, state: str = "up") -> dict:
     """Reads OpenD, allocates, updates held and writes state/moomoo_quota.json atomically.
-    The budget is what this connection could hold: its own subscriptions plus what is left."""
-    opend, sub, history = read(ctx)
-    if sub is None:  # OpenD's subscriptions went with it
+    The budget is what this connection could hold: its own subscriptions plus what is left.
+    state is opend()'s last answer; a failed quota read says "down" whatever it was."""
+    got, sub, history = read(ctx)
+    state = state if got == "up" else got
+    if state != "up":  # OpenD's subscriptions went with it
         held.clear()
     allocation, missed = allocate(wanted(data_dir, crypto, last, now),
-                                  sub["used"] + sub["left"] if sub else 0, held, now)
-    if sub is None:
-        missed = [m | {"why": DOWN} for m in missed]
+                                  sub["used"] + sub["left"] if sub and state == "up" else 0,
+                                  held, now)
+    if state != "up":
+        missed = [m | {"why": DOWN if state == "down" else SIGNED_OUT} for m in missed]
     since = {a["symbol"]: held.get(a["symbol"], now) for a in allocation}
     held.clear()
     held.update(since)
-    doc = {"ts": now.astimezone(UTC).isoformat(), "opend": opend, "subscription": sub,
+    doc = {"ts": now.astimezone(UTC).isoformat(), "opend": state, "subscription": sub,
            "history": history, "allocation": allocation, "missed": missed}
     path = Path(data_dir) / "state" / "moomoo_quota.json"
     path.parent.mkdir(parents=True, exist_ok=True)

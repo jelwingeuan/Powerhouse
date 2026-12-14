@@ -1,0 +1,27 @@
+/* Connect moomoo (ConnectMoomoo.tsx): numbered steps, one button each. A step that failed
+   says why in ink, never red (red is only for a P0, a failed gate or a stop breach). */
+.connect .steps { list-style: none; margin: 0; padding: 0; }
+.connect .step { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--hairline); }
+.connect .mark { flex: none; width: 1.2em; text-align: center; color: var(--ink-2); }
+.connect .step.done .mark { color: var(--accent); }
+.connect .step.error .mark { color: var(--ink); font-weight: 600; }
+.connect .body { flex: 1; display: grid; gap: 4px; justify-items: start; }
+.connect .title { font-weight: 600; }
+.connect .step.todo .title { color: var(--ink-2); }
+.connect .body .why { padding-bottom: 0; }
+.connect > .action { margin-top: 8px; }
+.connect .action[data-disabled] { color: var(--ink-off); }
+
+.connect .progress { display: grid; gap: 2px; width: min(100%, 32ch); }
+.connect .track { height: 3px; border-radius: 2px; background: var(--hairline); overflow: hidden; }
+.connect .fill { display: block; height: 100%; width: 30%; background: var(--accent); }
+
+.connect .switch { display: inline-flex; align-items: center; gap: 8px; min-height: var(--row); }
+.connect .knob { position: relative; width: 26px; height: 16px; border-radius: 8px; background: var(--hairline); transition: background 150ms ease-out; }
+.connect .knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 6px; background: var(--content); transition: transform var(--dur-spring) var(--ease-spring); }
+.connect .switch[data-selected] .knob { background: var(--accent); }
+.connect .switch[data-selected] .knob::after { transform: translateX(10px); }
+.connect .switch[data-focus-visible] .knob { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (forced-colors: active) {
+  .connect .knob, .connect .track { border: 1px solid CanvasText; }
+}
