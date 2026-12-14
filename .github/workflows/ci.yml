@@ -102,10 +102,19 @@ jobs:
         run: |
           # grep: 0 found, 1 none found, anything else (a missing path) is an error.
           set +e
-          grep -rnE 'TradeContext|unlock_trade|place_order' core/src phd/src app/src app/src-tauri/src
+          grep -rnE 'TradeContext|unlock_trade|place_order|login_pwd' core/src phd/src app/src app/src-tauri/src
           rc=$?
           if [ "$rc" -eq 0 ]; then
-            echo "::error::order code found (TradeContext, unlock_trade or place_order); Powerhouse is quote-only"
+            echo "::error::order code or an OpenD password key found (TradeContext, unlock_trade, place_order or login_pwd); Powerhouse is quote-only and never writes OpenD's login"
+          fi
+          [ "$rc" -eq 1 ]
+      - name: No Yahoo hosts
+        run: |
+          set +e
+          grep -nE 'yahoo\.com|yimg\.com' core/src/powerhouse/feeds.yaml core/src/powerhouse/egress.yaml
+          rc=$?
+          if [ "$rc" -eq 0 ]; then
+            echo "::error::a Yahoo host is in feeds.yaml or egress.yaml; Powerhouse doesn't use Yahoo"
           fi
           [ "$rc" -eq 1 ]
       - uses: gitleaks/gitleaks-action@v3
