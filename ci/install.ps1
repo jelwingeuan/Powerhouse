@@ -49,4 +49,25 @@ foreach ($dir in 'work', 'brain', 'state') {
 }
 icacls "$data\logs" /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' 'NT SERVICE\Powerhouse:(OI)(CI)M' '*S-1-5-32-545:(OI)(CI)RX' /T /C | Out-Null; Check 'icacls logs'
 sc.exe start Powerhouse | Out-Null; Check 'sc.exe start'
+
+# plans.yaml and watchlist.yaml are the owner's: the user who ran this edits them without an
+# elevated editor, and the service only reads them. As ph install does: a link or a folder
+# is left as it is.
+$headers = @{
+    'plans.yaml'     = "# Your plans. Powerhouse reads this file and never writes it. A YAML list, one plan a line:`n# - {id: P-1, symbol: TICKER, entry: [LOW, HIGH], stop: STOP}`n# Optional: side, target, invalidation, expiry_day, thesis, setup, skill."
+    'watchlist.yaml' = "# Your watchlist. Powerhouse reads this file and never writes it. A YAML list of tickers:`n# - TICKER"
+}
+foreach ($f in $headers.Keys) {
+    $p = "$data\$f"
+    $item = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+    if (-not $item) {
+        Set-Content -LiteralPath $p $headers[$f] -Encoding ascii -ErrorAction Continue
+        if (-not $?) { "warning: cannot create $p"; continue }
+    }
+    elseif ($item.LinkType -or $item.PSIsContainer) { "warning: $p is not a plain file, left as it is"; continue }
+    if (-not $env:USERNAME -or $env:USERNAME.EndsWith('$')) { "warning: the installing user is unknown, $f stays admin-only"; continue }
+    icacls $p /setowner '*S-1-5-32-544' /L | Out-Null
+    icacls $p /inheritance:r /grant:r '*S-1-5-32-544:F' '*S-1-5-18:F' 'NT SERVICE\Powerhouse:RX' '*S-1-5-32-545:RX' "$env:USERDOMAIN\${env:USERNAME}:M" /L | Out-Null
+    if ($LASTEXITCODE) { "warning: cannot hand $f to $env:USERNAME (icacls exit code $LASTEXITCODE)" }
+}
 "Powerhouse service installed and started, logs in $data\logs"
