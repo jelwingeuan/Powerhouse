@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "externalBin": ["binaries/phd", "binaries/ph"],
+    "resources": {
+      "bundle/": "bundle/"
+    }
+  }
+}
