@@ -292,8 +292,8 @@ def _excursions(j, symbol: str, held: list[dict], now: datetime) -> None:
             mfe = max(0.0, sign * (best - p["avg_entry"]))
             if p["one_r"]:
                 mae_r, mfe_r = round(mae / p["one_r"], 4), round(mfe / p["one_r"], 4)
-            src = f"your tape, {name} " + ("ticks" if name != "finnhub"
-                                           else "regular-session prints")
+            src = f"your tape, {name} " + {"finnhub": "regular-session prints",
+                                           "moomoo": "snapshots"}.get(name, "ticks")
             note = None if p["one_r"] else p["note"]
         with j.db:
             if j.db.execute(seen, (p["plan_id"], ids)).fetchone():

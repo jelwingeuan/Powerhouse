@@ -151,7 +151,8 @@ def test_a_correction_is_a_new_row_and_the_newest_counts(j):
 
 
 def ticks(data, rows, source="finnhub", symbol="NVDA"):
-    feed, field = {"coinbase": ("ticker", "price"), "finnhub": ("trade", "p")}[source]
+    feed, field = {"coinbase": ("ticker", "price"), "finnhub": ("trade", "p"),
+                   "moomoo": ("snapshot", "last_price")}[source]
     tape = Tape(data)
     for ts, price in rows:
         tape.append(source, feed, symbol, ts, {field: price}, ts)
@@ -176,6 +177,15 @@ def test_mae_and_mfe_are_computed_once_at_close_from_the_tape_between_entry_and_
     fill(j, "P-12", "entry", 1, 140, at(10, day=date(2026, 12, 1)))
     assert j.db.execute("SELECT count(*) FROM excursions").fetchone()[0] == 1
     assert entries.excursion(q(j), pos)["mae"] == -1.5
+
+
+def test_moomoo_only_excursions_say_snapshots(j, tmp_path):
+    ticks(tmp_path, [(at(11), 145.0), (at(13), 138.0)], source="moomoo")
+    fill(j, "P-12", "entry", 10, 140, at(10))
+    pos = fill(j, "P-12", "exit", 10, 143, at(15))["positions"][0]
+    ex = entries.excursion(q(j), pos)
+    assert (ex["mae"], ex["mfe"], ex["n"], ex["source"]) == (
+        -2.0, 5.0, 2, "your tape, moomoo snapshots")
 
 
 def test_a_closed_position_with_no_ticks_journals_no_price_source(j):

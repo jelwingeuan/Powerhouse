@@ -1,7 +1,8 @@
 """Fill due +1/+5/+20 outcome slots from closes on the tape; a missing price is never invented.
 
 +N is the close of that session: the last regular-session Finnhub trade of the New York
-day, else for crypto the last Coinbase or Kraken tick of the UTC day. A slot is tried once,
+day, else moomoo's last snapshot in its market's regular session (HK names: HKEX, moomoo
+only), else for crypto the last Coinbase or Kraken tick of the UTC day. A slot is tried once,
 the day after it falls due, when its tape day is complete; with no close it stays pending
 (value NULL) with note "no price source". Closes after a split in <data>/splits.yaml
 ({SYMBOL: [{date: 2026-12-01, ratio: "4:1"}]}) are multiplied back to the call day's
@@ -18,7 +19,7 @@ from pathlib import Path
 import yaml
 
 from powerhouse.clock import NEW_YORK, session_state
-from powerhouse.watchers import PRICE
+from powerhouse.watchers import EQUITY, PRICE
 
 log = logging.getLogger(__name__)
 
@@ -54,9 +55,11 @@ def _splits(data: Path) -> dict[str, list[tuple[date, float]]]:
     }
 
 
-def _closes(path: Path, feed: str, field: str, us: bool, only=()) -> dict[str, tuple]:
-    """{symbol: (last price, its source_ts)} in one tape day file; US trades only from the
-    regular session. `only`: skip lines that don't mention one of these strings."""
+def _closes(path: Path, feed: str, field: str, equity: bool, only=()) -> dict[str, tuple]:
+    """{symbol: (last price, its source_ts)} in one tape day file; equities only from their
+    market's regular session. `only`: skip lines that don't mention one of these strings."""
+    from powerhouse.bars import _session_day  # bars imports this module
+
     closes = {}
     try:
         with open(path, encoding="utf-8") as f:
@@ -67,9 +70,9 @@ def _closes(path: Path, feed: str, field: str, us: bool, only=()) -> dict[str, t
                     rec = json.loads(line)
                     if rec["feed"] != feed or not rec["symbol"]:
                         continue
-                    if us:
+                    if equity:
                         ts = datetime.fromisoformat(rec["source_ts"]).astimezone(UTC)
-                        if not _regular(ts.replace(second=0, microsecond=0)):
+                        if _session_day(_norm(rec["symbol"]), ts) is None:
                             continue
                     closes[_norm(rec["symbol"])] = float(rec["payload"][field]), rec["source_ts"]
                 except (ValueError, KeyError, TypeError):  # a torn last line, a bad record
@@ -81,7 +84,7 @@ def _closes(path: Path, feed: str, field: str, us: bool, only=()) -> dict[str, t
 
 def quote(data_dir: Path, symbol: str, now: datetime) -> dict:
     """A call's price input: the symbol's last tick on the tape, today's UTC file or the
-    QUOTE_DAYS before it. US names count regular-session trades only, so before the open it
+    QUOTE_DAYS before it. Equities count regular-session prices only, so before the open it
     is the last session's close. With none, the input says so: a price is never invented."""
     data, sym, stamp = Path(data_dir), _norm(symbol), now.isoformat()
     day = now.astimezone(UTC).date()
@@ -89,7 +92,7 @@ def quote(data_dir: Path, symbol: str, now: datetime) -> dict:
         name = f"{day - timedelta(days=back)}.jsonl"
         for (source, feed), field in PRICE.items():
             path = data / "tape" / source / name
-            hit = _closes(path, feed, field, source == "finnhub", (sym, sym.replace("-", "/")))
+            hit = _closes(path, feed, field, source in EQUITY, (sym, sym.replace("-", "/")))
             if sym in hit:
                 return {"source": f"{source} quote", "fetched_at": stamp, "as_of": hit[sym][1],
                         "payload": {"symbol": sym, "price": hit[sym][0]}}
@@ -120,7 +123,7 @@ def fill_due(journal, data_dir: Path, today: date) -> int:
             for (source, feed), field in PRICE.items():
                 if (source, due_day) not in days:
                     path = data / "tape" / source / f"{due_day}.jsonl"
-                    days[source, due_day] = _closes(path, feed, field, source == "finnhub")
+                    days[source, due_day] = _closes(path, feed, field, source in EQUITY)
                 if symbol in days[source, due_day]:
                     found = source, days[source, due_day][symbol][0]
                     break

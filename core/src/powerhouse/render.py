@@ -19,14 +19,15 @@ from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 
 from powerhouse import entries
-from powerhouse.clock import NEW_YORK, session_state
+from powerhouse.bars import _session_day
+from powerhouse.clock import HONG_KONG, NEW_YORK, session_state
 from powerhouse.feeds import load_feeds
 from powerhouse.mode import read_mode
-from powerhouse.outcomes import NO_PRICE, QUOTE_DAYS, _closes, _norm, _regular
+from powerhouse.outcomes import NO_PRICE, QUOTE_DAYS, _closes, _norm
 from powerhouse.posture import NOT_ENOUGH
 from powerhouse.router import P1_EXPIRE, age
 from powerhouse.watchers import LABEL as FEED_LABEL
-from powerhouse.watchers import PRICE
+from powerhouse.watchers import EQUITY, PRICE
 
 NOT_ADVICE = "Analysis and education, not financial advice."
 LABEL = {**FEED_LABEL, "fred": "FRED", "fmp": "FMP", "monty": "Monty CSVs"}
@@ -78,20 +79,29 @@ def _rows(path: Path, sql: str, args=()) -> list:
 
 class Prices(dict):
     """A tape listener: {SYMBOL: (price, source_ts, source)} of each last tick, so Today
-    never rescans the tape. US names count regular-session trades only, as quotes do."""
+    never rescans the tape. Equities count their market's regular session only, as quotes
+    do, and within a session day a moomoo snapshot never replaces a Finnhub price: Finnhub
+    stays first, as in bars."""
 
     def __call__(self, rec: dict) -> None:
-        field, ts = PRICE.get((rec["source"], rec["feed"])), rec["source_ts"]
+        source = rec["source"]
+        field, ts = PRICE.get((source, rec["feed"])), rec["source_ts"]
         if not field or not rec["symbol"] or not ts:
             return
-        if rec["source"] == "finnhub" and not _regular(
-                _ts(ts).astimezone(UTC).replace(second=0, microsecond=0)):
-            return
-        self[_norm(rec["symbol"])] = (float(rec["payload"][field]), ts, rec["source"])
+        symbol = _norm(rec["symbol"])
+        if source in EQUITY:
+            old = self.get(symbol)
+            day = _session_day(symbol, _ts(ts).astimezone(UTC))
+            if day is None or (
+                    old and old[2] in EQUITY and EQUITY.index(old[2]) < EQUITY.index(source)
+                    and _session_day(symbol, _ts(old[1]).astimezone(UTC)) == day):
+                return
+        self[symbol] = (float(rec["payload"][field]), ts, source)
 
 
 def _tick(data: Path, symbol: str, now: datetime, prices: dict | None):
-    """The symbol's last tick, newest across sources: from `prices`, else the tape (once)."""
+    """The symbol's last tick from `prices`, else the tape (once): the newest across crypto
+    sources, an equity's from the first source in PRICE order (Finnhub before moomoo)."""
     if prices is not None and symbol in prices:
         return prices[symbol]
     best = None
@@ -99,9 +109,10 @@ def _tick(data: Path, symbol: str, now: datetime, prices: dict | None):
     for back in range(QUOTE_DAYS + 1):
         for (source, feed), field in PRICE.items():
             path = data / "tape" / source / f"{day - timedelta(days=back)}.jsonl"
-            hit = _closes(path, feed, field, source == "finnhub",
+            hit = _closes(path, feed, field, source in EQUITY,
                           (symbol, symbol.replace("-", "/"))).get(symbol)
-            if hit and hit[1] and (best is None or _ts(hit[1]) > _ts(best[1])):
+            if hit and hit[1] and (best is None or source not in EQUITY
+                                   and _ts(hit[1]) > _ts(best[1])):
                 best = (hit[0], hit[1], source)
         if best:
             break
@@ -114,7 +125,8 @@ def _px(v: float) -> str:
     return f"{v:,.2f}" if abs(v) >= 1 else f"{v:.6f}".rstrip("0")
 
 
-def _price(tick, feeds: tuple, status: dict, crypto: bool, now: datetime) -> dict:
+def _price(tick, feeds: tuple, status: dict, asset: str, now: datetime) -> dict:
+    """asset: "crypto", "us_equity" or "hk_equity", whose session the price follows."""
     watched = [f for f in feeds if f in status]
     blind = bool(watched) and all(status[f]["blind"] for f in watched)
     out = {"value": None, "text": "feed blind" if blind else NO_PRICE,
@@ -125,10 +137,10 @@ def _price(tick, feeds: tuple, status: dict, crypto: bool, now: datetime) -> dic
     value, ts, _ = tick
     age_s = (now - _ts(ts)).total_seconds()
     out["age"] = age(age_s)
-    if not crypto and session_state("us_equity", now) != "regular":
-        day = _ts(ts).astimezone(NEW_YORK)
+    if asset != "crypto" and session_state(asset, now) != "regular":
+        day = _ts(ts).astimezone(HONG_KONG if asset == "hk_equity" else NEW_YORK)
         return {**out, "value": value, "text": _px(value), "age": f"close · {day:%a}", "ring": 0.0}
-    limit = STALE_S["crypto" if crypto else "us"]
+    limit = STALE_S["crypto" if asset == "crypto" else "us"]
     if age_s > limit:
         return {**out, "text": f"stale {age(age_s)}", "stale": True}
     return {**out, "value": value, "text": _px(value), "ring": round(max(0.0, age_s) / limit, 3)}
@@ -270,9 +282,11 @@ def _closest(data: Path, plans: list[dict], status: dict, now: datetime, prices)
     rows = []
     for p in plans:
         symbol = _norm(p["symbol"])
-        crypto = symbol in pairs
+        asset = "crypto" if symbol in pairs else (  # HK names: moomoo only, HKEX session
+            "hk_equity" if symbol.startswith("HK.") else "us_equity")
+        sources = {"crypto": CRYPTO, "hk_equity": ("moomoo",), "us_equity": EQUITY}[asset]
         tick = _tick(data, symbol, now, prices)
-        price = _price(tick, CRYPTO if crypto else ("finnhub",), status, crypto, now)
+        price = _price(tick, sources, status, asset, now)
         v, lo, hi = price["value"], p["entry_lo"], p["entry_hi"]
         gap = max(lo - v, v - hi, 0.0) / v if v else None
         rows.append(((gap is None, gap or 0.0, p["id"]), {

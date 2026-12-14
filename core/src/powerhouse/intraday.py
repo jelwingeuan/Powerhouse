@@ -1,8 +1,11 @@
 """Intraday 1-minute and 5-minute bars from your own tape, and the no-lookahead rule.
 
 US names: Finnhub trade prints in the New York regular session (09:30 to 16:00 ET, 13:00 on
-a half day). Crypto: Coinbase ticks by UTC day, else Kraken's, chosen bar by bar (a bar is
-Coinbase's when Coinbase has a tick in it). Closed days come from the Parquet history, the
+a half day), else moomoo snapshots, chosen day by day (a session is Finnhub's when Finnhub
+has a closed bar in it). HK names ("HK.00700"): moomoo snapshots in the HKEX regular
+session (09:30 to 16:00 Hong Kong time, the 12:00 lunch break out), by Hong Kong day.
+Crypto: Coinbase ticks by UTC day, else Kraken's, chosen bar by bar (a bar is Coinbase's
+when Coinbase has a tick in it). Closed days come from the Parquet history, the
 rest from the JSONL, read the way bars.py reads them. Nothing is backfilled: history starts
 when collection started.
 
@@ -27,10 +30,10 @@ from pathlib import Path
 
 import duckdb
 
-from powerhouse.bars import records, ref
-from powerhouse.clock import NEW_YORK, regular_hours
-from powerhouse.outcomes import _norm, _regular
-from powerhouse.watchers import PRICE
+from powerhouse.bars import _hk, _session_day, records, ref
+from powerhouse.clock import HONG_KONG, NEW_YORK, regular_hours
+from powerhouse.outcomes import _norm
+from powerhouse.watchers import EQUITY, PRICE
 
 STEP = {"1m": 60, "5m": 300}  # seconds per bar
 SIZE = {"finnhub": "v"}  # payload field with a print's size; the crypto tickers have none
@@ -71,7 +74,7 @@ def bars_until(data_dir: Path, symbol: str, interval: str, until: datetime, *,
     con = duckdb.connect() if compacted else None  # a connection costs ~0.1 s: only for Parquet
     try:
         for (source, feed), field in PRICE.items():
-            if (source != "finnhub") != crypto:
+            if (source in EQUITY) == crypto:
                 continue
             for d in _days(data, source, first, until.date()):
                 for rec in records(data, source, d, names, feed, con=con):
@@ -86,21 +89,25 @@ def bars_until(data_dir: Path, symbol: str, interval: str, until: datetime, *,
                     if not _seen(ts, received, until) or _norm(rec["symbol"]) != sym or (
                             since and ts < since):
                         continue
-                    if not crypto and not _regular(ts.replace(second=0, microsecond=0)):
+                    day = None if crypto else _session_day(sym, ts)
+                    if not crypto and day is None:
                         continue
                     ticks.setdefault(source, []).append(
-                        (ts, received, price, size, ref(source, d, rec["sha256"])))
+                        (ts, received, price, size, ref(source, d, rec["sha256"]), day))
     finally:
         if con:
             con.close()
     found: dict[datetime, dict] = {}
-    for source, _ in PRICE:  # PRICE order: a Coinbase bar before Kraken's
-        built: dict[datetime, dict] = {}
-        for ts, _, price, size, r in sorted(ticks.get(source, []), key=lambda t: t[:2]):
+    taken: set = set()  # equity session days an earlier source has closed bars in
+    for source, _ in PRICE:  # PRICE order: Finnhub's day before moomoo's, a Coinbase bar
+        built: dict[datetime, dict] = {}  # before Kraken's
+        days: dict = {}  # bar start -> its session day (None: crypto)
+        for ts, _, price, size, r, day in sorted(ticks.get(source, []), key=lambda t: t[:2]):
             start = datetime.fromtimestamp(ts.timestamp() // step.total_seconds()
                                            * step.total_seconds(), UTC)
             if start + step > until:
                 continue  # still forming at until
+            days[start] = day
             b = built.get(start)
             if b is None:
                 built[start] = b = {"start": start.isoformat(),
@@ -112,20 +119,24 @@ def bars_until(data_dir: Path, symbol: str, interval: str, until: datetime, *,
             b["n"] += 1
             b["v"] = None if size is None or b["v"] is None else b["v"] + size
         for start, b in built.items():
-            found.setdefault(start, b)
+            if crypto or days[start] not in taken:
+                found.setdefault(start, b)
+        taken |= set(days.values())
     return [found[s] for s in sorted(found)]
 
 
 def split_sessions(bars: list[dict], crypto: bool = False) -> list[dict]:
     """[{day, open, close, slots, full, bars}] oldest first: bars grouped by New York
-    regular session (UTC day for crypto). slots is how many bars a gapless session has
-    (78 five-minute bars on a full day, 42 on a half day); full says it has them all.
-    Bars outside the session are dropped."""
+    regular session, or HKEX's by Hong Kong day for a bar in it (the two never overlap), or
+    UTC day for crypto. slots is how many bars a gapless session has (78 five-minute bars on
+    a full day, 42 on a half day, 66 on an HKEX day: its lunch break has none); full says it
+    has them all. Bars outside the session are dropped."""
     days: dict = {}
     hours: dict = {}
     for b in bars:
         start = datetime.fromisoformat(b["start"]).astimezone(UTC)
         step = datetime.fromisoformat(b["asof"]) - start
+        hk = False
         if crypto:
             day = start.date()
             opens = datetime(day.year, day.month, day.day, tzinfo=UTC)
@@ -136,11 +147,20 @@ def split_sessions(bars: list[dict], crypto: bool = False) -> list[dict]:
                 hours[day] = regular_hours(day)
             span = hours[day]
             if span is None or not span[0] <= start < span[1]:
-                continue
-        s = days.setdefault(day, {"day": day.isoformat(), "open": span[0].isoformat(),
-                                  "close": span[1].isoformat(),
-                                  "slots": int((span[1] - span[0]) / step), "bars": []})
-        s["bars"].append(b)
+                hk = _hk(start)  # HKEX's session, lunch break out
+                if not hk:
+                    continue
+                day = start.astimezone(HONG_KONG).date()
+                if ("HK", day) not in hours:
+                    hours["HK", day] = regular_hours(day, "XHKG")
+                span = hours["HK", day]
+        if day not in days:
+            n = int((span[1] - span[0]) / step)
+            days[day] = {"day": day.isoformat(), "open": span[0].isoformat(),
+                         "close": span[1].isoformat(),
+                         "slots": sum(_hk(span[0] + k * step) for k in range(n)) if hk else n,
+                         "bars": []}
+        days[day]["bars"].append(b)
     out = [days[d] for d in sorted(days)]
     for s in out:
         s["full"] = len(s["bars"]) == s["slots"]
