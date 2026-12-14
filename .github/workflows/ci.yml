@@ -98,6 +98,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: No order code
+        run: |
+          # grep: 0 found, 1 none found, anything else (a missing path) is an error.
+          set +e
+          grep -rnE 'TradeContext|unlock_trade|place_order' core/src phd/src app/src app/src-tauri/src
+          rc=$?
+          if [ "$rc" -eq 0 ]; then
+            echo "::error::order code found (TradeContext, unlock_trade or place_order); Powerhouse is quote-only"
+          fi
+          [ "$rc" -eq 1 ]
       - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
