@@ -1,8 +1,8 @@
 # CI (Windows): install the service for real, taskkill /F the core, check that phd starts a
 # new one and that only Administrators and SYSTEM may open its pipe, set a secret and check
 # the core gets it, that no file holds it and that only the service SID and Administrators
-# may open secrets\, remove it, stop the service, check the core stopped cleanly and the
-# SCM recovery actions, then uninstall.
+# may open secrets\, remove it, upgrade with ph install and check the core comes back, stop
+# the service, check the core stopped cleanly and the SCM recovery actions, then uninstall.
 # From an elevated PowerShell:  .\ci\service-smoke.ps1
 $ErrorActionPreference = 'Stop'
 $data = Join-Path $env:ProgramData 'Powerhouse'
@@ -97,6 +97,28 @@ try {
     $fourth = New-Core 30 $third
     if (@(& $ph secrets list) -contains 'PH_TEST_KEY') { Fail 'PH_TEST_KEY is still listed' }
     "PH_TEST_KEY removed, core $fourth runs without it"
+
+    # An upgrade through ph install, from a bundle made from this checkout the way the
+    # package script makes it. install.ps1 left no core.hash, so the first run syncs a new
+    # venv; the second keeps it.
+    $repo = Split-Path $PSScriptRoot
+    $bundle = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid())
+    New-Item -ItemType Directory "$bundle\core" | Out-Null
+    Copy-Item -Recurse "$repo\core\src", "$repo\core\pyproject.toml", "$repo\core\uv.lock", "$repo\core\.python-version" "$bundle\core"
+    Copy-Item -Recurse $PSScriptRoot "$bundle\ci"
+    Copy-Item (Get-Command uv).Source "$bundle\uv.exe"
+    $newPh = "$repo\phd\target\release\ph.exe"
+    & $newPh install --bundle $bundle
+    if ($LASTEXITCODE) { Fail 'ph install failed' }
+    $fifth = New-Core 30 $fourth
+    $out = & $newPh install --bundle $bundle | Out-String
+    $out
+    if ($LASTEXITCODE) { Fail 'the second ph install failed' }
+    if ($out -notmatch 'core is unchanged') { Fail 'the second ph install synced the venv again' }
+    $sixth = New-Core 30 $fifth
+    if (Test-Path "$data\rollback") { Fail 'ph install left its rollback folder' }
+    Remove-Item -Recurse -Force $bundle
+    "ph install upgraded the service in place (core $sixth)"
 
     $stops = Get-LogCount 'clean stop'
     Stop-Service Powerhouse
