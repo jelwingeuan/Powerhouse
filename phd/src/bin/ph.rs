@@ -1,7 +1,7 @@
 //! ph, the Powerhouse command line: set the MODE, show status, manage secrets and install.
 
 use std::fs;
-use std::io::{self, ErrorKind, IsTerminal};
+use std::io::{self, ErrorKind, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -78,7 +78,8 @@ fn install(args: &[String]) -> Result<(), String> {
         admin: phd::os::elevated(),
         wait: WAIT,
     };
-    println!("{}", phd::install::install(&job, &System)?);
+    let done = phd::install::install(&job, &System)?;
+    let _ = writeln!(io::stdout(), "{done}"); // installed: a closed stdout changes nothing
     Ok(())
 }
 

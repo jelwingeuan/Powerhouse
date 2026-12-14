@@ -12,6 +12,15 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::heartbeat;
 
+/// Progress on stdout. A closed stdout (ph install | head) must not stop an install midway,
+/// as println! would by panicking.
+macro_rules! say {
+    ($($arg:tt)*) => {{
+        use std::io::Write;
+        let _ = writeln!(std::io::stdout(), $($arg)*);
+    }};
+}
+
 /// How long ph install waits for the restarted core's first heartbeat.
 pub const WAIT: Duration = Duration::from_secs(60);
 
@@ -97,7 +106,7 @@ pub fn install(i: &Install, host: &dyn Host) -> Result<String, String> {
 }
 
 fn first_install(i: &Install, host: &dyn Host, hash: &str) -> Result<String, String> {
-    println!("no Powerhouse service yet: running the first-time setup");
+    say!("no Powerhouse service yet: running the first-time setup");
     let before = heartbeat(&i.data);
     let mut setup = script(&i.bundle, "install");
     setup
@@ -106,7 +115,7 @@ fn first_install(i: &Install, host: &dyn Host, hash: &str) -> Result<String, Str
     host.run(&mut setup)
         .map_err(|e| format!("the first-time setup failed: {e}"))?;
     record(&i.data, hash);
-    println!(
+    say!(
         "waiting up to {} s for the core heartbeat",
         i.wait.as_secs()
     );
@@ -140,7 +149,7 @@ fn upgrade(i: &Install, host: &dyn Host, hash: &str) -> Result<String, String> {
         ));
     }
     let sync = fs::read_to_string(i.data.join("core.hash")).ok().as_deref() != Some(hash);
-    println!("stopping the service");
+    say!("stopping the service");
     host.stop()
         .map_err(|e| format!("cannot stop the service, nothing changed: {e}"))?;
     let mut moved = Moved::default();
@@ -150,7 +159,7 @@ fn upgrade(i: &Install, host: &dyn Host, hash: &str) -> Result<String, String> {
                 record(&i.data, hash);
             }
             if let Err(e) = settle("remove the rollback folder", || fs::remove_dir_all(&old)) {
-                println!(
+                say!(
                     "warning: {e}; delete {} before the next ph install",
                     old.display()
                 );
@@ -190,13 +199,13 @@ fn swap(
         copy_bin(&i.bins.join(exe(name)), &bin.join(exe(name)))?;
     }
     if sync {
-        println!("the bundled core changed: rebuilding the venv with uv sync");
+        say!("the bundled core changed: rebuilding the venv with uv sync");
         host.run(&mut uv_sync(i))?;
     } else {
-        println!("the bundled core is unchanged: venv kept");
+        say!("the bundled core is unchanged: venv kept");
     }
     host.run(&mut script(&i.bundle, "skills"))?;
-    println!(
+    say!(
         "starting the service, waiting up to {} s for the core heartbeat",
         i.wait.as_secs()
     );
@@ -247,7 +256,7 @@ fn roll_back(i: &Install, host: &dyn Host, old: &Path, moved: &Moved, why: Strin
 /// Saves the bundled core's hash, so the next ph install skips the sync while it matches.
 fn record(data: &Path, hash: &str) {
     if let Err(e) = fs::write(data.join("core.hash"), hash) {
-        println!("warning: cannot save the core's hash ({e}): the next ph install syncs again");
+        say!("warning: cannot save the core's hash ({e}): the next ph install syncs again");
     }
 }
 
