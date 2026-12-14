@@ -4,7 +4,7 @@ mod tray;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -26,16 +26,28 @@ fn data_dir() -> PathBuf {
 
 /// (token, port) for the core's loopback API. The token is re-read on every call,
 /// since the core writes a new one each time it starts.
+/// No data dir at all means the service was never installed, which is not an outage.
 #[tauri::command]
 fn core_link() -> Result<(String, u16), String> {
-    let token = std::fs::read_to_string(data_dir().join("state").join("app.token"))
-        .map_err(|e| format!("no core token: {e}"))?;
+    let token = token_in(&data_dir())?;
     let port = std::env::var("PH_API_PORT")
         .ok()
         .and_then(|p| p.parse().ok())
         .unwrap_or(API_PORT);
-    Ok((token.trim().to_owned(), port))
+    Ok((token, port))
 }
+
+fn token_in(dir: &Path) -> Result<String, String> {
+    if !dir.is_dir() {
+        return Err(NOT_INSTALLED.into());
+    }
+    std::fs::read_to_string(dir.join("state").join("app.token"))
+        .map(|t| t.trim().to_owned())
+        .map_err(|e| format!("no core token: {e}"))
+}
+
+/// core_link's reason when the data dir doesn't exist; the app and tray say how to install.
+const NOT_INSTALLED: &str = "not installed";
 
 const NOT_REACHABLE: &str = "core not reachable";
 const NO_ANSWER: &str = "no answer from the core";
@@ -428,6 +440,101 @@ fn full_stop(app: &AppHandle) {
     });
 }
 
+/// Only the main window may set up the service: the flyout can call every app command too.
+fn main_only(label: &str) -> Result<(), String> {
+    if label == "main" {
+        Ok(())
+    } else {
+        Err("set up the service from the main window".into())
+    }
+}
+
+/// ph beside the app's own binary, as the bundle lays it out (Contents/MacOS, or beside app.exe).
+fn ph_beside(exe: &Path) -> Result<PathBuf, String> {
+    let ph = exe.with_file_name(format!("ph{}", std::env::consts::EXE_SUFFIX));
+    if ph.is_file() {
+        Ok(ph)
+    } else {
+        Err("ph isn't beside the app: use the packaged app".into())
+    }
+}
+
+/// `ph install` behind the system's own admin prompt. The path goes in as an argument
+/// (osascript's argv) or an environment variable (PowerShell), never into the script.
+fn elevate(ph: &Path, windows: bool) -> std::process::Command {
+    if windows {
+        let mut c = std::process::Command::new("powershell");
+        c.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$p = Start-Process -FilePath $env:PH_EXE -ArgumentList install -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
+        ])
+        .env("PH_EXE", ph);
+        c
+    } else {
+        let mut c = std::process::Command::new("osascript");
+        c.args([
+            "-e",
+            "on run argv",
+            "-e",
+            "do shell script (quoted form of item 1 of argv) & \" install\" with administrator privileges",
+            "-e",
+            "end run",
+        ])
+        .arg(ph);
+        c
+    }
+}
+
+fn last_line(out: &[u8]) -> Option<String> {
+    String::from_utf8_lossy(out)
+        .lines()
+        .map(str::trim)
+        .rfind(|l| !l.is_empty())
+        .map(str::to_owned)
+}
+
+/// The run's last output line, or a plain reason; a dismissed password or UAC prompt is "cancelled".
+fn outcome(ok: bool, stdout: &[u8], stderr: &[u8]) -> Result<String, String> {
+    if ok {
+        return Ok(last_line(stdout).unwrap_or_else(|| "installed".into()));
+    }
+    let err = String::from_utf8_lossy(stderr);
+    if err.contains("(-128)")
+        || err.contains("User canceled")
+        || err.contains("canceled by the user")
+    {
+        return Err("cancelled".into());
+    }
+    Err(last_line(stderr)
+        .or_else(|| last_line(stdout))
+        .unwrap_or_else(|| "ph install failed".into()))
+}
+
+/// Sets up the background service with `ph install`, after the system's admin prompt.
+/// Blocking: the first run downloads Python packages.
+#[tauri::command]
+async fn install_service(window: tauri::Window) -> Result<String, String> {
+    main_only(window.label())?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let ph = ph_beside(&exe)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut cmd = elevate(&ph, cfg!(windows));
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console flashes up
+        }
+        let out = cmd
+            .output()
+            .map_err(|e| format!("couldn't ask for admin rights: {e}"))?;
+        outcome(out.status.success(), &out.stdout, &out.stderr)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn open_main(app: AppHandle) {
     if let Some(f) = app.get_webview_window(flyout::LABEL) {
@@ -483,6 +590,7 @@ pub fn run() {
             core_eod,
             core_timemachine,
             core_practice,
+            install_service,
             open_main,
             quit,
             tray::tray_update
@@ -513,6 +621,94 @@ mod tests {
             String::from_utf8_lossy(&got[..n]).into_owned()
         });
         (port, core)
+    }
+
+    #[test]
+    fn no_data_dir_is_not_installed_but_a_missing_token_is_an_outage() {
+        let dir = std::env::temp_dir().join(format!("ph-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(token_in(&dir), Err(NOT_INSTALLED.to_string()));
+        std::fs::create_dir_all(dir.join("state")).unwrap();
+        let missing = token_in(&dir).unwrap_err();
+        assert!(missing.starts_with("no core token"), "{missing}");
+        std::fs::write(dir.join("state").join("app.token"), "tok\n").unwrap();
+        assert_eq!(token_in(&dir), Ok("tok".to_string()));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn only_the_main_window_finds_ph_beside_the_app() {
+        assert_eq!(main_only("main"), Ok(()));
+        assert!(main_only("flyout").is_err());
+        let dir = std::env::temp_dir().join(format!("ph-beside-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("app");
+        let ph = dir.join(format!("ph{}", std::env::consts::EXE_SUFFIX));
+        let _ = std::fs::remove_file(&ph);
+        assert!(
+            ph_beside(&exe)
+                .unwrap_err()
+                .contains("ph isn't beside the app")
+        );
+        std::fs::write(&ph, "").unwrap();
+        assert_eq!(ph_beside(&exe), Ok(ph));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_ph_path_goes_in_as_an_argument_never_into_the_script() {
+        let ph = Path::new("/Applications/Power house.app/Contents/MacOS/ph");
+        let mac = elevate(ph, false);
+        assert_eq!(mac.get_program(), "osascript");
+        let args: Vec<_> = mac.get_args().collect();
+        assert_eq!(args.len(), 7);
+        assert_eq!(args[6], ph.as_os_str());
+        assert!(
+            args[..6]
+                .iter()
+                .all(|a| !a.to_string_lossy().contains("Power house"))
+        );
+        assert!(
+            args[3]
+                .to_string_lossy()
+                .contains("with administrator privileges")
+        );
+        let win = elevate(Path::new(r"C:\Program Files\Powerhouse\ph.exe"), true);
+        assert_eq!(win.get_program(), "powershell");
+        assert!(
+            win.get_args()
+                .all(|a| !a.to_string_lossy().contains("Program Files"))
+        );
+        assert!(
+            win.get_args()
+                .any(|a| a.to_string_lossy().contains("-Verb RunAs"))
+        );
+        let env: Vec<_> = win.get_envs().collect();
+        assert_eq!(
+            env,
+            [(
+                std::ffi::OsStr::new("PH_EXE"),
+                Some(std::ffi::OsStr::new(r"C:\Program Files\Powerhouse\ph.exe"))
+            )]
+        );
+    }
+
+    #[test]
+    fn the_outcome_is_the_last_line_or_a_plain_reason_and_a_dismissed_prompt_is_cancelled() {
+        assert_eq!(
+            outcome(true, b"a\nService running.\n\n", b""),
+            Ok("Service running.".into())
+        );
+        assert_eq!(outcome(true, b"", b""), Ok("installed".into()));
+        let mac = b"0:83: execution error: User canceled. (-128)\n";
+        assert_eq!(outcome(false, b"", mac), Err("cancelled".into()));
+        let win = b"Start-Process : This command cannot be run due to the error: The operation was canceled by the user.\n";
+        assert_eq!(outcome(false, b"", win), Err("cancelled".into()));
+        assert_eq!(
+            outcome(false, b"", b"no heartbeat in 60 s\n"),
+            Err("no heartbeat in 60 s".into())
+        );
+        assert_eq!(outcome(false, b"", b""), Err("ph install failed".into()));
     }
 
     #[test]

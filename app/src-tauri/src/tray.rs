@@ -19,16 +19,23 @@ pub enum Icon {
 }
 
 /// The model's tray state, tooltip and title -> (icon, tooltip, title). No model means
-/// the core can't be reached: blind, never calm. Windows can't show text beside a tray
+/// the core can't be reached: blind, never calm; if the service was never installed, the
+/// tooltip says so. Windows can't show text beside a tray
 /// icon, so there the title is None and its words go in the tooltip.
 pub fn tray_state(
     state: Option<&str>,
     tooltip: Option<&str>,
     title: Option<&str>,
     windows: bool,
+    installed: bool,
 ) -> (Icon, String, Option<String>) {
     let Some(state) = state else {
-        return (Icon::Blind, "Blind · core not reachable".into(), None);
+        let tooltip = if installed {
+            "Blind · core not reachable"
+        } else {
+            "Not installed · run ph install"
+        };
+        return (Icon::Blind, tooltip.into(), None);
     };
     let icon = match state {
         "calm" => Icon::Calm,
@@ -107,7 +114,9 @@ fn apply(
     let Some(tray) = app.tray_by_id(ID) else {
         return Ok(());
     };
-    let (icon, tooltip, title) = tray_state(state, tooltip, title, cfg!(windows));
+    let installed =
+        state.is_some() || crate::core_link().err().as_deref() != Some(crate::NOT_INSTALLED);
+    let (icon, tooltip, title) = tray_state(state, tooltip, title, cfg!(windows), installed);
     // Windows: the taskbar's own theme, which can be dark while apps are light. Mac (the
     // red P0, the one icon not drawn as a template): the window's, which follows the system.
     let dark = taskbar_dark().unwrap_or_else(|| {
@@ -162,6 +171,7 @@ mod tests {
             Some("Paused: AI · watchers running"),
             Some("AI"),
             false,
+            true,
         );
         assert_eq!(
             mac,
@@ -176,6 +186,7 @@ mod tests {
             Some("breached at 189.40"),
             Some("STOP AAPL"),
             true,
+            true,
         );
         assert_eq!(
             win,
@@ -187,16 +198,29 @@ mod tests {
             Some("Blind · Finnhub · last tick 3m"),
             Some("Finnhub"),
             true,
+            true,
         );
         assert_eq!(win.1, "Blind · Finnhub · last tick 3m");
-        assert_eq!(tray_state(None, None, None, true).0, Icon::Blind);
+        assert_eq!(tray_state(None, None, None, true, true).0, Icon::Blind);
+    }
+
+    #[test]
+    fn no_core_is_blind_and_a_missing_install_says_how() {
+        assert_eq!(
+            tray_state(None, None, None, false, true),
+            (Icon::Blind, "Blind · core not reachable".into(), None)
+        );
+        assert_eq!(
+            tray_state(None, None, None, false, false),
+            (Icon::Blind, "Not installed · run ph install".into(), None)
+        );
     }
 
     #[test]
     fn each_state_maps_to_a_distinct_icon() {
         let icons: Vec<Icon> = STATES
             .iter()
-            .map(|s| tray_state(Some(s), None, None, false).0)
+            .map(|s| tray_state(Some(s), None, None, false, true).0)
             .collect();
         for white in [false, true] {
             let pixels: Vec<Vec<u8>> = icons

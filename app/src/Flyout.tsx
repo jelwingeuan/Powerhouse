@@ -27,7 +27,7 @@ export function Flyout({ model }: { model: TodayModel | null }) {
   };
   return (
     <main className="flyout">
-      <BlindBanner model={model} />
+      <BlindBanner model={model} install={false} />
       {f && (
         <>
           <header>

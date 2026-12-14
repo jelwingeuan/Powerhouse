@@ -43,3 +43,7 @@ export const openMain = () => invoke<void>("open_main");
 
 /** Quits the app; the core and phd keep running. */
 export const quit = () => invoke<void>("quit");
+
+/** Sets up the background service with ph install, after the system's own admin prompt (main window only):
+ *  ph's last line, or a plain reason ("cancelled" when the prompt was dismissed). */
+export const installService = () => invoke<string>("install_service");

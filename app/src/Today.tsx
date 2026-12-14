@@ -1,12 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, ViewTransition, type ReactNode } from "react";
 import { Button, Group, Meter } from "react-aria-components";
-import { ack, rate } from "./core";
+import { ack, installService, rate } from "./core";
 import { firstOpen, MORPH, planName, reduced, spring, useReducedMotion, useVisible } from "./motion";
 import { dir as arrow, fmt, spoken } from "./kit/format";
 import { Ring } from "./kit/Ring";
 import { PostureBand } from "./PostureBand";
 import { EodSheet } from "./Sheets";
-import type { Price, Rating, TodayModel } from "./useToday";
+import { NOT_INSTALLED, useCoreReason, type Price, type Rating, type TodayModel } from "./useToday";
 
 export { Ring, spoken };
 export const DISCLAIMER = "Analysis and education, not financial advice.";
@@ -72,9 +72,46 @@ function Section({ label, aside, children }: { label: string; aside?: string; ch
   );
 }
 
+/** The manual way, for when the button's way fails. */
+const MAC_INSTALL = "sudo /Applications/Powerhouse.app/Contents/MacOS/ph install";
+const WIN_INSTALL = '"C:\\Program Files\\Powerhouse\\ph.exe" install';
+
+/** No data folder: the service was never set up, which is not an outage. The button asks for admin rights. */
+function NotInstalled() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const win = document.documentElement.dataset.os === "windows";
+  const run = () => {
+    setBusy(true);
+    setError(null);
+    installService()
+      .catch((e) => setError(String(e)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="banner hatch">
+      <p role="status">{"◌ Not installed · Powerhouse's background service isn't set up on this computer."}</p>
+      <Button className="action" isDisabled={busy} onPress={run}>
+        {busy ? "Installing… (first time takes a few minutes)" : "Install service…"}
+      </Button>
+      {error && (
+        <p role="alert">
+          Not installed: {error}. Or run <code className="cmd">{win ? WIN_INSTALL : MAC_INSTALL}</code>{" "}
+          {win ? "in a terminal opened as administrator." : "in Terminal."}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** The core's one line, the same as the tray's; its ages are coarse, so it isn't re-announced every second. */
-export function BlindBanner({ model }: { model: TodayModel | null }) {
+export function BlindBanner({ model, install = true }: { model: TodayModel | null; install?: boolean }) {
+  const reason = useCoreReason();
   if (model && !model.banner) return null;
+  if (!model && reason === NOT_INSTALLED) {
+    // The flyout can't run the install (main window only): it points there instead.
+    return install ? <NotInstalled /> : <p className="banner hatch" role="status">◌ Not installed · open Powerhouse to set it up</p>;
+  }
   return (
     <p className="banner hatch" role="status">
       ◌ {model ? model.banner : "Blind · core not reachable"}
