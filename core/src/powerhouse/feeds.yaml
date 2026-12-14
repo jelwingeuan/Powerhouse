@@ -83,6 +83,20 @@ finnhub:
   cadence: {regular: 300, extended: 1800, closed: null}
   symbols: watchlist
 
+moomoo:
+  enabled: true
+  exception: true  # runs only while <data>/exceptions.yaml names it
+  hosts: [127.0.0.1]
+  env: null
+  cost_mo: 0
+  # Quote snapshots from the owner's own OpenD for HK and US watchlist stocks. Personal,
+  # non-commercial use, no redistribution, per moomoo's terms. The OpenAPI agreement is
+  # unverified, so the strictest tags apply.
+  licence: {personal_ok: true, app_byok_ok: false, relay_ok: false, no_train: true,
+    purge_on_cancel: true}
+  cadence: {regular: 600, extended: 600, closed: 600}
+  symbols: watchlist
+
 fmp:
   enabled: true
   hosts: [financialmodelingprep.com]

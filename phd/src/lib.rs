@@ -1,4 +1,5 @@
-//! Shared code for the phd supervisor and the ph CLI: paths, the MODE file, phd.log, secrets.
+//! Shared code for the phd supervisor and the ph CLI: paths, the MODE file, phd.log, secrets,
+//! exceptions.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -8,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub mod exceptions;
 pub mod install;
 pub mod secrets;
 pub mod supervisor;
@@ -18,7 +20,7 @@ pub mod os;
 
 /// Set by SIGTERM (Mac) or an SCM stop (Windows); the supervisor polls it.
 pub static STOP: AtomicBool = AtomicBool::new(false);
-/// Set after ph secrets set or rm, so the supervisor restarts the core with the new env.
+/// Set after ph secrets set or rm (or ph exception grant or revoke), so the supervisor restarts the core with the new env.
 pub static RESTART: AtomicBool = AtomicBool::new(false);
 
 /// Pauses stack in MODE, joined by "+" in this order: "PAUSE_ALERTS+PAUSE_LLM".
@@ -114,10 +116,15 @@ pub fn log(data: &Path, msg: &str) -> io::Result<()> {
 
 /// `msg` as one log line, after the UTC time now.
 pub fn stamped(msg: &str) -> String {
+    format!("{} {msg}\n", utc_now())
+}
+
+/// The UTC time now, as 2025-11-30T00:00:00Z.
+pub fn utc_now() -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    format!("{} {msg}\n", utc_stamp(secs))
+    utc_stamp(secs)
 }
 
 /// Unix seconds as 2025-11-30T00:00:00Z (days-to-civil from Howard Hinnant).

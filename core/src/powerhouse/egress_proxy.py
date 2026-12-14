@@ -10,6 +10,7 @@ which can carry a key.
 """
 
 import asyncio
+import ipaddress
 import logging
 from collections import Counter
 from urllib.parse import urlsplit
@@ -25,15 +26,27 @@ TIMEOUT_S = 30
 HEAD_MAX = 65536
 
 
+def _loopback(host: str) -> bool:
+    host = host.strip("[]")
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def hosts() -> dict[str, str]:
     """{host: vendor} a skill may reach: the feeds' hosts and egress.yaml's skills hosts.
 
-    Not the core's service hosts: a skill has no business with the alert channels.
+    Not the core's service hosts: a skill has no business with the alert channels. Not an
+    exception feed's hosts, and never a loopback host: OpenD and the core's API listen there.
     """
     listed = yaml.safe_load(EGRESS.read_text(encoding="utf-8")).get("skills") or []
     allow = {s["host"]: s["vendor"] for s in listed}
-    allow |= {h: name for name, c in load_feeds().items() for h in c["hosts"]}
-    return {h.lower(): v for h, v in allow.items()}
+    allow |= {h: name for name, c in load_feeds().items() if not c.get("exception")
+              for h in c["hosts"]}
+    return {h.lower(): v for h, v in allow.items() if not _loopback(h.lower())}
 
 
 def _reply(writer: asyncio.StreamWriter, status: str) -> None:

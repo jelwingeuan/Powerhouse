@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A quote-only moomoo (Futu OpenD) feed for HK and US stocks, off until you run
+  `ph exception grant moomoo`. HK prices use the HKEX session.
+- `ph exception grant|revoke|list` for named exceptions.
+- A CI check that no order-placement call appears in the code.
+
+### Known limits
+
+- Triggers and flat-by on HK plans don't fire yet: they still use the New York session.
+  HK prices, bars and the Today card work.
+
 ## [1.0.1] - 2026-12-14
 
 ### Added

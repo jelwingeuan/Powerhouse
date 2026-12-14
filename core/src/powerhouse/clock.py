@@ -14,9 +14,11 @@ import yaml
 log = logging.getLogger(__name__)
 
 NEW_YORK = ZoneInfo("America/New_York")
-MARKET = {"us_equity": "XNYS", "cme_futures": "CMES"}
+HONG_KONG = ZoneInfo("Asia/Hong_Kong")
+MARKET = {"us_equity": "XNYS", "cme_futures": "CMES", "hk_equity": "XHKG"}
 # A schedule column starts the state named here; it lasts until the next column.
-STATE_FROM = {"pre": "pre", "market_open": "regular", "market_close": "post"}
+STATE_FROM = {"pre": "pre", "market_open": "regular", "market_close": "post",
+              "break_start": "closed", "break_end": "regular"}  # HKEX's lunch break
 OVERRIDE_COLUMN = {"pre": "pre", "open": "market_open", "close": "market_close", "post": "post"}
 
 

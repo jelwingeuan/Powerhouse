@@ -45,19 +45,40 @@ BAR_GRACE_S = 2  # a bar is read this long after it closes, so its last prints a
 MIN_INTERVAL_S = {"edgar": 0.2, "halts": 60.0, "finnhub": 1.0, "fred": 0.5}
 
 
-def pick_feeds() -> dict:
-    """PH_FEEDS is "none" or comma-separated names; unset means every enabled feed."""
+def granted(data_dir: Path) -> set[str]:
+    """Feeds <data>/exceptions.yaml grants ({name: {granted: ts}}, written by phd only).
+    Missing, empty or unreadable: none."""
+    try:
+        doc = yaml.safe_load((data_dir / "exceptions.yaml").read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return set()
+    if not isinstance(doc, dict):
+        return set()
+    return {n for n, v in doc.items() if isinstance(v, dict) and v.get("granted")}
+
+
+def pick_feeds(data_dir: Path) -> dict:
+    """PH_FEEDS is "none" or comma-separated names; unset means every enabled feed.
+
+    Either way, a feed marked exception: true starts only while exceptions.yaml names it.
+    """
     feeds = load_feeds()
     names = os.environ.get("PH_FEEDS", "").strip()
     if not names:
-        return {n: c for n, c in feeds.items() if c["enabled"]}
-    if names.lower() == "none":
+        picked = {n: c for n, c in feeds.items() if c["enabled"]}
+    elif names.lower() == "none":
         return {}
-    picked = [n.strip() for n in names.split(",") if n.strip()]
-    unknown = [n for n in picked if n not in feeds]
-    if unknown:
-        sys.exit(f"PH_FEEDS names unknown feeds: {', '.join(unknown)}")
-    return {n: feeds[n] for n in picked}
+    else:
+        listed = [n.strip() for n in names.split(",") if n.strip()]
+        unknown = [n for n in listed if n not in feeds]
+        if unknown:
+            sys.exit(f"PH_FEEDS names unknown feeds: {', '.join(unknown)}")
+        picked = {n: feeds[n] for n in listed}
+    ok = granted(data_dir)
+    for n in [n for n, c in picked.items() if c.get("exception") and n not in ok]:
+        log.info("%s off: no exception granted", n)
+        del picked[n]
+    return picked
 
 
 def _wait_for_eof(loop: asyncio.AbstractEventLoop, stop: asyncio.Event) -> None:
@@ -331,7 +352,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, handlers=[log_handler(data_dir)])
     # Uncaught, a traceback would go to stderr, which phd appends to phd.log unredacted.
     sys.excepthook = lambda *exc: log.critical("core crashed", exc_info=exc)
-    feeds = pick_feeds()
+    feeds = pick_feeds(data_dir)
     log.info("core start, pid %d, feeds: %s", os.getpid(), ", ".join(feeds) or "none")
     log_secrets(feeds)
     asyncio.run(_run(data_dir, feeds))

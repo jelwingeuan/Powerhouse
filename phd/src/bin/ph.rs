@@ -1,4 +1,5 @@
-//! ph, the Powerhouse command line: set the MODE, show status, manage secrets and install.
+//! ph, the Powerhouse command line: set the MODE, show status, manage secrets and exceptions,
+//! and install.
 
 use std::fs;
 use std::io::{self, ErrorKind, IsTerminal, Write};
@@ -15,7 +16,8 @@ const USAGE: &str =
        ph stop [--data-dir DIR]
        ph status [--data-dir DIR]
        ph secrets set NAME | list | rm NAME [--data-dir DIR]
-         (sudo on Mac, a terminal opened with Run as administrator on Windows)
+       ph exception grant NAME | revoke NAME | list [--data-dir DIR]
+         (both: sudo on Mac, a terminal opened with Run as administrator on Windows)
        ph install [--bundle DIR]
          (likewise; DIR defaults to the bundle inside the app this ph came in)";
 
@@ -30,6 +32,7 @@ fn main() -> ExitCode {
         Some("stop") => phd::set_mode(&data, "FULL_STOP", "ph stop"),
         Some("status") => status(&data),
         Some("secrets") => secrets(&data, &args[1..]),
+        Some("exception") => exception(&data, &args[1..]),
         Some("install") => install(&args),
         _ => Err(USAGE.into()),
     };
@@ -99,6 +102,19 @@ fn secrets(data: &Path, args: &[String]) -> Result<(), String> {
         }
         Some("rm") => request(data, &[b"rm", name(1)?]),
         Some("list") => request(data, &[b"list"]),
+        _ => Err(USAGE.into()),
+    }?;
+    if !reply.is_empty() {
+        println!("{reply}");
+    }
+    Ok(())
+}
+
+/// grant and revoke name a feed; phd refuses one that needs no exception.
+fn exception(data: &Path, args: &[String]) -> Result<(), String> {
+    let reply = match (args.first().map(String::as_str), args.get(1)) {
+        (Some(op @ ("grant" | "revoke")), Some(n)) => request(data, &[op.as_bytes(), n.as_bytes()]),
+        (Some("list"), _) => request(data, &[b"exceptions"]),
         _ => Err(USAGE.into()),
     }?;
     if !reply.is_empty() {

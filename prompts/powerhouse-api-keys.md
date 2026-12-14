@@ -77,6 +77,22 @@ Only once US and crypto work. Each source is for your own use on your own host, 
 
 **IBKR and Futu are broker logins.** They stay off until you grant a named exception (HARD RULES and DATA in `prompts/trading-powerhouse.md`). You sign in to the local gateway (TWS or IB Gateway, or OpenD) yourself. Powerhouse calls quote functions only, has no order functions in its code, and stores no broker credentials. Their gateways carry quotes and orders over one connection, so host blocking can't apply. Instead, keep **Read-Only API** checked in IB Gateway's (or TWS's) API settings, and the code has no Futu trade context or unlock_trade (CI checks for both). Nothing from them goes into `ph secrets`.
 
+**Turning on moomoo (Futu OpenD), HK and US quotes.**
+1. Install moomoo OpenD from moomoo's OpenAPI page, sign in with your own moomoo ID
+   and leave it running. It listens on 127.0.0.1:11111; keep that default.
+2. Grant the named exception (Mac; on Windows, a terminal opened as administrator
+   without `sudo`). The core restarts with the feed on:
+   ```bash
+   sudo /Applications/Powerhouse.app/Contents/MacOS/ph exception grant moomoo
+   ```
+3. Add symbols to your watchlist: `HK.00700` for Hong Kong, a plain ticker such as
+   `AAPL` for the US. Powerhouse polls OpenD's snapshots every 30 s, so the 100-symbol
+   subscription quota doesn't apply. Finnhub stays first for US prices; moomoo fills
+   in where it has none. If your account has no OpenAPI quote right for a market, that
+   market is skipped and logged, and the other keeps working.
+
+`ph exception list` shows what you granted; `ph exception revoke moomoo` turns it off.
+
 **Asian data stays on your device.** It's fetched on your own host and never relayed through a server (so not from a VPS), and it never enters sync or the cloud runner.
 
 ### Skip for now

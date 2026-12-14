@@ -27,14 +27,14 @@ from pathlib import Path
 
 from powerhouse import bars, collectors, desk, entries, intraday, practice, render, triggers
 from powerhouse import timemachine as timemachine_mod
-from powerhouse.clock import NEW_YORK, add_trading_days
+from powerhouse.clock import HONG_KONG, NEW_YORK, add_trading_days
 from powerhouse.collectors import monty
 from powerhouse.feeds import load_feeds
 from powerhouse.outcomes import NO_PRICE
 from powerhouse.posture import INPUTS, NOT_ENOUGH
 from powerhouse.router import age
 from powerhouse.skills import VENDOR
-from powerhouse.watchers import ITEM, wilder_atr
+from powerhouse.watchers import EQUITY, ITEM, wilder_atr
 
 SCHEMA = "powerhouse.analysis/1"
 FLAGS = ["ok", "stale", "blind", "no data", "expired"]
@@ -215,10 +215,11 @@ def posture(data_dir: Path, now: datetime, frm: date | None = None,
 
 
 PLAN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
-TAPE = ("edgar", "halts", "finnhub", "coinbase", "kraken")  # sources a ref may name
+TAPE = ("edgar", "halts", "finnhub", "moomoo", "coinbase", "kraken")  # sources a ref may name
 # Tape feeds in words, for sources and records alike (a raw feed name may trip the guard).
 FEED = {"getcurrent": "current filings", "tradehalts": "halts list",
-        "earnings": "earnings calendar", "trade": "regular-session prints", "ticker": "ticks"}
+        "earnings": "earnings calendar", "trade": "regular-session prints", "ticker": "ticks",
+        "snapshot": "snapshots"}
 REF = re.compile(rf"J-[0-9]{{1,18}}|(?:override|event|fill|eod|excursion):[0-9]{{1,18}}|plan:{PLAN_ID.pattern}@[0-9]{{1,9}}"
                  rf"|tape:(?:{'|'.join(TAPE)}):[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}:[0-9a-f]{{{bars.SHA}}}")
 DAYS = 365  # a plan chart's widest window, in calendar days
@@ -334,8 +335,9 @@ def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None
     p, feeds = versions[-1], load_feeds()
     symbol = p["symbol"]
     pairs = {s.replace("/", "-") for n in render.CRYPTO for s in feeds[n].get("symbols") or []}
-    crypto = symbol in pairs
-    today = now.astimezone(UTC).date() if crypto else now.astimezone(NEW_YORK).date()
+    crypto, hk = symbol in pairs, symbol.startswith("HK.")
+    zone = UTC if crypto else HONG_KONG if hk else NEW_YORK  # the zone of a bar's day
+    today = now.astimezone(zone).date()
     to = to or today
     first = to - timedelta(days=DAYS)
     frm = max(frm or first, first)
@@ -344,13 +346,16 @@ def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None
 
     rows = bars.daily(data, symbol, crypto, frm, to, now)
     status, lag = render._feeds(data, now)
-    watched = render.CRYPTO if crypto else ("finnhub",)
+    watched = render.CRYPTO if crypto else ("moomoo",) if hk else EQUITY
     live = bool(rows) and to >= today
     last = date.fromisoformat(rows[-1]["day"]) if rows else None
     if not last:
         stale_at = None
     elif crypto:  # a day's limit: stale once the UTC day after the last bar is over
         stale_at = datetime.combine(last + timedelta(days=2), time(), UTC)
+    elif hk:  # as below, by Hong Kong's sessions and days
+        stale_at = datetime.combine(add_trading_days(last, 1, "XHKG") + timedelta(days=1),
+                                    time(), HONG_KONG).astimezone(UTC)
     else:  # as posture: from the start of the day after the session that follows
         stale_at = render._ts(_utc(add_trading_days(last, 1) + timedelta(days=1)))
     flag = [0] * len(rows)
@@ -384,8 +389,7 @@ def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None
                 if lic["purge_on_cancel"] else None))
 
     at, ref = _iso(p["written_ts"]), f"plan:{plan_id}@{p['version']}"
-    written = date.fromisoformat(_iso(p["written_ts"])[:10]) if crypto else \
-        render._ts(p["written_ts"]).astimezone(NEW_YORK).date()
+    written = render._ts(p["written_ts"]).astimezone(zone).date()
     long = p["side"] == "LONG"
     breached = any(r["l"] <= p["stop"] if long else r["h"] >= p["stop"] for r in rows
                    if date.fromisoformat(r["day"]) > written)  # whole days after it was written
@@ -444,7 +448,7 @@ def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None
         chart_state, text = "ok", "daily close and range from your tape, no indicators"
     else:
         chart_state = "empty"
-        text = NO_HISTORY if crypto or "finnhub" in status else NO_PRICE
+        text = NO_HISTORY if crypto or any(n in status for n in watched) else NO_PRICE
         head = f"{symbol}: {text}"
     chart = {"id": "plan.price", "title": "Daily close and range, your levels",
              "headline": head, "kind": "price",
@@ -1719,7 +1723,7 @@ def me(data_dir: Path, now: datetime, frm: date | None = None, to: date | None =
         close()
     scored = [r for r in rows if r["r"] is not None]
     newest = scored[-1]["asof"] if scored else None
-    blind = [n for n in ("finnhub", *render.CRYPTO) if live and status.get(n, {}).get("blind")]
+    blind = [n for n in (*EQUITY, *render.CRYPTO) if live and status.get(n, {}).get("blind")]
     x_state, x_since, x_note, x_said = "ok" if ex else "no data", None, None, None
     if blind:
         x_state, names = "blind", ", ".join(render.LABEL[n] for n in blind)
