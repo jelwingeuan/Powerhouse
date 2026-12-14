@@ -1,5 +1,7 @@
 # Powerhouse
 
+[![CI](https://github.com/jelwingeuan/Powerhouse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jelwingeuan/Powerhouse/actions/workflows/ci.yml)
+
 A 24/7 trading-analysis assistant. It watches markets, checks the plans you write
 against your own rules, explains what it sees and keeps a journal of every call and
 how it turned out. It never places orders and never holds broker credentials.
@@ -22,7 +24,9 @@ only after written data permissions and a legal review.
 - `app/`: the desktop app (Tauri 2, React, TypeScript)
 - `prompts/`: the build prompt, interface spec and key guide
 
-## Develop
+## Build from source
+
+For installers, see [Packaging and install](#packaging-and-install).
 
 Each line runs from the repo root.
 
@@ -103,3 +107,12 @@ the data and the secrets.
   `pyproject.toml`, `.python-version` or `core/src`), not only `uv.lock`: the venv
   holds a built copy of the core, and `uv.lock` doesn't change when the core's own
   code does.
+
+## Security
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## Licence
+
+All rights reserved. The source is public to read, but no licence is granted to use,
+copy, modify or distribute it.
