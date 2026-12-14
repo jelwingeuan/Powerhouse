@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-14
+
 ### Added
 
 - A quote-only moomoo (Futu OpenD) feed for HK and US stocks, off until you run
@@ -51,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back if the new version fails its heartbeat.
 - Mac DMGs (ad hoc signed) and a Windows NSIS installer, built by local scripts.
 
-[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/jelwingeuan/Powerhouse/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/jelwingeuan/Powerhouse/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/jelwingeuan/Powerhouse/releases/tag/v1.0.0
