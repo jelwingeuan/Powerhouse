@@ -4,7 +4,7 @@ mod tray;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -26,16 +26,28 @@ fn data_dir() -> PathBuf {
 
 /// (token, port) for the core's loopback API. The token is re-read on every call,
 /// since the core writes a new one each time it starts.
+/// No data dir at all means the service was never installed, which is not an outage.
 #[tauri::command]
 fn core_link() -> Result<(String, u16), String> {
-    let token = std::fs::read_to_string(data_dir().join("state").join("app.token"))
-        .map_err(|e| format!("no core token: {e}"))?;
+    let token = token_in(&data_dir())?;
     let port = std::env::var("PH_API_PORT")
         .ok()
         .and_then(|p| p.parse().ok())
         .unwrap_or(API_PORT);
-    Ok((token.trim().to_owned(), port))
+    Ok((token, port))
 }
+
+fn token_in(dir: &Path) -> Result<String, String> {
+    if !dir.is_dir() {
+        return Err(NOT_INSTALLED.into());
+    }
+    std::fs::read_to_string(dir.join("state").join("app.token"))
+        .map(|t| t.trim().to_owned())
+        .map_err(|e| format!("no core token: {e}"))
+}
+
+/// core_link's reason when the data dir doesn't exist; the app and tray say how to install.
+const NOT_INSTALLED: &str = "not installed";
 
 const NOT_REACHABLE: &str = "core not reachable";
 const NO_ANSWER: &str = "no answer from the core";
@@ -513,6 +525,19 @@ mod tests {
             String::from_utf8_lossy(&got[..n]).into_owned()
         });
         (port, core)
+    }
+
+    #[test]
+    fn no_data_dir_is_not_installed_but_a_missing_token_is_an_outage() {
+        let dir = std::env::temp_dir().join(format!("ph-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(token_in(&dir), Err(NOT_INSTALLED.to_string()));
+        std::fs::create_dir_all(dir.join("state")).unwrap();
+        let missing = token_in(&dir).unwrap_err();
+        assert!(missing.starts_with("no core token"), "{missing}");
+        std::fs::write(dir.join("state").join("app.token"), "tok\n").unwrap();
+        assert_eq!(token_in(&dir), Ok("tok".to_string()));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
