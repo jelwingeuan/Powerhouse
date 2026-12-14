@@ -222,5 +222,5 @@ def test_the_sdk_logs_under_the_data_dir_and_never_to_the_console(tmp_path, monk
 
     assert SysConfig.get_all_thread_daemon()
     assert all(t.daemon for t in set(threading.enumerate()) - before)  # none holds up the exit
-    assert list((tmp_path / "data" / "logs" / "moomoo").rglob("*.log"))
+    assert list((tmp_path / "data" / "work" / "moomoo").rglob("*.log"))
     assert not home.exists()

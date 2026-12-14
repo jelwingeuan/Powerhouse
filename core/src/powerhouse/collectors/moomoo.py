@@ -45,8 +45,9 @@ log = logging.getLogger(__name__)
 def _open(data_dir: Path, host: str):
     """The SDK's quote context. Called in a worker thread: futu, imported on the main thread,
     swaps the SIGINT handler for an exit. Its file log opens at import under $HOME
-    (%APPDATA% on Windows), so both point at <data>/logs/moomoo while it loads."""
-    logs = str(Path(data_dir) / "logs" / SOURCE)
+    (%APPDATA% on Windows), so both point at <data>/work/moomoo while it loads: the core may
+    make folders in work/, not in logs/ (whose ACL lets it add files only)."""
+    logs = str(Path(data_dir) / "work" / SOURCE)
     # The swap is process-wide but lasts only for this import: once, at the collector's
     # start-up, in this worker thread. A thread reading HOME in that window sees the log dir.
     saved = {k: os.environ.get(k) for k in ("HOME", "APPDATA")}
