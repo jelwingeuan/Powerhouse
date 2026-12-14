@@ -25,10 +25,24 @@ US = {"code": "US.AAPL", "update_time": "2026-12-11 15:59:59.500", "last_price":
 
 class Fake:
     """A quote context: answers per market, (0, rows) or (-1, text); a code in `bad` fails
-    any call that asks for it, as OpenD does. Counts calls."""
+    any call that asks for it, as OpenD does. Counts calls. sub and history are the quota
+    answers, as the SDK returns them; quota_calls counts those."""
 
-    def __init__(self, answers, bad=None):
+    def __init__(self, answers, bad=None, sub=None, history=None):
         self.answers, self.bad, self.calls, self.closed = answers, bad or {}, [], False
+        self.sub = sub or (0, {"total_used": 0, "own_used": 0, "remain": 300,
+                               "sub_list": {}})
+        self.history = history or (0, (1, 99, [{"code": "HK.00700", "name": "N/A",
+                                                "request_time": "2026-12-14 10:00:00"}]))
+        self.quota_calls = []
+
+    def query_subscription(self, is_all_conn=True):
+        self.quota_calls.append("query_subscription")
+        return self.sub
+
+    def get_history_kl_quota(self, get_detail=False):
+        self.quota_calls.append("get_history_kl_quota")
+        return self.history
 
     def get_market_snapshot(self, codes):
         self.calls.append(codes)

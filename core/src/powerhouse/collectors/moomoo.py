@@ -5,6 +5,8 @@ market OpenD refuses doesn't stop the other. A market without quote right is log
 skipped until the core restarts, and so is a code OpenD rejects (one bad code fails the whole
 call, so a failed call is asked again one code at a time). With OpenD down nothing beats and
 the cadence makes the feed blind. Finnhub stays the first source for US prices; HK prices come only from here.
+Every moomoo_quota.QUOTA_S (and on the first pass) it also writes state/moomoo_quota.json:
+OpenD's quota and which symbols would get push quota (moomoo_quota.py).
 """
 
 import asyncio
@@ -13,12 +15,14 @@ import logging
 import os
 import re
 import threading
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from powerhouse import collectors
 from powerhouse.clock import NEW_YORK
+from powerhouse.collectors import moomoo_quota
 from powerhouse.feeds import load_feeds
 
 SOURCE = "moomoo"
@@ -124,11 +128,15 @@ async def run(net, tape, health, cfg: dict, stop) -> None:
     feeds = load_feeds()
     crypto = {s.replace("/", "-") for n in ("coinbase", "kraken")
               for s in feeds[n].get("symbols") or []}
-    ctx = await asyncio.to_thread(CONTEXT, Path(os.environ["PH_DATA_DIR"]), cfg["hosts"][0])
+    data_dir = Path(os.environ["PH_DATA_DIR"])
+    ctx = await asyncio.to_thread(CONTEXT, data_dir, cfg["hosts"][0])
     seen: dict[str, set[str]] = {m: set() for m in ZONES}
     said: dict[str, str] = {}  # the last error logged per market, so a long outage logs once
     refused: set[str] = set()
     rejected: set[str] = set()  # codes OpenD rejected, skipped until restart
+    last: dict[str, float] = {}  # each symbol's last snapshot price, for the quota report
+    held: dict[str, datetime] = {}  # the quota report's allocated slots and since when
+    due = 0.0  # monotonic time of the next quota report
     try:
         while not stop.is_set():
             markets = _codes(collectors.watchlist(), crypto)
@@ -152,6 +160,8 @@ async def run(net, tape, health, cfg: dict, stop) -> None:
                                     for r in data if r["code"] in codes]
                             seen[market] = collectors.append_new(
                                 tape, SOURCE, "snapshot", rows, seen[market])
+                            last.update((s, r["last_price"]) for s, _, r in rows
+                                        if r.get("last_price"))
                             said.pop(market, None)
                             good = True
                         elif NO_RIGHT.search(data):
@@ -166,6 +176,13 @@ async def run(net, tape, health, cfg: dict, stop) -> None:
                     health.beat(SOURCE)
                 elif set(markets) <= refused:
                     health.fail(SOURCE, f"no quote right for {', '.join(sorted(refused))}")
+            if time.monotonic() >= due:
+                due = time.monotonic() + moomoo_quota.QUOTA_S
+                try:
+                    await asyncio.to_thread(moomoo_quota.report, ctx, data_dir, crypto, last,
+                                            held, datetime.now(UTC))
+                except Exception as e:  # the report never ends the collector
+                    log.warning("moomoo quota: %r", e)
             if await collectors.wait(stop, POLL_S):
                 return
     finally:
