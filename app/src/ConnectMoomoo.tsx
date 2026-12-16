@@ -6,7 +6,7 @@ import "./connect.css";
 
 /** GET /analysis/health's quota block (core health_view.py), the part this card reads. */
 type Quota = { opend: "up" | "down" | "logged_out" | null; subscription: { used: number; left: number } | null; line: string };
-type Health = { quota: Quota };
+type Health = { quota: Quota; feeds?: { feed: string }[] };
 type Status = { installed: boolean; path: string | null; version: string | null; running: boolean; autostart: boolean };
 type Progress = { step: "download" | "verify" | "install"; pct: number | null };
 
@@ -14,6 +14,8 @@ export const POLL_MS = 5000;
 export const NOT_NOW = "powerhouse.connect-moomoo.not-now";
 /** Set once connected: Health carries the status from then on. */
 export const DONE = "powerhouse.connect-moomoo.done";
+/** Set when Allow worked in this run of the app: it restarts the core, which remounts the card. */
+export const ALLOWED = "powerhouse.connect-moomoo.allowed";
 /** opendInstall's reason when moomoo's site wouldn't hand the file over: the owner gets it from the page. */
 const PAGE = /^download page:|moomoo's (?:site|download link) (?:refused|answered 403)/i;
 const FROM_PAGE = "Install it from moomoo's download page, then press Check again.";
@@ -120,6 +122,9 @@ function Card({ onNotNow, onClose }: { onNotNow: () => void; onClose: () => void
           (h) => {
             if (!alive) return;
             setHealth({ quota: h.quota });
+            // The core runs the moomoo feed only once it's allowed. Allow restarts the core, which
+            // remounts this card: without this the step would ask again.
+            if (h.feeds?.some((f) => f.feed === "moomoo")) allow.setState((s) => (s === "todo" ? "done" : s));
             if (!live(h.quota)) setShown(true);
           },
           (e) => {
@@ -167,7 +172,7 @@ function Card({ onNotNow, onClose }: { onNotNow: () => void; onClose: () => void
     opendStatus().then(
       (raw: unknown) => {
         const s = parsed<Status>(raw);
-        if (allow.state !== "done" || s.autostart || settled.current) return setAuto((a) => a ?? { on: s.autostart, said: null });
+        if (sessionStorage.getItem(ALLOWED) !== "1" || s.autostart || settled.current) return setAuto((a) => a ?? { on: s.autostart, said: null });
         settled.current = true;
         opendAutostart(true).then(
           () => setAuto({ on: true, said: "OpenD now opens when you log in." }),
@@ -274,7 +279,11 @@ function Card({ onNotNow, onClose }: { onNotNow: () => void; onClose: () => void
               isPending={allow.state === "working"}
               onPress={() =>
                 allow.run(
-                  grantMoomoo,
+                  () =>
+                    grantMoomoo().then((line) => {
+                      sessionStorage.setItem(ALLOWED, "1");
+                      return line;
+                    }),
                   (line) => line || null,
                   (e) => (e === "cancelled" ? ["todo", "The admin prompt was closed, so nothing changed. Allow again when you're ready."] : ["error", `Not allowed: ${e}`]),
                 )

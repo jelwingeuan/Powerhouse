@@ -24,6 +24,7 @@ const unlisten = vi.fn();
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   vi.mocked(coreGet).mockReset().mockResolvedValue(DOWN);
   vi.mocked(opendStatus).mockReset().mockResolvedValue(status());
   vi.mocked(opendInstall).mockReset();
@@ -283,4 +284,25 @@ test("a core too old for the health view says Allow updates it", async () => {
   vi.mocked(coreGet).mockRejectedValue("not found");
   render(<ConnectMoomoo />);
   expect(await screen.findByText(/older than this app\. Allow… updates it/)).toBeTruthy();
+});
+
+test("Allow restarts the core, which remounts the card: the step stays done and OpenD opens at login once live", async () => {
+  vi.mocked(opendStatus).mockResolvedValue(status({ installed: true, running: true }));
+  vi.mocked(grantMoomoo).mockResolvedValue("exception moomoo granted" as never);
+  const first = render(<ConnectMoomoo />);
+  await card();
+  await waitFor(() => expect((button("Allow…") as HTMLButtonElement).disabled).toBe(false));
+  await act(async () => void fireEvent.click(button("Allow…")));
+  first.unmount();
+
+  vi.useFakeTimers();
+  vi.mocked(coreGet).mockResolvedValue({ ...DOWN, feeds: [{ feed: "Coinbase" }, { feed: "moomoo" }] });
+  render(<ConnectMoomoo />);
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(screen.getByRole("img", { name: "Step 3, done" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Allow…" })).toBeNull();
+  expect(opendAutostart).not.toHaveBeenCalled();
+  vi.mocked(coreGet).mockResolvedValue(UP);
+  await act(async () => vi.advanceTimersByTimeAsync(POLL_MS));
+  expect(opendAutostart).toHaveBeenCalledWith(true);
 });
