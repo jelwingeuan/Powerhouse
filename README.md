@@ -129,11 +129,12 @@ to see why.
 
 **Upgrades.** Install the new version the same way. On Windows the installer also updates
 the service. On Mac the new app sees that the service is another version and shows **Update
-service…** on Today: one admin prompt runs `ph install` (or run the sudo command above). `ph install` stops the
-service and moves `bin` into `<data folder>/rollback`. It also moves the venv there if
-the bundled core differs from the one last installed. Then it copies in the new phd
-and ph, runs `uv sync` if the core changed, re-copies the skills, starts the service
-and waits up to 60 s for a heartbeat. On Windows, choose "Do not uninstall" on the
+service…** on Today: one admin prompt runs `ph install` (or run the sudo command above). If the
+bundled core differs from the one last installed, `ph install` first builds the next venv
+(`venv.next`) from a copy of the current one, so only packages that changed are downloaded,
+and the service keeps running meanwhile. Then it stops the service, moves `bin` and the old
+venv into `<data folder>/rollback`, puts the new ones in, re-copies the skills, starts the
+service and waits up to 60 s for a heartbeat. On Windows, choose "Do not uninstall" on the
 installer's upgrade page to upgrade in place. "Uninstall before installing" removes
 the service, and the new version sets it up fresh; the data is kept either way.
 
