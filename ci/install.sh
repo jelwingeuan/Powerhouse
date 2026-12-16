@@ -77,7 +77,7 @@ chgrp admin "$data/state"
 rm -f "$data/core.hash"
 (cd "$repo/core" &&
   UV_PYTHON_INSTALL_DIR="$data/python" UV_PROJECT_ENVIRONMENT="$data/venv" \
-  UV_PYTHON_PREFERENCE=only-managed "$uv" sync --frozen --no-editable --no-dev --no-cache --compile-bytecode)
+  UV_PYTHON_PREFERENCE=only-managed UV_HTTP_TIMEOUT=300 "$uv" sync --frozen --no-editable --no-dev --no-cache --compile-bytecode)
 
 # The skills the gates and posture run, re-copied on every install.
 sh "$repo/ci/skills.sh"
