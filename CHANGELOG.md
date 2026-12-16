@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Today says when the background service is another version than the app, as after a DMG
+  update on Mac, and **Update service…** brings it up to date behind one admin prompt.
+
+### Fixed
+
+- Connect moomoo's Allow granted access on an old service without updating it, so the feed kept
+  failing and the card asked again. It updates a service of another version first.
+- The Allow step stays done after the core restarts, and OpenD's login item is turned on once
+  quotes are live, as intended.
+
 ## [1.2.2] - 2026-12-15
 
 ### Fixed
