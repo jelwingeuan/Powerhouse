@@ -49,6 +49,9 @@ export const quit = () => invoke<void>("quit");
  *  ph's last line, or a plain reason ("cancelled" when the prompt was dismissed). */
 export const installService = () => invoke<string>("install_service");
 
+/** True when the background service is another version than this app (a DMG update leaves it as it was). */
+export const serviceStale = () => invoke<boolean>("service_stale");
+
 /** OpenD, moomoo's own quote gateway, on this computer. running: its API answers on 127.0.0.1:11111. */
 export type OpendStatus = { installed: boolean; path: string | null; version: string | null; running: boolean; autostart: boolean };
 export type OpendProgress = { step: "download" | "verify" | "install"; pct: number | null };

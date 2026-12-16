@@ -8,7 +8,7 @@ import regular from "./contracts/today.regular.json";
 import quiet from "./contracts/today.quiet.json";
 import blind from "./contracts/today.blind.json";
 
-vi.mock("./core", () => ({ ack: vi.fn(), rate: vi.fn(), coreGet: vi.fn(() => new Promise(() => {})) }));
+vi.mock("./core", () => ({ serviceStale: () => Promise.resolve(false), ack: vi.fn(), rate: vi.fn(), coreGet: vi.fn(() => new Promise(() => {})) }));
 
 const BANNED = /\b(buy|sell|trade|send|execute|place)/i;
 const copy = (m: unknown) => structuredClone(m) as TodayModel;

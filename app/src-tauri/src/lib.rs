@@ -475,6 +475,27 @@ fn ph_beside(exe: &Path) -> Result<PathBuf, String> {
     }
 }
 
+/// Whether the installed service is another build than this app's: a DMG update replaces the
+/// app and leaves the service. Compares phd, which ph install copies as it is and which names
+/// its version. A missing file (no service yet, a dev build) is not stale.
+fn stale(shipped: &Path, installed: &Path) -> bool {
+    matches!((std::fs::read(shipped), std::fs::read(installed)), (Ok(a), Ok(b)) if a != b)
+}
+
+fn service_is_stale() -> bool {
+    let phd = format!("phd{}", std::env::consts::EXE_SUFFIX);
+    std::env::current_exe()
+        .is_ok_and(|exe| stale(&exe.with_file_name(&phd), &data_dir().join("bin").join(&phd)))
+}
+
+/// True when the background service is another version than this app: Today offers the update.
+#[tauri::command]
+async fn service_stale() -> bool {
+    tauri::async_runtime::spawn_blocking(service_is_stale)
+        .await
+        .unwrap_or(false)
+}
+
 /// What ph runs behind the admin prompt: fixed words, never a path or a typed value, and
 /// what to say when it prints nothing.
 #[derive(Clone, Copy)]
@@ -488,7 +509,8 @@ const GRANT_MOOMOO: Job = Job { args: "exception grant moomoo", done: "granted" 
 
 /// `ph <job>` behind the system's own admin prompt. The path goes in as an argument
 /// (osascript's argv) or an environment variable (PowerShell), never into the script.
-fn elevate(ph: &Path, job: Job, windows: bool) -> std::process::Command {
+/// `update` (Mac) runs ph install first, in the same prompt: the service is another version.
+fn elevate(ph: &Path, job: Job, windows: bool, update: bool) -> std::process::Command {
     if windows {
         let mut c = std::process::Command::new(powershell());
         c.args([
@@ -503,10 +525,15 @@ fn elevate(ph: &Path, job: Job, windows: bool) -> std::process::Command {
         .env("PH_EXE", ph);
         c
     } else {
-        // A DMG update leaves an older service behind; one that doesn't know the job is
-        // brought up to this app's version with ph install, in the same admin prompt.
+        // A job can work on an old service that then can't use it, so a stale one is updated
+        // first; the fallback covers one that doesn't know the job.
         let script = if job.args == INSTALL.args {
             format!("set ph to quoted form of item 1 of argv\ndo shell script ph & \" {}\" with administrator privileges", job.args)
+        } else if update {
+            format!(
+                "set ph to quoted form of item 1 of argv\ndo shell script ph & \" install && \" & ph & \" {a}\" with administrator privileges",
+                a = job.args
+            )
         } else {
             format!(
                 "set ph to quoted form of item 1 of argv\ndo shell script ph & \" {a} || (\" & ph & \" install && \" & ph & \" {a})\" with administrator privileges",
@@ -550,7 +577,7 @@ async fn elevated(window: tauri::Window, job: Job) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let ph = ph_beside(&exe)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let mut cmd = elevate(&ph, job, cfg!(windows));
+        let mut cmd = elevate(&ph, job, cfg!(windows), service_is_stale());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -635,6 +662,7 @@ pub fn run() {
             core_timemachine,
             core_practice,
             install_service,
+            service_stale,
             grant_moomoo,
             opend::opend_status,
             opend::opend_install,
@@ -708,7 +736,7 @@ mod tests {
     #[test]
     fn the_ph_path_goes_in_as_an_argument_never_into_the_script() {
         let ph = Path::new("/Applications/Power house.app/Contents/MacOS/ph");
-        let mac = elevate(ph, INSTALL, false);
+        let mac = elevate(ph, INSTALL, false, false);
         assert_eq!(mac.get_program(), "/usr/bin/osascript");
         let args: Vec<_> = mac.get_args().collect();
         assert_eq!(args.len(), 7);
@@ -723,7 +751,7 @@ mod tests {
                 .to_string_lossy()
                 .contains("with administrator privileges")
         );
-        let win = elevate(Path::new(r"C:\Program Files\Powerhouse\ph.exe"), INSTALL, true);
+        let win = elevate(Path::new(r"C:\Program Files\Powerhouse\ph.exe"), INSTALL, true, false);
         assert_eq!(win.get_program(), powershell().as_os_str());
         assert!(win.get_program().to_string_lossy().ends_with("powershell.exe"));
         assert!(
@@ -745,9 +773,28 @@ mod tests {
     }
 
     #[test]
+    fn a_stale_service_is_updated_before_the_grant() {
+        let dir = std::env::temp_dir().join(format!("ph-stale-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (app, service) = (dir.join("app-phd"), dir.join("service-phd"));
+        std::fs::write(&app, "phd 2").unwrap();
+        assert!(!stale(&app, &service)); // no service yet
+        std::fs::write(&service, "phd 1").unwrap();
+        assert!(stale(&app, &service));
+        std::fs::copy(&app, &service).unwrap();
+        assert!(!stale(&app, &service));
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        let mac = elevate(Path::new("/x/ph"), GRANT_MOOMOO, false, true);
+        assert!(mac.get_args().any(|a| a.to_string_lossy().ends_with(
+            "do shell script ph & \" install && \" & ph & \" exception grant moomoo\" with administrator privileges"
+        )));
+    }
+
+    #[test]
     fn the_moomoo_grant_takes_the_same_admin_prompt_with_fixed_words() {
         let ph = Path::new("/Applications/Power house.app/Contents/MacOS/ph");
-        let mac = elevate(ph, GRANT_MOOMOO, false);
+        let mac = elevate(ph, GRANT_MOOMOO, false, false);
         let args: Vec<_> = mac.get_args().collect();
         assert_eq!(args.len(), 7);
         assert_eq!(args[6], ph.as_os_str());
@@ -755,7 +802,7 @@ mod tests {
             args[3],
             "set ph to quoted form of item 1 of argv\ndo shell script ph & \" exception grant moomoo || (\" & ph & \" install && \" & ph & \" exception grant moomoo)\" with administrator privileges"
         );
-        let win = elevate(Path::new(r"C:\Program Files\Powerhouse\ph.exe"), GRANT_MOOMOO, true);
+        let win = elevate(Path::new(r"C:\Program Files\Powerhouse\ph.exe"), GRANT_MOOMOO, true, false);
         assert!(win.get_args().any(|a| a
             == "$p = Start-Process -FilePath $env:PH_EXE -ArgumentList 'exception grant moomoo' -Verb RunAs -Wait -PassThru; exit $p.ExitCode"));
         assert!(win.get_args().all(|a| !a.to_string_lossy().contains("Program Files")));

@@ -97,3 +97,31 @@ test("never installed, in the tray flyout: it points to the main window, with no
   expect(screen.queryByRole("button", { name: "Install service…" })).toBeNull();
   history.replaceState(null, "", "/");
 });
+
+const OUT_OF_DATE = "◌ Background service out of date · it's another version than this app, so new features may not work";
+
+test("a service older than the app: one button updates it, says so while the core is away, then goes", async () => {
+  document.documentElement.dataset.os = "mac";
+  let stale = true;
+  let settle!: { ok: () => void; fail: (r: string) => void };
+  vi.mocked(invoke).mockImplementation(((cmd: string) =>
+    cmd === "service_stale"
+      ? Promise.resolve(stale)
+      : cmd === "install_service"
+        ? new Promise<string>((ok, fail) => (settle = { ok: () => ok("Powerhouse upgraded"), fail }))
+        : Promise.reject("no core token: not found")) as typeof invoke);
+  render(<App />);
+  await waitFor(() => expect(screen.getByText(OUT_OF_DATE)).toBeTruthy());
+  fireEvent.click(screen.getByRole("button", { name: "Update service…" }));
+  expect(screen.getByRole("status").textContent).toBe("◌ Updating the background service · Today comes back when it restarts");
+  expect(screen.queryByText("◌ Blind · core not reachable")).toBeNull();
+  await act(async () => settle.fail("cancelled"));
+  expect(screen.getByRole("alert").textContent).toBe(
+    "Not updated: cancelled. Or run sudo /Applications/Powerhouse.app/Contents/MacOS/ph install in Terminal.",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Update service…" }));
+  stale = false;
+  await act(async () => settle.ok());
+  expect(screen.queryByText(OUT_OF_DATE)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Update service…" })).toBeNull();
+});

@@ -5,7 +5,7 @@ import css from "./today.css?raw";
 import { NeedsYou, railText, spoken, Today } from "./Today";
 import type { TodayModel } from "./useToday";
 
-vi.mock("./core", () => ({ ack: vi.fn(), rate: vi.fn(), coreGet: vi.fn(() => new Promise(() => {})) }));
+vi.mock("./core", () => ({ serviceStale: () => Promise.resolve(false), ack: vi.fn(), rate: vi.fn(), coreGet: vi.fn(() => new Promise(() => {})) }));
 
 // Written by the core's pytest from render.today(), one per scenario; read as they are.
 const goldens = import.meta.glob("./contracts/today.*.json", { eager: true, import: "default" }) as Record<
