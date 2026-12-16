@@ -127,8 +127,9 @@ the LaunchDaemon and the skills. It then waits up to 60 s for the core's heartbe
 `"C:\Program Files\Powerhouse\ph.exe" install` in a terminal opened as administrator
 to see why.
 
-**Upgrades.** Install the new version the same way and run `ph install` again (on Mac,
-the sudo command above; on Windows, the installer runs it). `ph install` stops the
+**Upgrades.** Install the new version the same way. On Windows the installer also updates
+the service. On Mac the new app sees that the service is another version and shows **Update
+service…** on Today: one admin prompt runs `ph install` (or run the sudo command above). `ph install` stops the
 service and moves `bin` into `<data folder>/rollback`. It also moves the venv there if
 the bundled core differs from the one last installed. Then it copies in the new phd
 and ph, runs `uv sync` if the core changed, re-copies the skills, starts the service

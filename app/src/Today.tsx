@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, ViewTransition, type ReactNode } from "react";
 import { Button, Group, Meter } from "react-aria-components";
-import { ack, installService, rate } from "./core";
+import { ack, installService, rate, serviceStale } from "./core";
 import { ConnectMoomoo } from "./ConnectMoomoo";
 import { firstOpen, MORPH, planName, reduced, spring, useReducedMotion, useVisible } from "./motion";
 import { dir as arrow, fmt, spoken } from "./kit/format";
@@ -103,6 +103,48 @@ function NotInstalled() {
       )}
     </div>
   );
+}
+
+/** The service is another version than the app: one admin prompt updates it. The core goes away
+ *  while it restarts, so this stands in for the blind line until the update ends. */
+function StaleService({ busy, error, onUpdate }: { busy: boolean; error: string | null; onUpdate: () => void }) {
+  const win = document.documentElement.dataset.os === "windows";
+  return (
+    <div className="banner hatch">
+      <p role="status">
+        {busy
+          ? "◌ Updating the background service · Today comes back when it restarts"
+          : "◌ Background service out of date · it's another version than this app, so new features may not work"}
+      </p>
+      <Button className="action" isDisabled={busy} onPress={onUpdate}>
+        {busy ? "Updating… (up to a few minutes)" : "Update service…"}
+      </Button>
+      {error && (
+        <p role="alert">
+          Not updated: {error}. Or run <code className="cmd">{win ? WIN_INSTALL : MAC_INSTALL}</code>{" "}
+          {win ? "in a terminal opened as administrator." : "in Terminal."}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Whether the service needs updating, read again whenever the core comes or goes, and the update. */
+function useStaleService(reachable: boolean) {
+  const [stale, setStale] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const check = () => serviceStale().then((s) => setStale(s === true), () => {});
+  useEffect(() => void check(), [reachable]);
+  const onUpdate = () => {
+    setBusy(true);
+    setError(null);
+    installService()
+      .catch((e) => setError(String(e)))
+      .then(check)
+      .finally(() => setBusy(false));
+  };
+  return { stale, busy, error, onUpdate };
 }
 
 /** The core's one line, the same as the tray's; its ages are coarse, so it isn't re-announced every second. */
@@ -471,6 +513,7 @@ export function Today({ model, onPlan }: { model: TodayModel | null; onPlan?: (i
   const reveal = useFirstOpen(model !== null);
   const still = useReducedMotion();
   const visible = useVisible();
+  const { stale, ...service } = useStaleService(model !== null);
   return (
     <main className={`today${reveal ? " reveal" : ""}`}>
       {model && model.mode.label !== "RUN" && (
@@ -479,7 +522,8 @@ export function Today({ model, onPlan }: { model: TodayModel | null; onPlan?: (i
           {model.mode.words}
         </p>
       )}
-      <BlindBanner model={model} />
+      {stale && <StaleService {...service} />}
+      {!(stale && service.busy) && <BlindBanner model={model} />}
       {model && (
         <>
           <p role="alert" className="sr-only">
@@ -488,7 +532,7 @@ export function Today({ model, onPlan }: { model: TodayModel | null; onPlan?: (i
           <Verdict verdict={model.verdict} />
           <PostureBand today={model} />
           <NeedsYou items={model.needs_you} />
-          <ConnectMoomoo />
+          {!stale && <ConnectMoomoo />}
           {model.quiet_line && (
             <div className="quiet">
               <p>{model.quiet_line}</p>

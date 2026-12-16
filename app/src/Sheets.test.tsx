@@ -12,7 +12,7 @@ import quietJson from "./contracts/today.quiet.json";
 import eodJson from "./contracts/today.eod.json";
 import planGolden from "./contracts/analysis.plan.cold.json";
 
-vi.mock("./core", () => ({
+vi.mock("./core", () => ({ serviceStale: () => Promise.resolve(false),
   ack: vi.fn(),
   coreGet: vi.fn(() => new Promise(() => {})),
   stampCopy: vi.fn(),

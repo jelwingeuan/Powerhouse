@@ -13,7 +13,7 @@ import shellSource from "./Shell.tsx?raw";
 import example from "../../docs/design/ui-v2/analysis-contract.example.json";
 import today from "./contracts/today.regular.json";
 
-vi.mock("./core", () => ({ ack: vi.fn(), coreGet: vi.fn() }));
+vi.mock("./core", () => ({ ack: vi.fn(), coreGet: vi.fn(), serviceStale: () => Promise.resolve(false) }));
 
 // uPlot draws on a canvas, which jsdom lacks: a stand-in with its API and linear scales.
 const { made, FakeUPlot } = vi.hoisted(() => {

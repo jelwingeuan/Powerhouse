@@ -6,7 +6,7 @@ import { PLACES, Shell } from "./Shell";
 import type { TodayModel } from "./useToday";
 import regular from "./contracts/today.regular.json";
 
-vi.mock("./core", () => ({ ack: vi.fn(), coreGet: vi.fn(() => new Promise(() => {})) }));
+vi.mock("./core", () => ({ serviceStale: () => Promise.resolve(false), ack: vi.fn(), coreGet: vi.fn(() => new Promise(() => {})) }));
 
 const model = regular as unknown as TodayModel;
 const BANNED = /buy|sell|trade|send|execute|place/i;

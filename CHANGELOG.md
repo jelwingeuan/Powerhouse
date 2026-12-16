@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-16
+
+### Added
+
+- Today says when the background service is another version than the app, as after a DMG
+  update on Mac, and **Update service…** brings it up to date behind one admin prompt.
+
+### Fixed
+
+- Connect moomoo's Allow granted access on an old service without updating it, so the feed kept
+  failing and the card asked again. It updates a service of another version first.
+- The Allow step stays done after the core restarts, and OpenD's login item is turned on once
+  quotes are live, as intended.
+
 ## [1.2.2] - 2026-12-15
 
 ### Fixed
@@ -100,7 +114,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back if the new version fails its heartbeat.
 - Mac DMGs (ad hoc signed) and a Windows NSIS installer, built by local scripts.
 
-[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.3...HEAD
+[1.2.3]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/jelwingeuan/Powerhouse/compare/v1.1.1...v1.2.0
