@@ -231,6 +231,7 @@ fn prepare(i: &Install, host: &dyn Host, next: &Path) -> Result<(), String> {
 /// Copies a folder, links kept as links. On Mac fs::copy clones, so it costs no space.
 fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;
+    fs::set_permissions(to, fs::metadata(from)?.permissions())?;
     for entry in fs::read_dir(from)? {
         let entry = entry?;
         let (path, to, kind) = (entry.path(), to.join(entry.file_name()), entry.file_type()?);
@@ -292,6 +293,7 @@ fn swap(
 /// to print.
 fn roll_back(i: &Install, host: &dyn Host, old: &Path, moved: &Moved, why: String) -> String {
     let _ = host.stop();
+    let _ = fs::remove_dir_all(i.data.join(NEXT));
     let restore = |name: &str| {
         let (now, prev) = (i.data.join(name), old.join(name));
         if now.exists() {
