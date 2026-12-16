@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-16
+
+### Fixed
+
+- `ph install` (and **Update service…**) downloaded every Python package again on each update,
+  with the service stopped, so a slow line meant a long outage and a failed update. It now
+  builds the new version from a copy of the installed one while the service keeps running,
+  downloads only packages that changed, and stops the service just for the swap.
+- A failed download leaves the running service as it was, and slow lines get 5 minutes per
+  request instead of 30 seconds.
+
 ## [1.2.3] - 2026-12-16
 
 ### Added
@@ -114,7 +125,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back if the new version fails its heartbeat.
 - Mac DMGs (ad hoc signed) and a Windows NSIS installer, built by local scripts.
 
-[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.3...HEAD
+[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.4...HEAD
+[1.2.4]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.0...v1.2.1

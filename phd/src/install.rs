@@ -1,7 +1,8 @@
-//! `ph install`: puts the phd and ph shipped with the app into <data>/bin, rebuilds the core's
+//! `ph install`: puts the phd and ph shipped with the app into <data>/bin, updates the core's
 //! venv when the shipped core changed, re-copies the skills, restarts the service and waits
-//! for the core's heartbeat. A failure after the stop puts the previous binaries and venv
-//! back and restarts them. With no service yet, it runs the bundled first-time setup instead.
+//! for the core's heartbeat. The new venv is made ready, downloads included, before the stop.
+//! A failure after the stop puts the previous binaries and venv back and restarts them. With
+//! no service yet, it runs the bundled first-time setup instead.
 
 use std::fs;
 use std::io::{self, Write};
@@ -166,8 +167,21 @@ fn upgrade(i: &Install, host: &dyn Host, hash: &str) -> Result<String, String> {
         ));
     }
     let sync = fs::read_to_string(i.data.join("core.hash")).ok().as_deref() != Some(hash);
+    let next = i.data.join(NEXT);
+    if sync {
+        say!("the bundled core changed: preparing its venv while the service keeps running");
+        if let Err(e) = prepare(i, host, &next) {
+            let _ = fs::remove_dir_all(&next);
+            return Err(format!(
+                "{e}. Nothing changed: the service is still running"
+            ));
+        }
+    } else {
+        say!("the bundled core is unchanged: venv kept");
+    }
     say!("stopping the service");
     if let Err(e) = host.stop() {
+        let _ = fs::remove_dir_all(&next);
         // a stop that timed out may still finish (Windows): start it again, files untouched
         let again = host.start().err().map_or(String::new(), |s| {
             format!("; restarting it failed too: {s}")
@@ -198,6 +212,43 @@ fn upgrade(i: &Install, host: &dyn Host, hash: &str) -> Result<String, String> {
     }
 }
 
+/// The next venv, built beside the running one.
+const NEXT: &str = "venv.next";
+
+/// Builds the next venv from a copy of the running one, so uv downloads only the packages
+/// that changed: between most versions, none.
+fn prepare(i: &Install, host: &dyn Host, next: &Path) -> Result<(), String> {
+    if next.exists() {
+        settle("remove an unfinished venv", || fs::remove_dir_all(next))?;
+    }
+    let venv = i.data.join("venv");
+    if venv.exists() {
+        copy_tree(&venv, next).map_err(|e| format!("cannot copy the venv: {e}"))?;
+    }
+    host.run(&mut uv_sync(i, next))
+}
+
+/// Copies a folder, links kept as links. On Mac fs::copy clones, so it costs no space.
+fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir_all(to)?;
+    fs::set_permissions(to, fs::metadata(from)?.permissions())?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let (path, to, kind) = (entry.path(), to.join(entry.file_name()), entry.file_type()?);
+        if kind.is_dir() {
+            copy_tree(&path, &to)?;
+        } else if kind.is_symlink() {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(fs::read_link(&path)?, &to)?;
+            #[cfg(windows)]
+            fs::copy(&path, &to).map(drop)?; // a venv there has no links; follow a stray one
+        } else {
+            fs::copy(&path, &to)?;
+        }
+    }
+    Ok(())
+}
+
 /// Moves bin (and, for a sync, the venv) aside, puts the new ones in, restarts the service
 /// and waits for the new core's first heartbeat.
 fn swap(
@@ -224,10 +275,9 @@ fn swap(
         copy_bin(&i.bins.join(exe(name)), &bin.join(exe(name)))?;
     }
     if sync {
-        say!("the bundled core changed: rebuilding the venv with uv sync");
-        host.run(&mut uv_sync(i))?;
-    } else {
-        say!("the bundled core is unchanged: venv kept");
+        settle("put the new venv in", || {
+            fs::rename(i.data.join(NEXT), &venv)
+        })?;
     }
     host.run(&mut script(&i.bundle, "skills"))?;
     say!(
@@ -243,6 +293,7 @@ fn swap(
 /// to print.
 fn roll_back(i: &Install, host: &dyn Host, old: &Path, moved: &Moved, why: String) -> String {
     let _ = host.stop();
+    let _ = fs::remove_dir_all(i.data.join(NEXT));
     let restore = |name: &str| {
         let (now, prev) = (i.data.join(name), old.join(name));
         if now.exists() {
@@ -450,7 +501,7 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
 
 /// The same sync as the setup scripts: the managed Python and the venv under the data dir,
 /// the core copied in (no editable link) and no uv cache.
-fn uv_sync(i: &Install) -> Command {
+fn uv_sync(i: &Install, venv: &Path) -> Command {
     let mut uv = Command::new(i.bundle.join(exe("uv")));
     uv.args([
         "sync",
@@ -459,15 +510,19 @@ fn uv_sync(i: &Install) -> Command {
         "--no-dev",
         "--no-cache",
         "--compile-bytecode",
+        // The venv is a copy with the old core in it, perhaps of the same version.
+        "--reinstall-package",
+        "powerhouse",
     ]);
     if cfg!(windows) {
         // As install.ps1: copies, so the files take the venv's permissions, not the cache's.
-        uv.args(["--link-mode", "copy", "--reinstall"]);
+        uv.args(["--link-mode", "copy"]);
     }
     uv.current_dir(i.bundle.join("core"))
         .env("UV_PYTHON_INSTALL_DIR", i.data.join("python"))
-        .env("UV_PROJECT_ENVIRONMENT", i.data.join("venv"))
-        .env("UV_PYTHON_PREFERENCE", "only-managed");
+        .env("UV_PROJECT_ENVIRONMENT", venv)
+        .env("UV_PYTHON_PREFERENCE", "only-managed")
+        .env("UV_HTTP_TIMEOUT", "300"); // uv's 30 s gives up on a slow line
     uv
 }
 
@@ -761,7 +816,7 @@ mod tests {
         fn run(&self, cmd: &mut Command) -> Result<(), String> {
             let program = Path::new(cmd.get_program()).file_stem().unwrap();
             let call = if program == "uv" {
-                let venv = self.data.join("venv");
+                let venv = PathBuf::from(env(cmd, "UV_PROJECT_ENVIRONMENT").unwrap());
                 fs::create_dir_all(&venv).unwrap();
                 fs::write(venv.join("marker"), "new venv").unwrap();
                 "uv"
@@ -869,10 +924,17 @@ mod tests {
         let f = Fixture::new("sync");
         f.synced();
         fs::write(f.job.bundle.join("core/uv.lock"), "lock 3").unwrap();
+        fs::create_dir_all(f.job.data.join("venv/lib")).unwrap();
+        fs::write(f.job.data.join("venv/lib/numpy"), "kept").unwrap();
+        fs::create_dir_all(f.job.data.join("venv.next/half")).unwrap(); // a killed install's
         let fake = Fake::new(&f);
         install(&f.job, &fake).unwrap();
-        assert_eq!(fake.calls(), ["stop", "uv", "skills", "start"]);
+        // The service stops only once the venv is ready.
+        assert_eq!(fake.calls(), ["uv", "stop", "skills", "start"]);
         assert_eq!(f.read("venv/marker"), "new venv");
+        assert_eq!(f.read("venv/lib/numpy"), "kept"); // installed packages aren't fetched again
+        assert!(!f.job.data.join("venv/half").exists());
+        assert!(!f.job.data.join("venv.next").exists());
         assert_eq!(f.bin("phd"), "new phd");
         let hash = core_hash(&f.job.bundle.join("core")).unwrap();
         assert_eq!(f.read("core.hash"), hash);
@@ -880,14 +942,16 @@ mod tests {
         let uv = &fake.commands.borrow()[0];
         let args: Vec<_> = uv.get_args().map(|a| a.to_str().unwrap()).collect();
         assert_eq!(
-            args[..6],
+            args[..8],
             [
                 "sync",
                 "--frozen",
                 "--no-editable",
                 "--no-dev",
                 "--no-cache",
-                "--compile-bytecode"
+                "--compile-bytecode",
+                "--reinstall-package",
+                "powerhouse"
             ]
         );
         assert_eq!(uv.get_program(), f.job.bundle.join(exe("uv")));
@@ -902,7 +966,7 @@ mod tests {
         );
         assert_eq!(
             env(uv, "UV_PROJECT_ENVIRONMENT"),
-            Some(data.join("venv").as_os_str())
+            Some(data.join("venv.next").as_os_str())
         );
         assert_eq!(
             env(uv, "UV_PYTHON_PREFERENCE"),
@@ -946,25 +1010,45 @@ mod tests {
     }
 
     #[test]
-    fn rolls_back_after_a_failed_sync() {
+    fn a_failed_sync_leaves_the_service_running() {
         let f = Fixture::new("badsync");
         fs::write(f.job.data.join("core.hash"), "an older core").unwrap();
         let mut fake = Fake::new(&f);
         fake.uv_fails = true;
         let e = install(&f.job, &fake).unwrap_err();
         assert!(e.starts_with("uv failed"), "{e}");
-        assert!(
-            e.contains("Put back the previous phd, ph and venv and restarted"),
-            "{e}"
-        );
-        assert_eq!(fake.calls(), ["stop", "uv", "stop", "start"]);
+        assert!(e.contains("the service is still running"), "{e}");
+        assert_eq!(fake.calls(), ["uv"]); // never stopped
         assert_eq!(
             (f.bin("phd"), f.bin("ph")),
             ("old phd".into(), "old ph".into())
         );
         assert_eq!(f.read("venv/marker"), "old venv");
         assert_eq!(f.read("core.hash"), "an older core");
+        assert!(!f.job.data.join("venv.next").exists());
         assert!(!f.job.data.join("rollback").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copies_a_tree_with_its_links_and_modes() {
+        use std::os::unix::fs::PermissionsExt;
+        let f = Fixture::new("tree");
+        let (from, to) = (f.root.join("from"), f.root.join("to"));
+        fs::create_dir_all(from.join("bin")).unwrap();
+        fs::write(from.join("bin/tool"), "x").unwrap();
+        fs::set_permissions(from.join("bin/tool"), fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink("/nowhere/python", from.join("bin/python")).unwrap();
+        copy_tree(&from, &to).unwrap();
+        let mode = fs::metadata(to.join("bin/tool"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o755);
+        assert_eq!(
+            fs::read_link(to.join("bin/python")).unwrap(),
+            Path::new("/nowhere/python")
+        );
     }
 
     #[test]
@@ -978,7 +1062,7 @@ mod tests {
         assert!(e.starts_with("no core heartbeat within"), "{e}");
         assert_eq!(
             fake.calls(),
-            ["stop", "uv", "skills", "start", "stop", "start"]
+            ["uv", "stop", "skills", "start", "stop", "start"]
         );
         assert_eq!(
             (f.bin("phd"), f.bin("ph")),
