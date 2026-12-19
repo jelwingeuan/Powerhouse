@@ -586,6 +586,18 @@ fn settle(what: &str, mut op: impl FnMut() -> io::Result<()>) -> Result<(), Stri
     }
 }
 
+/// macOS's admin prompt (osascript "with administrator privileges") starts ph with SIGCHLD
+/// blocked, and children inherit that: uv then never hears that its bytecode workers ended
+/// and waits forever. Unblocks every signal for this thread, so for what it starts.
+fn unblock_signals() {
+    #[cfg(unix)]
+    unsafe {
+        let mut none: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut none);
+        libc::pthread_sigmask(libc::SIG_SETMASK, &none, std::ptr::null_mut());
+    }
+}
+
 /// The real host: launchd on Mac, the Service Control Manager (sc.exe) on Windows.
 pub struct System;
 
@@ -643,6 +655,7 @@ impl Host for System {
             .unwrap_or(Path::new(cmd.get_program()))
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        unblock_signals();
         let status = cmd
             .status()
             .map_err(|e| format!("cannot run {name}: {e}"))?;
@@ -1027,6 +1040,31 @@ mod tests {
         assert_eq!(f.read("core.hash"), "an older core");
         assert!(!f.job.data.join("venv.next").exists());
         assert!(!f.job.data.join("rollback").exists());
+    }
+
+    /// As the admin prompt leaves it: the child must not inherit a blocked SIGCHLD.
+    #[cfg(unix)]
+    #[test]
+    fn runs_programs_with_sigchld_unblocked() {
+        let blocked = || unsafe {
+            let mut now: libc::sigset_t = std::mem::zeroed();
+            libc::pthread_sigmask(libc::SIG_SETMASK, std::ptr::null(), &mut now);
+            libc::sigismember(&now, libc::SIGCHLD) == 1
+        };
+        unsafe {
+            let mut chld: libc::sigset_t = std::mem::zeroed();
+            libc::sigemptyset(&mut chld);
+            libc::sigaddset(&mut chld, libc::SIGCHLD);
+            libc::pthread_sigmask(libc::SIG_BLOCK, &chld, std::ptr::null_mut());
+        }
+        assert!(blocked());
+        // perl's POSIX module reads the mask the child really got
+        let check = "use POSIX; my $m = POSIX::SigSet->new; \
+                     sigprocmask(SIG_BLOCK, POSIX::SigSet->new, $m); exit $m->ismember(SIGCHLD);";
+        System
+            .run(Command::new("perl").args(["-e", check]))
+            .unwrap();
+        assert!(!blocked());
     }
 
     #[cfg(unix)]
