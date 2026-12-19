@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-19
+
+### Fixed
+
+- On Mac, **Update service…** could stay on "Updating…" forever: the admin prompt starts
+  `ph install` with a signal blocked that uv needs to notice its helpers have finished.
+  `ph install` now clears it. The service kept running while it hung.
+
 ## [1.2.4] - 2026-12-16
 
 ### Fixed
@@ -125,7 +133,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back if the new version fails its heartbeat.
 - Mac DMGs (ad hoc signed) and a Windows NSIS installer, built by local scripts.
 
-[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.4...HEAD
+[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.5...HEAD
+[1.2.5]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.1...v1.2.2
