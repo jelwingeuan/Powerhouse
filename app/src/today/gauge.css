@@ -1,0 +1,184 @@
+/* Today in the gauge look (TodayGauge.tsx). Every rule starts with .today-gauge. One right column for the
+   ceiling, the buttons and the distances; one scale column for the band, the facts and the rails. */
+.content .today.today-gauge { --pad: clamp(32px, 3.2vw, 56px); --right: 164px; max-width: 1280px; margin: 0 auto; padding: 32px var(--pad) 48px; line-height: 20px; container-type: inline-size; } /* over shell.css's .content .today */
+:root[data-os="windows"] .content .today.today-gauge { --right: 176px; }
+.today-gauge section, .today-gauge > .quiet { margin-top: 32px; }
+.today-gauge .meta { line-height: 16px; }
+.today-gauge b { font-weight: 600; }
+
+/* The buttons: one size, quiet, and one filled, for the P0. */
+.today-gauge .action { min-height: 28px; padding: 3px 12px; border: 1px solid transparent; border-radius: 7px; background: var(--button); font-size: var(--body); line-height: 20px; font-weight: 500; white-space: nowrap; }
+.today-gauge .action[data-hovered] { background: var(--button-h); }
+.today-gauge .action[data-disabled] { background: none; border-color: var(--hairline); }
+.today-gauge [data-kind="p0"] .act .action { background: var(--main); color: var(--main-ink); }
+.today-gauge [data-kind="p0"] .act .action[data-hovered] { background: var(--main-h); }
+.today-gauge .why { font-weight: 500; padding: 0; white-space: normal; }
+
+/* The mode, the banners: panels as wide as the rows, over the sentence. */
+.today-gauge .mode, .today-gauge .banner { margin: 0 -12px 16px; padding: 8px 12px; border-radius: 8px; }
+.today-gauge .mode { font-weight: 500; }
+.today-gauge .mode + .banner { margin-top: -8px; }
+.today-gauge .banner p { margin-left: -6px; padding: 0 6px; border-radius: 4px; background: var(--content); } /* its numbers stand on an opaque ground */
+.today-gauge .banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; }
+.today-gauge .banner .action { margin: 0; }
+.today-gauge .banner [role="alert"] { flex-basis: 100%; }
+
+/* ---- The verdict and the ceiling ---- */
+.today-gauge .hero { --h: 68px; --last: 184px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--right); column-gap: 24px; }
+.today-gauge .verdict, .today-gauge .hero .kit-frame { display: contents; }
+.today-gauge .hero > *, .today-gauge .verdict > *, .today-gauge .hero .kit-frame > * { grid-column: 1; min-width: 0; }
+.today-gauge .verdict h1, .today-gauge .verdict .ghost { grid-column: 1 / -1; margin: 0; font-size: var(--t-verdict); line-height: 48px; font-weight: 700; letter-spacing: -0.0225em; text-wrap: balance; }
+.today-gauge .verdict .ghost { top: 0; }
+.today-gauge .but { grid-column: 1 / -1; font-size: var(--t-symbol); line-height: 24px; }
+.today-gauge .but button { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; text-decoration-color: var(--mark); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.today-gauge .but button[data-hovered] { text-decoration-color: currentColor; }
+.today-gauge .but button[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.today-gauge .basis { grid-row: 3; display: flex; flex-wrap: wrap; gap: 0 12px; font-size: var(--body); line-height: 20px; }
+.today-gauge .basis .sep { display: none; }
+.today-gauge .basis > span::first-letter, .today-gauge .src > :first-child::first-letter { text-transform: uppercase; }
+.today-gauge .hero .change { grid-column: 2; grid-row: 3 / span 2; position: relative; }
+.today-gauge .hero .change b { display: block; font-size: var(--t-verdict); line-height: 48px; font-weight: 700; letter-spacing: -0.03em; }
+.today-gauge .hero .was { display: block; font-size: var(--meta); line-height: 16px; color: var(--ink-2); }
+.today-gauge .hero .was .sep { display: none; }
+.today-gauge .hero .was > span { display: inline-block; text-wrap: balance; }
+.today-gauge .hero .was > span::first-letter { text-transform: uppercase; }
+/* The ceiling is the band's reading: it stands at the level of the last step, short of the words under a low one. */
+.today-gauge .hero:has(.band) .change b { position: absolute; top: calc(28px + min(var(--h) * var(--at), var(--h) - 14px)); transform: translateY(-50%); }
+.today-gauge .hero:has(.band) .was { position: absolute; top: calc(34px + var(--h)); }
+.today-gauge .hero .kit-blank { grid-row: 4; padding: 8px 0 0; }
+.today-gauge .hero .kit-blank:empty { height: 92px; } /* the band is on its way */
+.today-gauge .hero .kit-frame > .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.today-gauge .hero .kit-frame > .meta:not(figcaption) { grid-row: 5; }
+.today-gauge .hero .kit-table { grid-row: 4; align-self: start; }
+.today-gauge .hero .kit-cap { grid-row: 3; justify-self: end; align-items: center; flex-wrap: nowrap; margin: 0; white-space: nowrap; }
+.today-gauge .kit-sources > span::first-letter, .today-gauge .kit-blank::first-letter { text-transform: uppercase; }
+/* The line beside it already says whose rule and how old; a stale or blind tail says it again. */
+.today-gauge .kit-frame:has(.band):not(:has(.kit-tail)) .kit-sources { display: none; }
+.today-gauge .kit-link { min-height: 20px; padding: 0; font-size: var(--body); line-height: 20px; }
+/* The words keep their line; the target under them is 28 px tall. */
+.today-gauge :is(.kit-link, .ticker.open, .but button) { position: relative; }
+.today-gauge :is(.kit-link, .ticker.open, .but button)::after { content: ""; position: absolute; inset: -4px 0; }
+.today-gauge .kit-link[data-hovered] { text-decoration: underline; text-underline-offset: 3px; }
+
+.today-gauge .band { grid-row: 4; position: relative; margin-top: 8px; height: calc(var(--h) + 24px); }
+.today-gauge .band svg { position: absolute; left: 0; top: 0; width: 100%; height: var(--h); overflow: visible; }
+.today-gauge .band .area { fill: var(--step); }
+.today-gauge .band .area.now { fill: var(--step-now); }
+.today-gauge .band .line { fill: none; stroke: var(--mark); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.today-gauge .band .line.now { stroke: var(--ink); stroke-width: 2.5; }
+/* Labels that wrap out of their one line when they don't fit: the empty <i> keeps the first place. */
+.today-gauge .lv, .today-gauge .days > span { position: absolute; display: flex; flex-wrap: wrap; height: 20px; overflow: hidden; white-space: nowrap; color: var(--ink-2); pointer-events: none; }
+.today-gauge .lv > i, .today-gauge .days i { width: 1px; height: 20px; margin-right: -1px; }
+.today-gauge .lv { transform: translateY(calc(-100% - 1px)); }
+.today-gauge .lv > .pv { padding-left: 4px; }
+.today-gauge .lv[style*="left: 0%"] > .pv { padding-left: 0; }
+/* With Option held the source and age stay inside their own step; hover or focus has them in full. */
+:root.prov .today-gauge .lv { flex-wrap: nowrap; }
+:root.prov .today-gauge .lv > .pv { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.today-gauge .days { position: absolute; left: 0; right: 0; bottom: 0; height: 20px; }
+/* The last one runs back to the left when its stretch is shorter than its words. */
+.today-gauge .days p { position: absolute; right: 0; direction: rtl; text-align: left; white-space: nowrap; color: var(--ink-2); }
+.today-gauge .days p span { display: inline-block; direction: ltr; }
+.today-gauge .days .now { color: var(--ink); }
+.today-gauge .stretch { position: absolute; top: 0; height: 100%; padding: 0; border: 0; border-radius: 2px; background: none; }
+.today-gauge .stretch[data-hovered], .today-gauge .stretch[data-focus-visible] { background: linear-gradient(color-mix(in srgb, var(--ink) 5%, transparent) var(--h), transparent 0); }
+.today-gauge .stretch[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.today-gauge .dot { position: absolute; left: 100%; width: 16px; height: 16px; box-sizing: border-box; margin: -8px; border: 2.5px solid var(--ink); border-radius: 50%; background: var(--content); pointer-events: none; }
+.today-gauge .band .kit-tail { bottom: 24px; }
+.today-gauge .band .kit-tail .meta { right: auto; left: 4px; white-space: nowrap; }
+.today-gauge .band .kit-tip { top: calc(100% + 4px); padding: 8px 12px; border: 0; border-radius: 8px; box-shadow: 0 0 0 1px var(--hairline), 0 8px 24px rgb(0 0 0 / 0.16); font-size: var(--body); }
+
+/* ---- The rows ---- */
+.today-gauge .rows { margin: 8px -12px 0; }
+.today-gauge .need, .today-gauge .near, .today-gauge .seen { position: relative; display: grid; grid-template-columns: 16px 132px minmax(0, 1fr) var(--right); column-gap: 12px; align-items: center; padding: 0 12px; border-radius: 8px; }
+.today-gauge .need { min-height: 36px; }
+.today-gauge .seen { min-height: 32px; }
+.today-gauge .need:is(:hover, :focus-within, :focus), .today-gauge .seen:is(:hover, :focus-within, :focus), .today-gauge .near:is(:hover, :focus-within, :focus) { --content: var(--hover); background: var(--hover); }
+.today-gauge .near:is(:focus, :focus-within) { z-index: 1; } /* its ring over the next row's price */
+.today-gauge .sym { font-size: var(--t-symbol); letter-spacing: -0.007em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Source and age follow the sentence; the spare width falls after them, not in the middle of it. */
+.today-gauge .facts { display: grid; grid-template-columns: minmax(0, 328px) 80px 40px auto; justify-content: start; column-gap: 12px; align-items: center; min-width: 0; }
+.today-gauge .src { display: contents; }
+.today-gauge .src > :first-child { display: block; }
+.today-gauge .what { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.today-gauge .what:has(.why) { flex-wrap: wrap; row-gap: 0; }
+.today-gauge .what:has(.why) > p { margin-right: auto; }
+.today-gauge .what .rate:has(.why) { display: contents; } /* why it failed takes a line under the sentence */
+.today-gauge [data-kind="p0"] .what { font-weight: 600; }
+/* A filled octagon with its ! cut out. */
+.today-gauge [data-kind="p0"] .mark.critical .i { background: var(--critical); clip-path: polygon(30% 4%, 70% 4%, 96% 30%, 96% 70%, 70% 96%, 30% 96%, 4% 70%, 4% 30%); forced-color-adjust: none; }
+.today-gauge [data-kind="p0"] .mark .i path:not(:last-child) { stroke: var(--content); }
+.today-gauge .act { display: grid; gap: 4px; padding: 4px 0; }
+.today-gauge .act .action { width: 100%; padding: 3px 8px; }
+.today-gauge .seen > .i { color: var(--ink-2); }
+.today-gauge .unread { position: absolute; left: 2px; width: 8px; }
+/* Useful and Noise wait for the pointer or the keyboard; the one you pressed stays. */
+.today-gauge .rate { margin-left: auto; justify-content: flex-end; }
+.today-gauge .seen .rate { grid-column: 4; justify-content: flex-start; justify-self: start; margin-left: -9px; }
+.today-gauge .rate .action { background: none; padding: 3px 8px; color: var(--ink-2); opacity: 0; }
+.today-gauge .rate .action[data-hovered] { background: var(--button); color: var(--ink); }
+.today-gauge .rate .action[aria-pressed="true"], .today-gauge :is(.need, .seen):is(:hover, :focus-within, :focus) .rate .action { opacity: 1; }
+.today-gauge .rate .action[aria-pressed="true"] { border-color: transparent; font-weight: 400; }
+.today-gauge :is(.need, .seen):is(:hover, :focus-within, :focus) .rate .action[aria-pressed="true"] { font-weight: 600; color: var(--ink); } /* beside the other, it says which */
+@media (hover: none) { .today-gauge .rate .action { opacity: 1; } }
+
+.today-gauge .near { padding-top: 6px; padding-bottom: 6px; }
+.today-gauge .who { position: relative; grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.today-gauge .who p { flex-basis: 100%; color: var(--ink-2); }
+.today-gauge .who .ticker { min-width: 0; font-size: var(--t-symbol); letter-spacing: -0.007em; line-height: 20px; color: var(--ink); }
+.today-gauge .who .ticker[data-hovered] { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.today-gauge .who .blocked { font-weight: 500; color: var(--ink); } /* the red is on its gate, in Needs you */
+.today-gauge .who .blocked .i { position: absolute; left: -28px; top: 2px; }
+.today-gauge .near .price-rail { grid-column: 3; justify-self: start; width: calc(100% - 12px); }
+.today-gauge .dist { white-space: nowrap; }
+.today-gauge .dist:not(.none) { height: 40px; } /* level with the name; a long number grows down */
+.today-gauge .near:has(.flag .note) .dist p { display: none; } /* past an end, the price says it */
+.today-gauge .dist b { font-size: var(--t-symbol); }
+.today-gauge .dist p { color: var(--ink-2); white-space: normal; }
+.today-gauge .dist.none b { font-size: var(--body); font-weight: 400; color: var(--ink-2); }
+.today-gauge section > .kit-table { margin-top: 8px; }
+
+/* Today's events on the rows' columns, and the feeds under everything. */
+.today-gauge .events ul { margin-top: 8px; }
+.today-gauge .events .row { min-height: 32px; gap: 12px; }
+.today-gauge .events .time { flex: 0 0 160px; box-sizing: border-box; padding-left: 28px; color: var(--ink-2); }
+.today-gauge .feeds { display: flex; flex-wrap: wrap; gap: 8px 32px; margin-top: 32px; }
+.today-gauge .feeds li, .today-gauge .feeds .meta { display: inline-flex; align-items: center; gap: 8px; }
+.today-gauge .feeds .meta { gap: 5px; }
+.today-gauge .quiet { font-size: var(--t-symbol); line-height: 24px; }
+
+/* Connect moomoo, on the same columns: the step, what it does, its button. */
+.today-gauge .connect .label { justify-content: flex-start; align-items: baseline; gap: 16px; padding: 0; border: 0; font-size: var(--t-title); line-height: 28px; letter-spacing: -0.012em; text-transform: none; color: var(--ink); }
+.today-gauge .connect .aside { font-size: var(--body); line-height: 20px; color: var(--ink-2); }
+.today-gauge .connect .steps { margin-top: 8px; }
+.today-gauge .connect .step { gap: 12px; padding: 8px 0; border: 0; }
+.today-gauge .connect .mark { width: 16px; }
+.today-gauge .connect .body { grid-template-columns: minmax(0, 1fr) var(--right); gap: 0 12px; }
+.today-gauge .connect .body > * { grid-column: 1; }
+.today-gauge .connect .body > .action { order: 1; margin-top: 4px; } /* a step's other ways come after its reason */
+.today-gauge .connect .body > .action:first-of-type { grid-column: 2; grid-row: 1 / span 2; align-self: center; width: 100%; margin: 0; }
+.today-gauge .connect > .action { margin: 4px 0 0 28px; }
+
+/* A short window keeps the rails on screen: the space above them gives first. */
+@media (max-height: 840px) {
+  .content .today.today-gauge { padding-top: 20px; }
+  .today-gauge section, .today-gauge > .quiet { margin-top: 20px; }
+  .today-gauge .rows { margin-top: 4px; }
+  .today-gauge .need { min-height: 32px; }
+  .today-gauge .act { padding: 2px 0; }
+  .today-gauge .hero { --h: 52px; }
+  .today-gauge .near { padding-top: 2px; padding-bottom: 2px; }
+}
+/* A narrow column: the facts and the rail go under the name. */
+@container (max-width: 720px) {
+  .today-gauge .hero { --right: 120px; }
+  .today-gauge .hero .kit-cap { grid-row: 6; grid-column: 1 / -1; justify-self: start; }
+  .today-gauge .need, .today-gauge .near, .today-gauge .seen { grid-template-columns: 16px minmax(0, 1fr) auto; row-gap: 4px; padding-top: 6px; padding-bottom: 6px; }
+  .today-gauge .facts { grid-column: 2 / -1; grid-row: 2; grid-template-columns: minmax(0, 1fr) auto auto auto; justify-content: stretch; }
+  .today-gauge .act, .today-gauge .seen .rate, .today-gauge .dist { grid-column: 3; }
+  .today-gauge .dist { text-align: right; }
+  .today-gauge .section-title { flex-wrap: wrap; }
+  .today-gauge .section-title .sub { margin-left: 0; }
+  .today-gauge .section-head .kit-link { white-space: nowrap; }
+  .today-gauge .near .price-rail { grid-column: 2 / -1; grid-row: 2; width: 100%; }
+}

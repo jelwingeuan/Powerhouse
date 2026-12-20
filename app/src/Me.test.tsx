@@ -140,7 +140,7 @@ describe.each(views)("%s", (_, a) => {
     for (const f of fs) {
       expect(f.textContent).toContain("AI off");
       const blank = f.dataset.state === "empty" || f.dataset.state === "hidden";
-      expect(!!within(f).queryByRole("button", { name: "Show as table" })).toBe(!blank);
+      expect(!!within(f).queryByRole("button", { name: /^Show as table/ })).toBe(!blank);
       if (blank) expect(f.querySelector(".kit-blank")!.textContent).toBeTruthy();
     }
     expect(el.querySelector(".me-journal")).toBeTruthy();
@@ -164,7 +164,7 @@ describe.each(views)("%s", (_, a) => {
     for (const b of el.querySelectorAll(".me-bin:not([disabled]), .me-gbar, button.mk-cell")) expect(b.getAttribute("title")).toMatch(/ · .+ · \d+[smhd]$/);
     for (const r of el.querySelectorAll(".me-pos")) expect(r.textContent).toMatch(/your journal · (.+ · )?\d+[smhd] · /);
     for (const f of frames(el)) {
-      const t = within(f).queryByRole("button", { name: "Show as table" });
+      const t = within(f).queryByRole("button", { name: /^Show as table/ });
       if (!t) continue;
       fireEvent.click(t);
       expect([...f.querySelectorAll("th")].map((h) => h.textContent)).toEqual(expect.arrayContaining(["Source", "Age"]));
@@ -425,7 +425,7 @@ describe("calibration and the setup scorecard (scored)", () => {
   test("Show as table lists the Time Machine buckets and the Brier score with its source", async () => {
     const el = await show(scored);
     const cal = frameOf(el, "Calibration");
-    fireEvent.click(within(cal).getByRole("button", { name: "Show as table" }));
+    fireEvent.click(within(cal).getByRole("button", { name: /^Show as table/ }));
     const cells = [...cal.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent));
     expect(cells).toContainEqual(["60", "Time Machine, target first", "71% · n 34", "your tape", expect.stringMatching(/^\d+[smhd]$/)]);
     expect(cells).toContainEqual(["70", "Time Machine, target first", "hidden · n 6", "your tape", expect.stringMatching(/^\d+[smhd]$/)]);
@@ -440,7 +440,7 @@ describe("calibration and the setup scorecard (scored)", () => {
     for (const a of [few, goldens["./contracts/analysis.me.regular.json"]]) {
       const el = await show(a);
       const f = frameOf(el, "Calibration");
-      fireEvent.click(within(f).getByRole("button", { name: "Show as table" }));
+      fireEvent.click(within(f).getByRole("button", { name: /^Show as table/ }));
       expect(f.querySelector("table")!.textContent).not.toContain("Brier");
       cleanup();
       made.length = 0;
@@ -468,7 +468,7 @@ describe("calibration and the setup scorecard (scored)", () => {
   test("Show as table gives the setups 95% low, 95% high and Edge, with no value under n 30", async () => {
     const el = await show(scored);
     const by = frameOf(el, "By ");
-    fireEvent.click(within(by).getByRole("button", { name: "Show as table" }));
+    fireEvent.click(within(by).getByRole("button", { name: /^Show as table/ }));
     expect([...by.querySelectorAll("th")].map((h) => h.textContent)).toEqual(["When", "Series", "Value", "Source", "Age", "95% low", "95% high", "Edge"]);
     const rows = [...by.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent));
     const exp = (g: string) => rows.find((r) => r[0] === g && r[1] === "Expectancy")!;

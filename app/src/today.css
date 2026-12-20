@@ -1,19 +1,11 @@
-/* Quiet Tape tokens (prompts/powerhouse-ui-spec.md, Visual system). Red only for P0, a failed gate or a stop breach. */
+/* Today, the flyout and what every place shares. The colours and type are kit/kit.css's tokens; these are the rest.
+   Red only for P0, a failed gate or a stop breach. */
 :root {
-  --content: #ffffff;
-  --raised: #f5f5f7;
-  --ink: #1d1d1f;
-  --ink-2: #6e6e73;
-  --ink-off: #aeaeb2;
-  --hairline: #d2d2d7;
-  --accent: #007aff;
-  --critical: #d70015;
   --caution: #c93400;
   --paused: #5856d6;
   --hatch: color-mix(in srgb, var(--ink-2) 18%, transparent);
-  /* Charts (UI v2): text links (accent alone is 4.0:1 on white), the blind live tail, and a
-     grey ramp for signed values, which are always printed and signed as well. */
-  --link-ink: color-mix(in srgb, var(--accent) 82%, var(--ink));
+  /* Charts (UI v2): the blind live tail, and a grey ramp for signed values, which are always
+     printed and signed as well. */
   --fog: color-mix(in srgb, var(--ink-2) 14%, transparent);
   --ramp-1: color-mix(in srgb, var(--ink) 8%, var(--content));
   --ramp-2: color-mix(in srgb, var(--ink) 22%, var(--content));
@@ -32,14 +24,6 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --content: #1c1c1e;
-    --raised: #2c2c2e;
-    --ink: #f5f5f7;
-    --ink-2: #a1a1a6;
-    --ink-off: #636366;
-    --hairline: #38383a;
-    --accent: #0a84ff;
-    --critical: #ff6961;
     --caution: #ffb340;
     --paused: #7d7aff;
   }
@@ -57,7 +41,8 @@ body {
   font: var(--body) / 1.4 system-ui, "Segoe UI Variable Text", sans-serif;
   font-variant-numeric: tabular-nums;
 }
-.today { max-width: 72ch; padding: 0 20px 20px; }
+/* --pad is the page's side margin: the mode line and the banners reach over it to the edges. */
+.today { --pad: 20px; max-width: 72ch; padding: 0 var(--pad) 20px; }
 .verdict { padding-top: 20px; }
 ul { list-style: none; margin: 0; padding: 0; }
 p { margin: 0; }
@@ -66,6 +51,16 @@ p { margin: 0; }
 :root[data-os="windows"] .verdict h1 { font-family: "Segoe UI Variable Display", system-ui, sans-serif; letter-spacing: 0; }
 
 section { margin-top: 24px; }
+/* Today's parts (today/parts.tsx), bare; gauge.css and approach.css arrange them. */
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.change b { font-weight: inherit; }
+.mark.critical, .blocked { color: var(--critical); }
+.blocked { display: inline-flex; align-items: center; gap: 6px; }
+.src { white-space: nowrap; }
+.no-plans { margin-top: 8px; color: var(--ink-2); }
+.slot { display: contents; } /* around the Connect moomoo card (Today.tsx) */
+/* The record's id: read aloud always, seen while Option is held. */
+:root:not(.prov) .src .rec { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .label {
   display: flex; justify-content: space-between; gap: 8px;
   margin: 0; padding-bottom: 4px; border-bottom: 1px solid var(--hairline);
@@ -85,7 +80,7 @@ section { margin-top: 24px; }
 /* The quiet-day drawing sits beside the line, never behind it. */
 .quiet { display: flex; align-items: center; gap: 16px; }
 .calm { flex: none; width: 160px; height: 32px; color: var(--ink); }
-.mode { margin: 0 -20px; padding: 4px 20px; background: var(--paused); color: var(--content); }
+.mode { margin: 0 calc(0px - var(--pad)); padding: 4px var(--pad); background: var(--paused); color: var(--content); }
 
 /* The plans share one set of columns, so every rail has the same two ends. */
 .plans { display: grid; grid-template-columns: max-content max-content minmax(0, 208px) minmax(max-content, 1fr); column-gap: 12px; }
@@ -111,12 +106,13 @@ section { margin-top: 24px; }
 .hatch, .num.blank {
   background: repeating-linear-gradient(45deg, var(--hatch) 0 1px, transparent 1px 4px);
 }
-.banner { margin: 0 -20px; padding: 4px 20px; }
+.banner { margin: 0 calc(0px - var(--pad, 20px)); padding: 4px var(--pad, 20px); }
 .banner p { margin: 0; }
 .banner .action { margin: 4px 0; }
 .banner code { -webkit-user-select: text; user-select: text; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (forced-colors: active) {
+  .mode { color: CanvasText; border: 1px solid CanvasText; } /* --content is a system colour there, so it isn't forced */
   .hatch, .num.blank { border: 1px solid CanvasText; }
   .rail { border-color: CanvasText; background: linear-gradient(CanvasText, CanvasText) center / 100% 1px no-repeat; }
   .rail .band { border: 1px solid CanvasText; background: Canvas; }

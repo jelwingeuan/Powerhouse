@@ -116,7 +116,7 @@ describe.each(Object.keys(goldens))("%s", (path) => {
       expect(v.getAttribute("data-age")).toBeTruthy();
     }
     if (chart.state === "empty") return;
-    fireEvent.click(screen.getByRole("button", { name: "Show as table" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Show as table/ }));
     const rows = [...c.querySelectorAll(".kit-table tbody tr")];
     expect(rows.length).toBe(chart.series[0].t!.length + chart.markers!.length);
     for (const r of rows) {
@@ -464,7 +464,7 @@ describe("the Time Machine", () => {
     // Its own clock: moving on the fan leaves the shared daily cursor alone.
     fireEvent.pointerMove(c.querySelector(".kit-hit")!, { clientX: 10 });
     expect(selection.get().cursor).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show as table" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Show as table/ }));
     const rows = [...c.querySelectorAll(".kit-table tbody tr")];
     expect(rows).toHaveLength(5 * bars);
     for (const r of rows) {

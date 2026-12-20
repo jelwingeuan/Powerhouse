@@ -71,7 +71,7 @@ test("cold reads not enough data, with no marks", async () => {
   const el = await band(golden("cold"));
   expect(el.textContent).toContain("not enough data");
   expect(el.querySelector("svg")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Show as table" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Show as table/ })).toBeNull();
 });
 
 test("a regular band draws every day, carries the ring on its latest value, and names its flips", async () => {
@@ -148,7 +148,7 @@ test("focus starts on the newest day and reads it; Shift moves five, Home and En
   expect(el.querySelector(".kit-tip [aria-live]")).toBeNull();
   fireEvent.keyDown(plot, { key: "t" });
   expect(screen.getByRole("table")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Show as chart" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Show as chart/ }));
   fireEvent.blur(screen.getByRole("group"));
   expect(el.querySelector(".kit-tip")).toBeNull();
 });

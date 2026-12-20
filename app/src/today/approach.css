@@ -1,0 +1,202 @@
+/* Today in the approach look (TodayApproach.tsx, docs/design/ui-v3/mockup-b.html). */
+.content .today.today-approach { /* over shell.css's .content .today */
+  --pad: 32px;
+  display: grid; grid-template: auto 1fr / minmax(0, 1fr) clamp(304px, 27.8vw, 416px);
+  max-width: none; min-height: 100vh; padding: 0; line-height: 20px;
+}
+.content .today.today-approach:not(:has(.board)) { box-sizing: border-box; display: flex; flex-direction: column; padding: 0 var(--pad) 16px; } /* no core: the banner and the disclaimer */
+@media (min-width: 1241px) { .inspecting .content .today.today-approach { grid-template-columns: minmax(0, 1fr) 304px; } } /* narrower, it lies over the page */
+.today-approach {
+  section, .kit-frame, .quiet { margin-top: 0; }
+
+  /* Every button: one quiet fill, and one filled black, for the P0. */
+  .action { min-height: 28px; padding: 0 12px; border-color: transparent; border-radius: 7px; background: var(--button); font-size: var(--body); font-weight: 500; white-space: nowrap; }
+  .action[data-hovered] { background: var(--button-h); }
+  .action[aria-pressed="true"] { border-color: var(--ink); }
+  .kit-link { font-weight: 500; }
+  .kit-link[data-hovered], .ticker.open[data-hovered] { text-decoration: underline; text-underline-offset: 3px; }
+
+  .top, .board { min-width: 0; padding: 0 var(--pad); container: board / inline-size; }
+
+  /* The mode line and the banners: edge to edge over the board. The hatch is in the margin, so the words are on plain ground. */
+  .mode { padding-block: 6px; font-weight: 500; }
+  .banner { padding-block: 8px; border-bottom: 1px solid var(--hairline);
+    background: linear-gradient(var(--raised), var(--raised)) calc(var(--pad) - 12px) 0 / 100% 100% no-repeat, repeating-linear-gradient(45deg, var(--mark) 0 1px, transparent 1px 5px); }
+  div.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  div.banner > [role="status"] { flex: 1; }
+  .banner .action { margin: 0; }
+  .banner > [role="alert"] { flex-basis: 100%; }
+
+  /* The verdict and its ceiling are one sentence, and the history runs into the gauge beside it. */
+  .posture { display: grid; grid-template-columns: fit-content(448px) minmax(0, 432px); justify-content: start; gap: 48px; align-items: start; padding-top: 24px; }
+  .posture:has(.kit-table) { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .verdict { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; padding: 0; }
+  .verdict::after { content: ""; order: 1; flex-basis: 100%; }
+  .verdict h1, .verdict .ghost, .level { flex-basis: 100%; margin: 0; font-size: var(--t-verdict); line-height: 46px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: proportional-nums; white-space: nowrap; }
+  .verdict .ghost { top: 0; }
+  .change, .basis { display: contents; }
+  .verdict .sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .was, &.today .recorded .basis > :first-child { order: 0; margin-top: 8px; font-size: 15px; line-height: 22px; color: var(--ink); }
+  .was .sep + span { display: inline-block; }
+  .was .sep + span::first-letter, .recorded .basis > :first-child::first-letter { text-transform: uppercase; }
+  &.today .recorded .basis > :first-child { color: var(--ink-2); }
+  .basis > span { order: 2; margin-top: 6px; line-height: 16px; }
+  .basis > .sep { margin: 0; }
+  .level::after { content: "."; } /* two sentences, as the verdict has its own */
+  .delta { position: absolute; top: 46px; left: -22px; font-size: 15px; line-height: 46px; }
+
+  /* PostureBand, as a gauge its own history runs into. The band keeps its top 20 px for words that are read
+     out here, not drawn, so the drawing is stretched to use them: 0 to 100% is the full 68 px. */
+  .kit-frame { --stretch: 1.43; min-width: 0; margin-top: 12px; }
+  .kit-frame .label, .kit-word, .kit-flips { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .kit-headline, .kit-blank { margin: 0; padding: 0; font-size: var(--body); line-height: 20px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+  .kit-band { grid-template-columns: minmax(0, 1fr) 68px; margin: 0; }
+  .kit-plot > svg, .kit-end { transform: scaleY(var(--stretch)); transform-origin: bottom; }
+  .kit-area { fill: var(--step); }
+  .kit-line { stroke: var(--mark); }
+  .kit-plot:is(:hover, :focus-visible) .kit-line { stroke: var(--ink); }
+  .kit-rule, .kit-base { display: none; }
+  .top { position: relative; z-index: 1; }
+  .kit-tip { inset: calc(100% + 4px) 0 auto auto !important; box-shadow: 0 4px 16px rgb(0 0 0 / 0.16); }
+  .kit-end { clip-path: polygon(-8px -20px, 400px -20px, 400px 200px, 13px 200px, 13px calc(100% - 1px), -8px calc(100% - 1px)); } /* only the fill stops at the base */
+  .kit-end::before { content: ""; position: absolute; inset: 20px auto 1px 0; box-sizing: border-box; width: 12px; border: 1px solid var(--mark); border-radius: 3px / 2px; background: var(--channel); }
+  .kit-end:has(.hatch)::before { background: repeating-linear-gradient(45deg, var(--mark) 0 1px, transparent 1px 4px); }
+  .kit-end:has(.fog)::before { background: linear-gradient(var(--rail-fog), transparent); }
+  .kit-now { left: 0; height: 16px; padding: 0 0 0 26px; transform: scaleY(calc(1 / var(--stretch))); }
+  .kit-now .ring { display: none; } /* its age is under the verdict */
+  .kit-now .pv { font-size: var(--t-title); font-weight: 600; letter-spacing: -0.012em; }
+  :root.prov & .kit-now .pv::after { content: attr(data-src) "\A" attr(data-age); position: absolute; top: 20px; left: 26px; font-size: var(--meta); line-height: 14px; letter-spacing: 0; white-space: pre; }
+  .kit-now:has(.pv)::before { content: ""; position: absolute; top: 50%; left: 0; width: 12px; height: 200px; background: var(--step-now); }
+  .kit-now:has(.pv)::after { content: ""; position: absolute; top: calc(50% - 1.5px); left: -5px; width: 22px; height: 3px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 2px var(--content); }
+  .kit-now:is(.hatch, .fog) { left: 18px; padding: 0 4px; font-size: var(--meta); }
+  .kit-dates span { padding: 0; }
+  .kit-dates span + span, .kit-tail .meta { display: none; } /* a flip's day is in the tip and the table; the gauge says stale or blind */
+  .kit-cap { column-gap: 8px; margin-top: 4px; align-items: center; }
+  .kit-cap .kit-link { font-size: var(--body); }
+
+  /* Needs you: the one raised surface. It never scrolls away with the board. */
+  .side-panel { --content: var(--side); grid-area: 1 / 2 / 3; position: sticky; top: 0; align-self: start; box-sizing: border-box; height: 100vh; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 32px; padding: 26px 24px 16px; background: var(--side); container: panel / inline-size; }
+  .side-panel > * { flex: none; }
+  .side-panel .section-title { flex-wrap: wrap; }
+  .side-panel .sub { margin: 0; }
+  .side-panel ul { margin-top: 6px; }
+  .needs .n { font-weight: 600; color: var(--ink); }
+  .side-panel [data-item] { margin-inline: -8px; padding-inline: 8px; border-radius: 8px; }
+  .need .mark { align-self: start; margin-top: 4px; }
+
+  .need { display: grid; grid-template-columns: 20px minmax(0, 1fr) 104px; column-gap: 12px; row-gap: 2px; align-items: center; align-content: center; box-sizing: border-box; min-height: 72px; padding-block: 8px; }
+  .need .who { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-width: 0; min-height: 28px; color: var(--ink-2); }
+  .who b { font-size: var(--t-symbol); font-weight: 600; letter-spacing: -0.005em; color: var(--ink); }
+  .need > .action { align-self: start; width: 104px; padding: 0; }
+  .need[data-kind="p0"] > .action { background: var(--main); color: var(--main-ink); }
+  .need[data-kind="p0"] > .action[data-hovered] { background: var(--main-h); }
+  .need .what { grid-area: 2 / 2 / 3 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; }
+  .need[data-kind="p0"] .what > :first-child { font-weight: 600; }
+  .need > .action ~ .meta { grid-column: 2 / -1; grid-row: 3; } /* why it failed, or what was saved */
+  .why { padding: 0; }
+  .src { line-height: 16px; }
+  .age { margin-left: 4px; }
+  .rec { white-space: nowrap; }
+
+  /* Useful and Noise: on hover and on focus, and always there for Tab. */
+  .rate { gap: 8px; margin: -4px 0 -4px auto; transition: opacity 120ms ease-out; }
+  .rate .action { padding: 0 8px; }
+  .rate:has(.why) { flex-basis: 100%; margin: 0; } /* the failure needs a line of its own */
+  li:not(:hover, :focus-within) > .rate:not(:has(.why)), li:not(:hover, :focus-within) .who .rate:not(:has(.why)) { opacity: 0; }
+
+  .seen { position: relative; display: grid; grid-template-columns: minmax(52px, max-content) minmax(0, 1fr) auto; column-gap: 8px; align-items: center; min-height: 28px; }
+  .seen b { font-weight: 600; }
+  .seen .unread { position: absolute; top: 0; left: -8px; line-height: 28px; }
+  .seen .src, .seen .rate { grid-area: 1 / 3; justify-self: end; }
+  .seen .rate:has(.why) { grid-area: 2 / 2 / 3 / -1; justify-self: start; }
+  .seen:is(:hover, :focus-within) .src:has(+ .rate:not(:has(.why))) { opacity: 0; } /* they take its place */
+  .caught { margin-top: 6px; color: var(--ink-2); }
+
+  .quiet { flex-direction: column; align-items: start; gap: 16px; font-size: var(--t-symbol); line-height: 22px; font-weight: 600; text-wrap: balance; }
+  .side-panel .row { align-items: baseline; }
+  .side-panel .time { min-width: 52px; margin-right: -4px; font-weight: 600; }
+
+  .connect .label { display: block; padding: 0; border: 0; font-size: var(--t-title); line-height: 28px; letter-spacing: -0.012em; text-transform: none; color: var(--ink); }
+  .connect .label .aside { display: block; font-size: var(--body); line-height: 20px; color: var(--ink-2); }
+  .connect .step { border: 0; }
+
+  /* The board. Every plan has the same body, the same left and right edge and the same dial. */
+  .board { display: flex; flex-direction: column; padding-bottom: 16px; }
+  .closest { flex: 1 0 auto; display: flex; flex-direction: column; padding-top: 32px; }
+  .closest .section-head { align-items: end; }
+  .closest .section-title { flex-wrap: wrap; row-gap: 2px; }
+  .closest .sub { flex-basis: 100%; margin: 0; }
+  .closest .kit-table { margin-top: 12px; }
+  .closest .kit-table tbody th { color: var(--ink); }
+  .closest .kit-table :is(tbody th, td:nth-child(2)) { white-space: nowrap; }
+  .lanes { --who: 128px; --far: 172px; flex: 1 0 auto; display: flex; flex-direction: column; max-height: calc(28px + var(--plans) * 193px); margin: 12px -12px 0; }
+  .lanes ul { flex: 1 0 auto; display: grid; }
+  .scale, .near { position: relative; border-radius: 10px; display: grid; grid-template-columns: var(--who) var(--far) minmax(0, 1fr); align-items: center; padding: 0 12px; }
+  .near { min-height: 144px; } /* so a price stays clear of the words over it */
+  .near.unpriced { min-height: 108px; }
+  .scale { flex: none; align-items: start; height: 28px; color: var(--ink-2); }
+  .scale > :first-child { grid-column: 2; }
+  /* One entry line runs down through every plan. */
+  .scale::after, .near::before { content: ""; position: absolute; inset-block: 0; width: 1px; margin-left: -0.5px; background: var(--mark);
+    left: calc(12px + var(--who) + var(--far) + (100% - 24px - var(--who) - var(--far)) * var(--entry)); }
+  .scale::after { top: 24px; }
+  .near > * { position: relative; }
+  .near > .who, .near > .far { box-sizing: border-box; height: 132px; padding: 40px 12px 0 0; color: var(--ink-2); position: static; }
+  .far b, .near .ticker { display: block; font-weight: 600; color: var(--ink); }
+  .far b { margin-top: -2px; font-size: var(--t-title); line-height: 24px; letter-spacing: -0.012em; }
+  .near:has(.flag .note) .far p:not(.src) { display: none; } /* past an end, the price says it */
+  .near .ticker { min-width: 0; font-size: var(--t-symbol); line-height: 20px; letter-spacing: -0.005em; }
+  .near:has(.from) .far .src { display: none; } /* the rail drops its source and age when they don't fit beside the price */
+  .near .blocked { gap: 5px; margin-top: 2px; }
+  .near .blocked .i { width: 15px; height: 15px; stroke-width: 2; }
+  .near.unpriced > .who, .near.unpriced > .far { height: 96px; padding-top: 14px; }
+  .unpriced .far b { margin: 0; font-size: var(--t-symbol); line-height: 20px; letter-spacing: 0; color: var(--ink-2); }
+  /* The whole row opens its plan. */
+  .near .ticker.open::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: 10px; }
+  .near .ticker.open[data-pressed] { transform: none; opacity: 1; }
+  .near .ticker.open[data-focus-visible] { outline: none; }
+  .near .ticker.open[data-focus-visible]::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .near:has(.open):hover { --content: var(--hover); background: var(--hover); }
+
+  .disclaimer { margin-top: auto; padding-top: 16px; font-size: var(--body); }
+
+  @container board (min-width: 860px) { .closest .kit-table { white-space: nowrap; } }
+  @container board (min-width: 1040px) { .closest .kit-table { font-size: var(--body); } }
+  @container board (max-width: 780px) {
+    .posture { gap: 32px; }
+    .kit-band { grid-template-columns: minmax(0, 1fr) 12px; }
+    .kit-now .pv, .kit-dates { display: none; } /* the sentence beside it says it */
+    .lanes { --who: 120px; --far: 100px; }
+  }
+  @container panel (max-width: 340px) {
+    .need { min-height: 92px; }
+    .need .mark { margin: 0; }
+    .need .who { grid-column: 2 / -1; min-height: 20px; }
+    .need .what { display: contents; }
+    .need .what > :first-child { grid-area: 2 / 2 / 3 / -1; }
+    .need .src { grid-area: 3 / 2; white-space: normal; }
+    .need > .action { grid-area: 3 / 3; }
+    .need > .action ~ .meta { grid-row: 4; }
+    .seen .rate:has(.why) { grid-row: 3; }
+    .seen { margin-bottom: 8px; }
+    .seen .unread { line-height: 20px; }
+    .seen .src, .seen .rate { grid-area: 2 / 2 / 3 / -1; justify-self: start; }
+    .seen:has(.rate) .src, .seen .rate { margin: -2px 0; min-height: 28px; align-content: center; } /* the buttons' room, under the words */
+  }
+  @container board (max-width: 560px) {
+    .posture { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .verdict h1, .verdict .ghost, .level { white-space: normal; }
+    .lanes { --who: 50%; --far: 50%; max-height: none; }
+    .scale > :first-child, .scale::after, .near::before { display: none; }
+    .scale, .near { grid-template-columns: 1fr 1fr; align-items: start; }
+    .price-scale, .price-rail { grid-column: 1 / -1; }
+    .near { padding-bottom: 16px; }
+    .near > .who, .near > .far { height: auto; padding-top: 12px; }
+  }
+}
+/* No room for two columns: what needs you, then the board. */
+@media (max-width: 900px) {
+  .content .today.today-approach { --pad: 20px; grid-template: none / minmax(0, 1fr); }
+  .today-approach .side-panel { grid-area: auto; position: static; height: auto; margin-top: 24px; padding: 24px var(--pad); }
+}

@@ -96,7 +96,7 @@ describe.each(views)("%s", (_, a) => {
     frames.forEach((f, k) => {
       expect(f.querySelector(".label")!.textContent).toContain(a.charts![k].title);
       expect(f.textContent).toContain("AI off");
-      if (a.charts![k].state !== "empty") expect(within(f as HTMLElement).getByRole("button", { name: "Show as table" })).toBeTruthy();
+      if (a.charts![k].state !== "empty") expect(within(f as HTMLElement).getByRole("button", { name: /^Show as table/ })).toBeTruthy();
       else expect(f.textContent).toContain(a.charts![k].state_text);
     });
     expect(el.textContent).toContain("Analysis and education, not financial advice.");
@@ -118,7 +118,7 @@ describe.each(views)("%s", (_, a) => {
     }
     for (const c of el.querySelectorAll("button.mk-cell")) expect(c.getAttribute("title")).toMatch(/ · .+ · \d+[smhd]$/);
     for (const f of el.querySelectorAll<HTMLElement>(".kit-frame")) {
-      const show = within(f).queryByRole("button", { name: "Show as table" });
+      const show = within(f).queryByRole("button", { name: /^Show as table/ });
       if (!show) continue;
       fireEvent.click(show);
       const heads = [...f.querySelectorAll("th")].map((h) => h.textContent);
