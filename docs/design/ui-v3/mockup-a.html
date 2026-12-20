@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Powerhouse UI v3, direction A: Gauge</title>
+<!--
+  Direction A, "Gauge". Fixture-data prototype: reuse the ideas and the CSS, not the data.
+  ?screen=today|plan|rail   ?theme=light|dark (absent: follows the system)
+  rail is the specimen sheet: every state of the proximity rail, with synthetic prices. Not a screen of the app.
+
+  Contrast, WCAG 2 ratios, light then dark:
+    Text (4.5 needed)
+      Ink on content                     16.83  15.63
+      Secondary text on content           5.88   6.61
+      Ink on hovered row                 15.46  13.87
+      Secondary text on hovered row       5.40   5.87
+      Ink on sidebar                     15.46  16.61
+      Secondary text on sidebar           5.40   7.03
+      Ink on selected place              12.96  13.16
+      Ink on quiet button                14.66  12.94
+      Secondary text on quiet button      5.13   5.48
+      White on filled button              5.27   5.51
+      Link on content                     5.80   7.79
+      Red on content                      5.38   6.03
+      Red on hovered row                  4.94   5.36
+      Positive change on content          4.99   6.27
+      Negative change on content          8.53   5.29
+      Secondary text on Ahead column      5.40   5.87
+      Ink on thesis block                15.46  12.80
+    Marks (3 needed)
+      Live marker on content              4.02   6.01
+      Live marker on channel              3.05   4.13
+      Zone edge on content                5.00   8.24
+      Zone edge on zone                   3.13   3.08
+      Gap bar on channel                  3.80   5.66
+      Unlit zone outline on content       4.15   5.22
+      Stop post on content               16.83  15.63
+      Target post on content              5.07   6.61
+      R mark and range on content         4.15   5.22
+      Range on chart zone                 3.30   3.26
+      Close line on chart zone           13.36   9.77
+      Chart zone edge on chart zone       3.97   5.15
+      Chart zone edge on content          5.00   8.24
+      Stale hatch on content              3.62   5.22
+      Breach icon on content              5.38   6.03
+      Focus ring on sidebar               3.69   6.39
+    Soft fills (shape, edges or words carry these)
+      Zone on content                     1.60   2.67
+      Zone on channel                     1.21   1.84
+      Channel on content                  1.32   1.46
+      Chart zone on content               1.26   1.60
+      Posture step on content             1.18   1.19
+      Current posture step on content     1.48   1.93
+      Fog at its densest on content       1.65   1.93
+
+  The signed pair moved from the brief's #0a7d74/#9a3b74 and #4fd1c5/#e58bc0: the palette validator fails those
+  (deutan difference 2.4 light, 3.4 dark; 8 is the target). #0a7f5e/#7e2384 and #2eb184/#c070d6 score 14.0 and 12.8.
+
+  Where the fixtures disagree or fall short:
+  - The today fixture says "was cash priority Mon". The posture series changes state on 17 Nov and only lifts the
+    ceiling, 40% to 60%, on 24 Nov. The band shows the series; the sentence is left out.
+  - Today's closest list has no ATR, no zone prices and no distance. measure() derives them from the plan and the
+    rail fractions; the app should get them from the core.
+
+  Icons: Lucide 1.8.0 (https://lucide.dev), ISC License.
+  Copyright (c) 2026 Lucide Icons and Contributors. Permission to use, copy, modify, and/or
+  distribute this software for any purpose with or without fee is hereby granted, provided
+  that the above copyright notice and this permission notice appear in all copies.
+  THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS
+  SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL
+  THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY
+  DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF
+  CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE
+  OR PERFORMANCE OF THIS SOFTWARE.
+  Some Lucide icons derive from Feather, MIT License, Copyright (c) 2013-present Cole Bemis.
+  Drawn at 16 px, so the 2-unit stroke is 1.33 px, the stem weight of 13 px system text.
+-->
+<style>
+:root {
+  color-scheme: light dark;
+  --content: light-dark(#ffffff, #1c1c1e);
+  --side: light-dark(#f5f5f7, #161617);      /* dark: the sidebar recedes, the dial comes forward */
+  --raised: light-dark(#f5f5f7, #2c2c2e);
+  --ink: light-dark(#1d1d1f, #f5f5f7);
+  --ink-2: light-dark(#646469, #a1a1a6);
+  --hairline: light-dark(#d2d2d7, #3a3a3c);
+  --accent: light-dark(#007aff, #409cff);     /* a live price, and focus. Nothing else. */
+  --link: light-dark(#0062cc, #6cb4ff);       /* blue text */
+  --fill: light-dark(#0068d9, #0a66cf);       /* the one filled button, white text */
+  --critical: light-dark(#d70015, #ff6961);
+  --up: light-dark(#0a7f5e, #2eb184);         /* signed pair: changes and results, always with the sign */
+  --down: light-dark(#7e2384, #c070d6);
+  /* The rail. In dark the entry zone and the price hold the light, like lume; posts and channel step back. */
+  --channel: light-dark(#e0e0e5, #38383b);
+  --zone: light-dark(#a9d0ff, #28619f);
+  --edge: light-dark(#1f6fcc, #7db8ff);       /* the zone's two limits, and the gap still to close */
+  --shut: light-dark(#7c7c81, #8e8e93);       /* an unlit zone: blocked, or no price to light it */
+  --post: light-dark(#1d1d1f, #f5f5f7);
+  --post-2: light-dark(#6e6e73, #a1a1a6);
+  --mark: light-dark(#7c7c81, #8e8e93);       /* daily ranges, R marks, event glyph ties */
+  --plot-zone: light-dark(#d4e7ff, #24405f);
+  --step: light-dark(#ececef, #2a2a2c);
+  --step-now: light-dark(#d4d4da, #4a4a4e);
+  --hover: light-dark(#f5f5f7, #262628);
+  --hatch: light-dark(#86868b, #8e8e93);
+  --fog: light-dark(#c9c9cf, #4a4a4e);
+  --spring: linear(0, 0.035, 0.116, 0.218, 0.325, 0.428, 0.522, 0.605, 0.677, 0.737, 0.788, 0.83, 0.864, 0.892, 0.914, 0.932, 0.947, 0.958, 0.967, 0.974, 0.98, 0.984, 0.988, 0.991, 0.993, 0.994, 0.996, 0.997, 0.997, 0.998, 0.998, 0.999, 1);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--content); color: var(--ink);
+  font: 13px/20px system-ui, -apple-system, "Segoe UI Variable Text", sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+h1, h2, p, ul, dl, dd { margin: 0; padding: 0; font-weight: inherit; font-size: inherit; }
+ul { list-style: none; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.i { width: 16px; height: 16px; flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.two { color: var(--ink-2); }
+.red { color: var(--critical); }
+.src { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; line-height: 16px; color: var(--ink-2); white-space: nowrap; }
+.ring { width: 10px; height: 10px; flex: none; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 1.75; stroke: var(--hairline); }
+.ring .on { stroke: var(--ink-2); }
+
+/* ---- Frame ---- */
+.shell { display: grid; grid-template-columns: 208px minmax(0, 1fr); min-height: 100vh; }
+.side { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; padding: 16px 8px; background: var(--side); border-right: 1px solid var(--hairline); }
+.side ul + ul { margin-top: 24px; }
+.loc { display: flex; align-items: center; gap: 12px; width: 100%; height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; text-align: left; }
+.loc .i { color: var(--ink-2); }
+.loc:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.loc[aria-current] { background: color-mix(in srgb, var(--ink) 9%, transparent); font-weight: 600; }
+.loc[aria-current] .i { color: var(--ink); stroke-width: 2.4; }
+.loc .n { margin-left: auto; color: var(--ink-2); font-weight: 400; }
+.loc[aria-current] .n { color: var(--ink); }
+.loc kbd { margin-left: auto; font: inherit; color: var(--ink-2); }
+.side .foot { margin-top: auto; padding-top: 24px; }
+.side .foot p { padding: 12px 12px 0; color: var(--ink-2); line-height: 18px; text-wrap: balance; }
+main { min-width: 0; overflow-x: clip; padding: 32px clamp(32px, 3.2vw, 56px) 48px; }
+.col { max-width: 1280px; margin: 0 auto; }
+.plan .col { max-width: 1600px; }
+section { margin-top: 32px; }
+h2 { display: flex; align-items: baseline; gap: 8px; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.2px; }
+h2 .n { font-weight: 400; color: var(--ink-2); }
+h2 .sub { margin-left: 8px; font-size: 13px; line-height: 20px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: color-mix(in srgb, var(--ink) 7%, var(--content)); color: var(--ink); font-weight: 500; white-space: nowrap; }
+.btn:hover { background: color-mix(in srgb, var(--ink) 12%, var(--content)); }
+.btn:active { background: color-mix(in srgb, var(--ink) 17%, var(--content)); }
+.btn.go { background: var(--fill); color: #fff; }
+.btn.go:hover { background: color-mix(in srgb, var(--fill) 88%, #000); }
+.btn.bare { background: none; padding: 0 8px; color: var(--ink-2); }
+.btn.bare:hover, .btn.bare[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+.btn kbd { font: inherit; color: var(--ink-2); }
+.link { border: 0; background: none; padding: 4px 0; color: var(--link); display: inline-flex; align-items: center; gap: 4px; }
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- Today. One right column, 136 px, for the ceiling, the buttons and the distances;
+        one scale column for the band, the events and the rails. ---- */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 136px; column-gap: 24px; align-items: end; }
+.hero h1 { grid-column: 1 / -1; font-size: 40px; line-height: 48px; font-weight: 700; letter-spacing: -0.9px; }
+.hero .but { grid-column: 1 / -1; font-size: 15px; line-height: 24px; }
+.hero .but a { font-weight: 600; text-decoration: underline; text-decoration-color: var(--mark); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.hero .by { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; color: var(--ink-2); }
+.band { --h: 68px; position: relative; margin-top: 8px; height: calc(var(--h) + 24px); }
+.band svg { position: absolute; left: 0; top: 0; width: 100%; height: var(--h); overflow: visible; }
+.band .line { fill: none; stroke: var(--mark); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.band .line.now { stroke: var(--ink); stroke-width: 2.5; }
+.band .pc { position: absolute; transform: translateY(-100%); padding: 0 0 1px 4px; color: var(--ink-2); pointer-events: none; }
+.band .pc:first-of-type { padding-left: 0; }
+.seg { position: absolute; top: 0; height: 100%; padding: 0; border: 0; background: none; text-align: left; color: var(--ink-2); }
+.seg span { position: absolute; left: 0; bottom: 0; white-space: nowrap; }
+.seg:hover { background: linear-gradient(color-mix(in srgb, var(--ink) 5%, transparent) var(--h), transparent 0); }
+.seg:hover span, .seg.now { color: var(--ink); }
+.seg:focus-visible { border-radius: 2px; }
+/* The ceiling is the band's reading: it sits at the level of the last step. */
+.ceiling { position: relative; align-self: stretch; margin-top: 8px; --h: 68px; }
+.ceiling b { position: absolute; left: 0; top: calc(var(--h) * var(--at)); transform: translateY(-50%); font-size: 40px; line-height: 48px; font-weight: 700; letter-spacing: -1.2px; }
+.dot { position: absolute; width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: var(--content); border: 2.5px solid var(--ink); pointer-events: none; }
+
+.rows { margin: 8px -12px 0; }
+.need, .near, .since { display: grid; grid-template-columns: 16px 132px minmax(0, 1fr) 136px; column-gap: 12px; align-items: center; padding: 0 12px; border-radius: 8px; }
+.need { min-height: 36px; }
+.need:hover, .need:focus-within, .near:hover { background: var(--hover); }
+.sym { font-size: 15px; font-weight: 600; letter-spacing: -0.1px; white-space: nowrap; }
+/* Source and age follow the sentence; the spare width falls after them, not in the middle of it. */
+.facts3 { display: grid; grid-template-columns: minmax(0, 328px) 80px 40px; column-gap: 12px; align-items: center; min-width: 0; }
+.what { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.need.act .what { font-weight: 600; }
+.need .btn { width: 100%; padding: 0 8px; }
+.rate { display: flex; gap: 4px; margin: 0 0 0 auto; opacity: 0; }
+.need .rate .btn { width: auto; }
+.need:hover .rate, .need:focus-within .rate { opacity: 1; }
+@media (hover: none) { .rate { opacity: 1; } }
+
+/* ---- The rail. Stop at 0, target at 1, the same two edges on every row. ----
+   One channel, one zone taller than it, two posts, one marker. The zone is lit only while a price can
+   still reach it and no gate is in the way; otherwise it is an outline. The bar inside the channel is the gap
+   between the price and the zone: the figure at the right, drawn. */
+.near { padding-top: 6px; padding-bottom: 6px; }
+.near:hover { --content: light-dark(#f5f5f7, #262628); }
+.near > .i { transform: translateY(-10px); }
+.near .sym small { font-size: 13px; font-weight: 500; letter-spacing: 0; margin-left: 8px; }
+.near .gap { white-space: nowrap; }
+.near .gap b { display: block; font-size: 15px; font-weight: 600; }
+.rail { --y: 10px; position: relative; display: block; margin-right: 12px; container-type: inline-size; }
+.flag { position: relative; display: block; height: 22px; }
+.flag > .v { position: absolute; left: calc(var(--p) + 10px); bottom: 2px; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.rail.flip .flag > .v { left: auto; right: calc(100% - var(--p) + 10px); flex-direction: row-reverse; }
+.rail.none .flag > .v { left: 0; }
+.flag b { font-size: 15px; line-height: 20px; font-weight: 600; }
+.flag .r { position: absolute; bottom: 1px; transform: translateX(-50%); color: var(--ink-2); }
+.dial { display: block; width: 100%; height: 20px; overflow: visible; }
+.dial .ch { fill: var(--channel); }
+.dial .zn { fill: var(--zone); }
+.dial .ze { stroke: var(--edge); stroke-width: 1.5; }
+.dial .zn.off { fill: var(--content); }
+.dial .zt { stroke: var(--shut); stroke-width: 1.5; }
+.dial .ze.off { stroke: var(--shut); }
+.dial .t { stroke: var(--mark); stroke-width: 1.5; }
+.dial .stop { stroke: var(--post); stroke-width: 3; }
+.dial .tgt { stroke: var(--post-2); stroke-width: 1.5; }
+.still { position: absolute; top: calc(22px + var(--y) - 1px); height: 2px; background: var(--edge); animation: arrive 300ms 500ms ease-out both; }
+/* The hand: as wide as the rail, so translateX(p) puts it at p of the rail, and only it moves. */
+.hand { position: absolute; left: 0; right: 0; top: 2px; transform: translateX(var(--p)); pointer-events: none; animation: sweep 900ms var(--spring); transition: transform 300ms var(--spring); }
+.hand svg { display: block; width: 1px; height: 42px; overflow: visible; }
+.hand line { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.hand circle, .hand rect { fill: var(--accent); stroke: var(--content); stroke-width: 2; }
+.hand.record line { stroke: var(--ink); }                 /* a price on the record: hollow, and not blue */
+.hand.record circle { fill: var(--content); stroke: var(--ink); stroke-width: 2.5; }
+.hand.past line { stroke: var(--critical); } .hand.past rect { fill: var(--critical); }
+.hand.done line { stroke: var(--ink); } .hand.done rect { fill: var(--ink); }
+@keyframes sweep { from { transform: translateX(0); } }
+@keyframes arrive { from { opacity: 0; } }
+.nums { position: relative; display: block; height: 20px; color: var(--ink-2); }
+.nums span { position: absolute; top: 0; white-space: nowrap; }
+.nums b { font-weight: 500; color: var(--ink); } .nums i { font-style: normal; margin-right: 4px; }
+.nums .e, .nums .m { transform: translateX(-50%); }
+.nums .end { right: 0; }
+@container (max-width: 600px) { .nums .s i, .nums .end i { display: none; } }  /* the posts already say which is which */
+/* The plan page: the same instrument, one size up; the 28 px price rides the hand. */
+.rail.lg { --y: 16px; margin: 0; }
+.rail.lg .flag { height: 52px; }
+.rail.lg .flag > .v { left: calc(var(--p) + 14px); align-items: center; gap: 16px; bottom: 8px; }
+.rail.lg .flag b { font-size: 28px; line-height: 36px; letter-spacing: -0.6px; }
+.rail.lg .flag em { display: grid; font-style: normal; line-height: 20px; }
+.rail.lg .flag .r { bottom: 2px; }
+.rail.lg .flag .g { font-weight: 600; color: var(--ink); }
+.rail.lg .dial { height: 32px; }
+.rail.lg .still { top: calc(52px + var(--y) - 1.5px); height: 3px; }
+.rail.lg .hand svg { height: 82px; }
+.rail.lg .nums { margin-top: 2px; }
+.rail.lg .nums b { font-weight: 400; color: inherit; }
+
+.since { min-height: 32px; }
+.feeds { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 32px; margin-top: 32px; }
+.feeds > span { display: inline-flex; align-items: center; gap: 8px; }
+
+/* ---- Plan ---- */
+.bar { display: flex; align-items: center; gap: 8px; height: 28px; margin-top: -8px; }
+.bar .link { margin-right: auto; }
+.name { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin: 12px 0 8px; }
+.name h1 { font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -0.5px; }
+.name .two { white-space: nowrap; }
+.facts { display: flex; gap: 32px; }
+.facts dt { color: var(--ink-2); white-space: nowrap; }
+.facts dd { font-weight: 500; white-space: nowrap; }
+.up { color: var(--up); font-weight: 600; }
+.down { color: var(--down); font-weight: 600; }
+.chead { display: flex; align-items: baseline; gap: 16px; }
+.chead .link { margin-left: auto; }
+.plot { position: relative; margin-top: 12px; }
+.plot svg.m { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.plot .grid { stroke: var(--hairline); stroke-width: 1; opacity: .6; }
+.plot .rng { stroke: var(--mark); stroke-width: 1; }
+.plot .cl { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.plot .zn { fill: var(--plot-zone); }
+.plot .ze { stroke: var(--edge); stroke-width: 1; }
+.plot .ahead { fill: var(--hover); }
+.plot .stop { stroke: var(--post); stroke-width: 2; }
+.plot .target { stroke: var(--post-2); stroke-width: 1.5; }
+.plot .inval { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 1 5; stroke-linecap: round; }
+.plot .last { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 2 3; }
+.plot .lead { stroke: var(--mark); stroke-width: 1; fill: none; }
+.plot .x { stroke: var(--ink-2); stroke-width: 1; }
+.lv, .xt { position: absolute; white-space: nowrap; line-height: 20px; }
+.lv { transform: translateY(-50%); color: var(--ink-2); }
+.lv b { font-weight: 600; color: var(--ink); margin-right: 8px; }
+.xt { transform: translateX(-50%); color: var(--ink-2); }
+.hit { position: absolute; left: 0; top: 0; cursor: crosshair; }
+.ev { position: absolute; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 28px; min-width: 28px; padding: 0 6px; border: 0; border-radius: 7px; background: none; transform: translateX(-50%); color: var(--ink-2); }
+.ev:hover, .ev:focus-visible { background: var(--raised); color: var(--ink); }
+.tbl { max-height: 480px; overflow: auto; margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; }
+th { position: sticky; top: 0; background: var(--content); text-align: left; font-weight: 500; color: var(--ink-2); }
+th, td { padding: 4px 16px 4px 0; border-bottom: 1px solid var(--hairline); }
+.two-up { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 48px; }
+.log { margin-top: 8px; }
+.log li { display: grid; grid-template-columns: 16px 88px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; min-height: 32px; }
+.log .i { color: var(--ink-2); }
+.text { margin: 12px 0 0; padding: 16px; border-radius: 10px; background: var(--raised); font: 13px/22px ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; }
+
+.insp { display: none; }
+.shell.open { grid-template-columns: 208px minmax(0, 1fr) 280px; }
+.open .insp { display: block; position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 24px 16px; border-left: 1px solid var(--hairline); }
+.insp dl { margin-top: 12px; display: grid; gap: 12px; }
+.insp dt { color: var(--ink-2); }
+
+.tip { position: fixed; z-index: 9; max-width: 320px; padding: 8px 12px; border-radius: 8px; background: var(--content); color: var(--ink); box-shadow: 0 0 0 1px var(--hairline), 0 8px 24px rgb(0 0 0 / .16); pointer-events: none; white-space: pre-line; }
+.tip[hidden] { display: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 1240px) {
+  .shell.open { grid-template-columns: 208px minmax(0, 1fr); }
+  .open .insp { position: fixed; right: 0; width: 280px; background: var(--content); box-shadow: -8px 0 24px rgb(0 0 0 / .16); }
+  .facts { gap: 24px; }
+  .two-up { gap: 32px; }
+  .wide { display: none; }
+}
+.open .wide { display: none; }
+/* A short window keeps all four rails on screen: the space above them gives first. */
+@media (max-height: 840px) {
+  main { padding-top: 20px; }
+  .today section { margin-top: 20px; }
+  .today .rows { margin-top: 4px; }
+  .need { min-height: 32px; }
+  .band, .ceiling { --h: 52px; }
+  .near { padding-top: 2px; padding-bottom: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { .hand, .still { animation: none; transition: none; } }
+@media (prefers-contrast: more) { :root { --ink-2: var(--ink); --mark: var(--ink); --channel: var(--mark); --hairline: light-dark(#86868b, #8e8e93); } }
+@media (forced-colors: active) {
+  .dial .ch { fill: Canvas; stroke: CanvasText; }
+  .dial .zn, .hand circle, .hand rect { fill: Highlight; } .hand line { stroke: Highlight; } .still { background: Highlight; }
+  .dial .zn.off { fill: Canvas; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.5" height="5" style="fill:var(--hatch)"/></pattern><linearGradient id="fog"><stop offset="0" style="stop-color:var(--fog);stop-opacity:0.15"/><stop offset="0.12" style="stop-color:var(--fog);stop-opacity:0.9"/><stop offset="0.3" style="stop-color:var(--fog);stop-opacity:0.45"/><stop offset="0.48" style="stop-color:var(--fog);stop-opacity:1"/><stop offset="0.66" style="stop-color:var(--fog);stop-opacity:0.35"/><stop offset="0.84" style="stop-color:var(--fog);stop-opacity:0.8"/><stop offset="1" style="stop-color:var(--fog);stop-opacity:0.1"/></linearGradient></defs>
+<symbol id="today" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+<symbol id="plans" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></symbol>
+<symbol id="ideas" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></symbol>
+<symbol id="holdings" viewBox="0 0 24 24"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/></symbol>
+<symbol id="events" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></symbol>
+<symbol id="journal" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+<symbol id="analysis" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></symbol>
+<symbol id="review" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+<symbol id="practice" viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol>
+<symbol id="health" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/><path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/></symbol>
+<symbol id="keys" viewBox="0 0 24 24"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol>
+<symbol id="breach" viewBox="0 0 24 24"><path style="fill:var(--critical);stroke:var(--critical)" d="M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z"/><path style="stroke:var(--content)" d="M12 16h.01"/><path style="stroke:var(--content)" d="M12 8v4"/></symbol>
+<symbol id="stop" viewBox="0 0 24 24"><path d="M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z"/><path d="M12 16h.01"/><path d="M12 8v4"/></symbol>
+<symbol id="near" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></symbol>
+<symbol id="eod" viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></symbol>
+<symbol id="gate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M4.929 4.929 19.07 19.071"/></symbol>
+<symbol id="panel" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol id="halt" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></symbol>
+<symbol id="filing" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+<symbol id="pen" viewBox="0 0 24 24"><path d="M13 21h8"/><path d="m15 5 4 4"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></symbol>
+<symbol id="checks" viewBox="0 0 24 24"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></symbol>
+<symbol id="override" viewBox="0 0 24 24"><path d="m2 2 20 20"/><path d="M5 5a1 1 0 0 0-1 1v7c0 5 3.5 7.5 7.67 8.94a1 1 0 0 0 .67.01c2.35-.82 4.48-1.97 5.9-3.71"/><path d="M9.309 3.652A12.252 12.252 0 0 0 11.24 2.28a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1v7a9.784 9.784 0 0 1-.08 1.264"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+<symbol id="flag" viewBox="0 0 24 24"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></symbol>
+<symbol id="layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol>
+</svg>
+<div class="shell" id="shell"></div>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<script>
+const D = {"today":{"mode":{"label":"RUN","words":"Running"},"verdict":{"text":"New entries allowed.","rule":"by your posture rule","record":"held 67% at this level, n 30","change":"Net exposure up to 60% · was cash priority Mon","inputs":"5 of 5 inputs","age":"1h"},"needs_you":[{"id":"alert:5","glyph":"◉","text":"AAPL · stop breached at 189.4","source":"Finnhub","age":"4s","row":"J-5","ack":true},{"id":"alert:4","glyph":"!","text":"NVDA · near your entry","source":"Finnhub","age":"2m","row":"J-4","ack":true,"rating":null},{"id":"eod:2026-11-30","glyph":"!","text":"End of day · Mon 30 Nov · 3 questions","source":"your journal","age":"17h","row":"16:15 sheet","ack":false},{"id":"gate:P-12","glyph":"✕","text":"NVDA · P-12 · discipline gate · max entries per session reached","source":"rule check","age":"30m","row":"J-34","ack":false},{"id":"gate:P-14","glyph":"✕","text":"TSLA · P-14 · earnings gate · reports Thu 03 Dec · 2 trading days","source":"rule check","age":"30m","row":"J-35","ack":false}],"closest":[{"plan_id":"P-12","symbol":"NVDA","side":"LONG","stop":137.8,"entry":141.2,"target":146.5,"price":{"value":141.88,"text":"141.88","source":"Finnhub","age":"4s","ring":0.067,"stale":false,"blind":false},"rail":{"pos":0.469,"entry_lo":0.3103,"entry_hi":0.3908}},{"plan_id":"P-11","symbol":"BTC-USD","side":"LONG","stop":93000.0,"entry":96000.0,"target":100000.0,"price":{"value":96500.0,"text":"96,500.00","source":"Coinbase","age":"3s","ring":0.1,"stale":false,"blind":false},"rail":{"pos":0.5,"entry_lo":0.2857,"entry_hi":0.4286}},{"plan_id":"P-13","symbol":"ETH-USD","side":"SHORT","stop":3700.0,"entry":3600.0,"target":null,"price":{"value":null,"text":"stale 41s","source":"Coinbase","age":"41s","ring":1.0,"stale":true,"blind":false},"rail":{"pos":null,"entry_lo":0.5,"entry_hi":0.5}},{"plan_id":"P-14","symbol":"TSLA","side":"SHORT","stop":258.0,"entry":250.0,"target":230.0,"price":{"value":null,"text":"no price source","source":"Finnhub","age":"never","ring":1.0,"stale":false,"blind":false},"rail":{"pos":null,"entry_lo":0.2143,"entry_hi":0.2857}}],"feeds":[{"feed":"Coinbase","state":"ok","age":"5s","ring":0.008},{"feed":"Kraken","state":"ok","age":"7s","ring":0.012},{"feed":"Finnhub","state":"ok","age":"6s","ring":0.02},{"feed":"Nasdaq halts","state":"ok","age":"42s","ring":0.233}],"disclaimer":"Analysis and education, not financial advice."},"posture":{"t":["2026-07-27","2026-07-28","2026-07-29","2026-07-30","2026-07-31","2026-08-03","2026-08-04","2026-08-05","2026-08-06","2026-08-07","2026-08-10","2026-08-11","2026-08-12","2026-08-13","2026-08-14","2026-08-17","2026-08-18","2026-08-19","2026-08-20","2026-08-21","2026-08-24","2026-08-25","2026-08-26","2026-08-27","2026-08-28","2026-08-31","2026-09-01","2026-09-02","2026-09-03","2026-09-04","2026-09-08","2026-09-09","2026-09-10","2026-09-11","2026-09-14","2026-09-15","2026-09-16","2026-09-17","2026-09-18","2026-09-21","2026-09-22","2026-09-23","2026-09-24","2026-09-25","2026-09-28","2026-09-29","2026-09-30","2026-10-01","2026-10-02","2026-10-05","2026-10-06","2026-10-07","2026-10-08","2026-10-09","2026-10-12","2026-10-13","2026-10-14","2026-10-15","2026-10-16","2026-10-19","2026-10-20","2026-10-21","2026-10-22","2026-10-23","2026-10-26","2026-10-27","2026-10-28","2026-10-29","2026-10-30","2026-11-02","2026-11-03","2026-11-04","2026-11-05","2026-11-06","2026-11-09","2026-11-10","2026-11-11","2026-11-12","2026-11-13","2026-11-16","2026-11-17","2026-11-18","2026-11-19","2026-11-20","2026-11-23","2026-11-24","2026-11-25","2026-11-27","2026-11-30","2026-12-01"],"v":[20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,20,20,20,20,20,20,20,20,20,20,40,40,40,40,40,60,60,60,60,60],"words":["cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","cash priority","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed","new entries allowed"],"flips":[{"t":"2026-08-24","label":"Cash priority to new entries allowed · ▲ 20% to 60%","ref":"J-21"},{"t":"2026-10-06","label":"New entries allowed to cash priority · ▼ 60% to 30%","ref":"J-51"},{"t":"2026-11-17","label":"Cash priority to new entries allowed · ▲ 20% to 40%","ref":"J-81"}]},"plan":{"as_of":"2026-12-01T14:42:00+00:00","plan":{"id":"P-0201","symbol":"BTC-USD","side":"LONG","stage":"watching","version":2,"written":"2026-11-20T21:10:00+00:00","edited":1,"updated":"2026-11-30T21:10:00+00:00","expires":"2026-12-10","thesis":"Synthetic thesis: a base under the zone."},"levels":[{"kind":"entry_zone","lo":60500.0,"hi":61200.0},{"kind":"stop","value":58800.0},{"kind":"target","value":66000.0},{"kind":"invalidation","value":58000.0}],"rail":{"pos":null,"entry_lo":0.2361,"entry_hi":0.3333,"atr":406.214939,"atr_src":"coinbase"},"sources":{"coinbase":{"label":"Coinbase","feed":"your tape, daily bars from ticks by UTC day","age":"37m","limit":"1 day","ring":0.018},"kraken":{"label":"Kraken","feed":"your tape, daily bars from ticks by UTC day","age":"11d","limit":"1 day","ring":1.0},"halts":{"label":"Nasdaq halts","feed":"halts list","age":"11d","limit":null,"ring":1.0},"journal":{"label":"your journal","feed":"plan versions, rule checks, overrides","age":"1h","limit":null,"ring":1.0},"edgar":{"label":"SEC EDGAR","feed":"current filings","age":"6d","limit":null,"ring":1.0},"finnhub_cal":{"label":"Finnhub","feed":"earnings calendar","age":"1d","limit":null,"ring":1.0},"plan":{"label":"your plan P-0201, version 2","feed":"plans.yaml","age":"17h","limit":null,"ring":1.0}},"price":{"t":["2026-08-04","2026-08-05","2026-08-06","2026-08-07","2026-08-08","2026-08-09","2026-08-10","2026-08-11","2026-08-12","2026-08-13","2026-08-14","2026-08-15","2026-08-16","2026-08-17","2026-08-18","2026-08-19","2026-08-20","2026-08-21","2026-08-22","2026-08-23","2026-08-24","2026-08-25","2026-08-26","2026-08-27","2026-08-28","2026-08-29","2026-08-30","2026-08-31","2026-09-01","2026-09-02","2026-09-03","2026-09-04","2026-09-05","2026-09-06","2026-09-07","2026-09-08","2026-09-09","2026-09-10","2026-09-11","2026-09-12","2026-09-13","2026-09-14","2026-09-15","2026-09-16","2026-09-17","2026-09-18","2026-09-19","2026-09-20","2026-09-21","2026-09-22","2026-09-23","2026-09-24","2026-09-25","2026-09-26","2026-09-27","2026-09-28","2026-09-29","2026-09-30","2026-10-01","2026-10-02","2026-10-03","2026-10-04","2026-10-05","2026-10-06","2026-10-07","2026-10-08","2026-10-09","2026-10-10","2026-10-11","2026-10-12","2026-10-13","2026-10-14","2026-10-15","2026-10-16","2026-10-17","2026-10-18","2026-10-19","2026-10-20","2026-10-21","2026-10-22","2026-10-23","2026-10-24","2026-10-25","2026-10-26","2026-10-27","2026-10-28","2026-10-29","2026-10-30","2026-10-31","2026-11-01","2026-11-02","2026-11-03","2026-11-04","2026-11-05","2026-11-06","2026-11-07","2026-11-08","2026-11-09","2026-11-10","2026-11-11","2026-11-12","2026-11-13","2026-11-14","2026-11-15","2026-11-16","2026-11-17","2026-11-18","2026-11-19","2026-11-20","2026-11-21","2026-11-22","2026-11-23","2026-11-24","2026-11-25","2026-11-26","2026-11-27","2026-11-28","2026-11-29","2026-11-30","2026-12-01"],"h":[61208.46,61306.29,61465.94,61550.0,61783.11,61896.39,61695.31,61839.52,61907.41,62212.31,62370.96,62389.7,62364.35,62419.92,62378.3,62316.31,62341.45,62152.36,62381.07,62318.3,62170.44,62139.18,62044.71,61895.38,61734.21,61649.02,61302.86,61243.44,61087.25,61119.95,60976.37,60795.46,60592.19,60414.9,60414.0,60136.96,60331.73,60200.69,60072.6,60170.54,60021.51,59893.3,60082.0,60066.14,59964.95,60126.61,60178.4,60075.02,60128.5,60207.01,60441.69,60598.39,60621.62,60798.32,60956.01,61041.12,61131.57,61280.6,61465.26,61542.52,61646.09,61738.75,61917.67,62043.42,62080.5,62199.42,62333.89,62347.22,62429.12,62270.24,62486.07,62257.21,62469.12,62448.52,62232.47,61949.15,62286.85,62181.03,62061.16,61780.93,61459.79,61575.77,61587.85,61418.4,61400.52,61169.33,61095.13,60958.84,60829.44,60576.6,60476.07,60517.59,60352.09,60141.52,60020.04,60111.67,59931.79,59917.65,59945.68,59836.26,60058.62,60057.14,60097.61,60128.27,60221.24,60336.28,60303.42,60378.09,60644.85,60720.08,60870.79,60977.46,61136.78,61232.35,61395.81,61401.55,61343.61,61705.4,61673.28,61916.99],"l":[60780.62,61102.75,60981.49,61093.9,61234.3,61348.17,61459.47,61680.56,61644.54,61821.31,61847.96,62081.1,62048.35,62193.6,61920.58,61998.29,62099.21,61857.55,61817.25,61831.27,61793.57,61843.18,61473.87,61807.98,61504.38,61160.68,61207.67,61144.23,60753.36,61081.61,60521.26,60350.84,60259.02,60194.24,60180.24,59898.59,59857.09,59721.18,59729.17,59717.54,59676.74,59707.48,59536.53,59686.4,59523.73,59572.04,59697.04,59860.77,59840.48,59870.09,59912.73,60126.67,60246.82,60445.32,60505.49,60545.34,60847.75,60934.88,60973.88,61046.3,61353.52,61403.84,61432.25,61654.69,61591.26,61692.4,61810.33,61862.47,62023.37,61939.09,61902.82,61937.05,61954.05,61989.66,61975.01,61813.57,61965.56,61800.66,61706.75,61623.95,61324.95,61237.09,61244.75,60987.67,60913.53,60740.53,60628.52,60431.61,60732.85,60257.58,60085.82,60264.38,60044.51,59768.31,59715.07,59689.38,59568.81,59791.34,59649.85,59635.05,59673.14,59559.61,59663.48,59841.84,60040.03,59865.99,59880.05,60156.59,60080.54,60332.88,60378.6,60689.91,60783.46,60762.82,60891.67,61022.66,61082.75,61328.16,61485.77,61582.33],"c":[60853.04,61306.29,61224.14,61525.56,61234.3,61561.62,61575.06,61680.56,61644.54,61821.31,61975.05,62081.1,62218.87,62243.84,62148.45,62299.18,62341.45,61857.55,62147.07,62318.3,61793.57,61843.18,61473.87,61807.98,61504.38,61246.91,61207.67,61144.23,61087.25,61093.21,60521.26,60491.84,60259.02,60262.22,60271.31,59997.23,59917.29,59721.18,60064.06,60170.54,59931.92,59893.3,60026.57,60066.14,59523.73,60126.61,60178.4,59860.77,59840.48,60107.32,59912.73,60475.78,60621.62,60651.28,60799.98,60622.31,60847.75,61122.54,61223.38,61542.52,61518.09,61403.84,61721.88,61960.59,61638.85,61812.17,61841.43,62347.22,62023.37,62270.24,62073.85,61937.05,61954.05,62186.3,62144.52,61933.22,62082.9,61812.94,61706.75,61780.93,61356.12,61575.77,61587.85,60987.67,61400.52,60985.02,60628.52,60954.41,60732.85,60257.58,60085.82,60264.38,60044.51,60003.67,59760.65,59852.99,59568.81,59791.34,59803.87,59836.26,59895.85,60057.14,59754.88,60039.64,60221.24,59910.59,59880.05,60256.83,60644.85,60720.08,60800.28,60977.46,60813.8,61232.35,61065.09,61401.55,61092.97,61328.16,61673.28,61916.99],"asof":["2026-08-04T23:05:00+00:00","2026-08-05T23:05:00+00:00","2026-08-06T23:05:00+00:00","2026-08-07T23:05:00+00:00","2026-08-08T23:05:00+00:00","2026-08-09T23:05:00+00:00","2026-08-10T23:05:00+00:00","2026-08-11T23:05:00+00:00","2026-08-12T23:05:00+00:00","2026-08-13T23:05:00+00:00","2026-08-14T23:05:00+00:00","2026-08-15T23:05:00+00:00","2026-08-16T23:05:00+00:00","2026-08-17T23:05:00+00:00","2026-08-18T23:05:00+00:00","2026-08-19T23:05:00+00:00","2026-08-20T23:05:00+00:00","2026-08-21T23:05:00+00:00","2026-08-22T23:05:00+00:00","2026-08-23T23:05:00+00:00","2026-08-24T23:05:00+00:00","2026-08-25T23:05:00+00:00","2026-08-26T23:05:00+00:00","2026-08-27T23:05:00+00:00","2026-08-28T23:05:00+00:00","2026-08-29T23:05:00+00:00","2026-08-30T23:05:00+00:00","2026-08-31T23:05:00+00:00","2026-09-01T23:05:00+00:00","2026-09-02T23:05:00+00:00","2026-09-03T23:05:00+00:00","2026-09-04T23:05:00+00:00","2026-09-05T23:05:00+00:00","2026-09-06T23:05:00+00:00","2026-09-07T23:05:00+00:00","2026-09-08T23:05:00+00:00","2026-09-09T23:05:00+00:00","2026-09-10T23:05:00+00:00","2026-09-11T23:05:00+00:00","2026-09-12T23:05:00+00:00","2026-09-13T23:05:00+00:00","2026-09-14T23:05:00+00:00","2026-09-15T23:05:00+00:00","2026-09-16T23:05:00+00:00","2026-09-17T23:05:00+00:00","2026-09-18T23:05:00+00:00","2026-09-19T23:05:00+00:00","2026-09-20T23:05:00+00:00","2026-09-21T23:05:00+00:00","2026-09-22T23:05:00+00:00","2026-09-23T23:05:00+00:00","2026-09-24T23:05:00+00:00","2026-09-25T23:05:00+00:00","2026-09-26T23:05:00+00:00","2026-09-27T23:05:00+00:00","2026-09-28T23:05:00+00:00","2026-09-29T23:05:00+00:00","2026-09-30T23:05:00+00:00","2026-10-01T23:05:00+00:00","2026-10-02T23:05:00+00:00","2026-10-03T23:05:00+00:00","2026-10-04T23:05:00+00:00","2026-10-05T23:05:00+00:00","2026-10-06T23:05:00+00:00","2026-10-07T23:05:00+00:00","2026-10-08T23:05:00+00:00","2026-10-09T23:05:00+00:00","2026-10-10T23:05:00+00:00","2026-10-11T23:05:00+00:00","2026-10-12T23:05:00+00:00","2026-10-13T23:05:00+00:00","2026-10-14T23:05:00+00:00","2026-10-15T23:05:00+00:00","2026-10-16T23:05:00+00:00","2026-10-17T23:05:00+00:00","2026-10-18T23:05:00+00:00","2026-10-19T23:05:00+00:00","2026-10-20T23:05:00+00:00","2026-10-21T23:05:00+00:00","2026-10-22T23:05:00+00:00","2026-10-23T23:05:00+00:00","2026-10-24T23:05:00+00:00","2026-10-25T23:05:00+00:00","2026-10-26T23:05:00+00:00","2026-10-27T23:05:00+00:00","2026-10-28T23:05:00+00:00","2026-10-29T23:05:00+00:00","2026-10-30T23:05:00+00:00","2026-10-31T23:05:00+00:00","2026-11-01T23:05:00+00:00","2026-11-02T23:05:00+00:00","2026-11-03T23:05:00+00:00","2026-11-04T23:05:00+00:00","2026-11-05T23:05:00+00:00","2026-11-06T23:05:00+00:00","2026-11-07T23:05:00+00:00","2026-11-08T23:05:00+00:00","2026-11-09T23:05:00+00:00","2026-11-10T23:05:00+00:00","2026-11-11T23:05:00+00:00","2026-11-12T23:05:00+00:00","2026-11-13T23:05:00+00:00","2026-11-14T23:05:00+00:00","2026-11-15T23:05:00+00:00","2026-11-16T23:05:00+00:00","2026-11-17T23:05:00+00:00","2026-11-18T23:05:00+00:00","2026-11-19T23:05:00+00:00","2026-11-20T23:05:00+00:00","2026-11-21T23:05:00+00:00","2026-11-22T23:05:00+00:00","2026-11-23T23:05:00+00:00","2026-11-24T23:05:00+00:00","2026-11-25T23:05:00+00:00","2026-11-26T23:05:00+00:00","2026-11-27T23:05:00+00:00","2026-11-28T23:05:00+00:00","2026-11-29T23:05:00+00:00","2026-11-30T23:05:00+00:00","2026-12-01T14:05:00+00:00"],"srcs":["coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","kraken","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","kraken","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","kraken","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","kraken","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","kraken","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase","coinbase"]},"markers":[{"t":"2026-11-19T14:47:12+00:00","kind":"halt","label":"halt · volatility pause","src":"halts","asof":"2026-11-19T14:53:00+00:00"},{"t":"2026-11-20T21:10:00+00:00","kind":"journal","label":"plan written","src":"journal","asof":"2026-11-20T21:10:00+00:00"},{"t":"2026-11-24T21:05:00+00:00","kind":"filing","label":"8-K item 2.02, 9.01","src":"edgar","asof":"2026-11-24T21:06:40+00:00"},{"t":"2026-11-30T21:10:00+00:00","kind":"journal","label":"plan edited, version 2","src":"journal","asof":"2026-11-30T21:10:00+00:00"},{"t":"2026-11-30T21:12:00+00:00","kind":"journal","label":"rule check, rules 3/3","src":"journal","asof":"2026-11-30T21:12:00+00:00"},{"t":"2026-12-01T13:31:02+00:00","kind":"journal","label":"rule check, rules 2/3","src":"journal","asof":"2026-12-01T13:31:02+00:00"},{"t":"2026-12-01T13:35:00+00:00","kind":"override","label":"override, earnings gate","src":"journal","asof":"2026-12-01T13:35:00+00:00"},{"t":"2026-12-08","kind":"earnings","label":"earnings, after the close","src":"finnhub_cal","asof":"2026-11-30T10:00:00+00:00"}]}};
+const q = new URLSearchParams(location.search), theme = q.get("theme"), screen = ["plan", "rail"].find((s) => s === q.get("screen")) || "today";
+if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+const to = (s) => `?screen=${s}${theme ? `&theme=${theme}` : ""}`;
+
+/* ---- small parts ---- */
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const icon = (n, c = "") => `<svg class="i ${c}" aria-hidden="true"><use href="#${n}"/></svg>`;
+const num = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const ring = (f) => `<svg class="ring" viewBox="0 0 10 10" aria-hidden="true">${f === "blind" ? `<circle class="on" cx="5" cy="5" r="4" pathLength="24" stroke-dasharray="2 2"/>` : `<circle cx="5" cy="5" r="4"/><circle class="on" cx="5" cy="5" r="4" pathLength="1" stroke-dasharray="${Math.max(f, 0.04)} 1"/>`}</svg>`;
+const src = (s, age, f, tip = "") => `<span class="src"${tip ? ` data-tip="${esc(tip)}"` : ""}>${s}${f == null ? "" : ring(f)}${age ? `<span>${age}</span>` : ""}</span>`;
+const MON = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "), DAY = "Sun Mon Tue Wed Thu Fri Sat".split(" ");
+const utc = (s) => new Date(s.length === 10 ? `${s}T00:00:00Z` : s);
+const dm = (s) => { const d = utc(s); return `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; };
+const wdm = (s) => `${DAY[utc(s).getUTCDay()]} ${dm(s)}`;
+const ago = (s) => { const m = Math.floor((utc(D.plan.as_of) - utc(s)) / 6e4); return m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`; };
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const pc = (x) => `${(x * 100).toFixed(2)}%`;
+
+/* ---- the rail ----
+   measure() stands in for the core, which should send these: the zone's two prices, the distance in R
+   (R = stop to entry, both already in the plan), and whether the price is past an end. */
+function measure(p) {
+  const { entry_lo: lo, entry_hi: hi } = p.rail, end = p.target ?? 2 * p.entry - p.stop, at = (f) => p.stop + f * (end - p.stop);
+  const z = p.zone || [+at(lo).toPrecision(5), p.entry], v = p.price.value;
+  const m = { lo, hi, z, entry: lo === hi ? num(z[0]) : `${num(z[0])}–${num(z[1])}`, open: p.target == null };
+  if (v == null) return { ...m, where: "none", v: 0, gap: 0 };
+  const raw = (v - p.stop) / (end - p.stop), pos = Math.min(1, Math.max(0, raw));
+  const past = raw < 0 ? ["stop", p.stop] : raw > 1 && !m.open ? ["target", p.target] : null, edge = raw > hi ? 1 : raw < lo ? 0 : null;
+  const from = past ? past[1] : edge == null ? v : z[edge], gap = Math.abs(v - from), r = `${(gap / Math.abs(p.entry - p.stop)).toFixed(2)}R`;
+  return { ...m, pos, v, gap, r, sort: past ? 99 : +r.slice(0, -1), edge: past || edge == null ? null : edge ? hi : lo, end: past && past[0],
+    where: past ? "past" : edge == null ? "in" : "out", way: v > from ? "down" : "up" };
+}
+const dirWords = (p) => `${cap(p.side.toLowerCase())}, ${p.target == null ? `stop ${p.side === "LONG" ? "below" : "above"}` : p.side === "LONG" ? "target above" : "target below"}`;
+const sayRail = (p, m, o) => `${p.symbol}. ${dirWords(p)}. ${{ none: `${p.price.stale ? `No price for ${p.price.age}` : "No price source"}, distance unknown`, in: `Price ${num(m.v)}, inside your entry zone`,
+    out: `Price ${num(m.v)}, ${m.r}, ${num(m.gap)} ${m.way} to your entry zone`, past: `Price ${num(m.v)}, ${num(m.gap)} past your ${m.end}` }[m.where]}${o.record ? ", last on your record, not live" : ""}. Stop ${num(p.stop)}, entry ${m.entry.replace("–", " to ")}, ${m.open ? "no target set" : `target ${num(p.target)}`}.`;
+function rail(p, o = {}) {
+  const m = measure(p), { lo, hi, pos, where } = m, lg = o.lg, S = lg ? 32 : 20, y = S / 2, on = where !== "none";
+  const c = on ? (lg ? 8 : 6) : 10, zh = lg ? 24 : 16, top = y - zh / 2, lit = on && where !== "past" && !o.blocked, off = lit ? "" : " off", blind = !on && !p.price.stale;
+  /* Marks mean something: whole multiples of R past the entry, and halves on the large rail. */
+  const marks = []; if (!m.open && !blind) for (let k = lg ? 0.5 : 1; hi * (1 + k) < 0.97; k += lg ? 0.5 : 1) marks.push([k, hi * (1 + k)]);
+  const chan = `<rect class="ch" y="${y - c / 2}" width="100%" height="${c}"${on ? "" : ` style="fill:${blind ? "url(#fog)" : "url(#hatch)"}"`}/>`;
+  const flag = o.flag || (on ? `<b>${num(m.v)}</b>${where === "past" ? `<span${m.end === "stop" ? ' class="red"' : ""}>${num(m.gap)} past your ${m.end}</span>` : ""}${src(p.price.source, p.price.age, p.price.ring)}`
+    : `<span>${p.price.stale ? `No price for ${p.price.age}` : "No price source"}</span>${src(p.price.source, blind ? p.price.age : "", blind ? "blind" : 1)}`);
+  const cy = lg ? 66 : 30;
+  return `<span class="rail${lg ? " lg" : ""}${on ? "" : " none"}${pos > 0.62 ? " flip" : ""}"${lg ? ` role="img" aria-label="${esc(sayRail(p, m, o))}"` : ' aria-hidden="true"'} style="--p:${on ? pc(pos) : "0%"}">
+    <span class="flag"><span class="v">${flag}</span>${marks.filter(([k]) => !lg && k % 1 === 0).map(([k, x]) => `<span class="r" data-k="${k}" style="left:${pc(x)}">${k}R</span>`).join("")}${lg && m.edge != null ? `<span class="r g" style="left:${pc((pos + m.edge) / 2)}">${m.r}</span>` : ""}</span>
+    <svg class="dial"${m.open ? ' style="mask:linear-gradient(90deg,#000 56%,transparent)"' : ""}>${chan}${marks.map(([k, x]) => `<line class="t" data-k="${k}" x1="${pc(x)}" x2="${pc(x)}" y1="${k % 1 ? y - c / 2 - 4 : 0}" y2="${y + c / 2}"/>`).join("")}
+      <rect class="zn${off}" x="${pc(lo)}" y="${top}" width="${pc(hi - lo)}" height="${zh}"/>${lit ? "" : [top, top + zh].map((h) => `<line class="zt" x1="${pc(lo)}" x2="${pc(hi)}" y1="${h}" y2="${h}"/>`).join("")}${lo === hi ? `<line x1="${pc(lo)}" x2="${pc(lo)}" y1="${top - 1}" y2="${top + zh + 1}" style="stroke:var(--content);stroke-width:7"/>` : ""}${[...new Set([lo, hi])].map((e) => `<line class="ze${off}" x1="${pc(e)}" x2="${pc(e)}" y1="${top - 1}" y2="${top + zh + 1}"/>`).join("")}
+      <line class="stop" x1="1.5" x2="1.5" y1="0" y2="${S}"/>${m.open ? "" : `<line class="tgt" x1="100%" x2="100%" y1="0" y2="${S}"/>`}</svg>
+    ${m.edge != null && m.edge !== undefined ? `<span class="still" style="left:${pc(Math.min(pos, m.edge))};width:${pc(Math.abs(pos - m.edge))}"></span>` : ""}
+    ${on ? `<span class="hand${o.record ? " record" : where === "past" ? (m.end === "stop" ? " past" : " done") : ""}"><svg><line y1="1" y2="${cy}"/>${where === "past" ? `<rect x="-7" y="${cy - 7}" width="14" height="14" rx="3"/>` : `<circle cy="${cy}" r="${lg ? 9 : 7}"/>`}</svg></span>` : ""}
+    <span class="nums">${lg ? `<span class="s">Stop</span><span class="e" style="left:${pc((lo + hi) / 2)}">Entry</span>${marks.filter(([k]) => k % 1 === 0).map(([k, x]) => `<span class="m" style="left:${pc(x)}">${k}R</span>`).join("")}<span class="end">Target, ${+((1 - hi) / hi).toFixed(1)}R</span>`
+      : `<span class="s"><i>Stop</i><b>${num(p.stop)}</b></span><span class="e" style="left:${pc((lo + hi) / 2)}"><i>Entry</i><b>${m.entry}</b></span><span class="end">${m.open ? "No target set" : `<i>Target</i><b>${num(p.target)}</b>`}</span>`}</span>
+  </span>`;
+}
+/* Words never touch: the entry label yields to its neighbours, an R mark and its label give way to the price. */
+function settle() {
+  for (const r of document.querySelectorAll(".rail")) {
+    const box = (s) => r.querySelector(s)?.getBoundingClientRect(), v = box(".flag > .v"), w = r.getBoundingClientRect();
+    for (const t of r.querySelectorAll(".flag .r")) { t.style.visibility = ""; const b = t.getBoundingClientRect(); if (b.left < v.right + 8 && b.right > v.left - 8 || (t.matches(".g") && b.width > box(".still").width - 8)) t.style.visibility = "hidden"; const mark = t.dataset.k && r.querySelector(`.t[data-k="${t.dataset.k}"]`); if (mark) mark.style.visibility = t.style.visibility; }
+    const e = r.querySelector(".nums .e"); e.style.marginLeft = ""; const b = e.getBoundingClientRect(), lo = box(".nums .s").right + 12, hi = box(".nums .end").left - 12;
+    e.style.marginLeft = `${Math.max(0, lo - b.left) - Math.max(0, b.right - hi)}px`;
+  }
+}
+const GATE = { "P-12": "Discipline gate: max entries per session reached", "P-14": "Earnings gate: reports Thu 3 Dec, in 2 trading days" };
+function row(p, o = {}) {
+  const m = measure(p), gate = o.blocked, [big, small] = { none: ["–", ""], in: ["In your zone", "inside your entry"], out: [m.r, `${num(m.gap)} ${m.way} to entry`], past: [`Past your ${m.end}`, `by ${m.r}`] }[m.where];
+  const tip = gate ? `${gate}\nRule check, 30m ago` : p.price.value == null ? `${p.price.source}: ${p.price.stale ? `silent for ${p.price.age}` : "has never sent a price"}\nNo price shown, so no distance` : `${p.price.source}, ${p.price.age} ago\nFrom your plan ${p.plan_id}`;
+  return `<li><a class="near" id="${p.plan_id}" href="${to("plan")}" data-tip="${esc(tip)}" aria-label="${esc(`${gate ? `Blocked. ${gate}. ` : ""}${sayRail(p, m, o)} ${p.price.source}, ${p.price.age}.`)}">${gate ? icon("gate") : "<span></span>"}<span><span class="sym">${p.symbol}${gate ? "<small>Blocked</small>" : ""}</span><br><span class="two">${o.words || dirWords(p)}</span></span>${rail(p, o)}<span class="gap"><b${m.end === "stop" ? ' class="red"' : ""}>${big}</b><span class="two">${small}</span></span></a></li>`;
+}
+
+/* ---- frame ---- */
+const PLACES = [["Watch", ["today", "Today"], ["plans", "Your plans"], ["ideas", "Ideas"], ["holdings", "Holdings"], ["events", "Events"]],
+  ["Learn", ["journal", "Journal"], ["analysis", "Analysis"], ["review", "Review"], ["practice", "Practice"]], ["System", ["health", "Health"]]];
+const here = screen === "plan" ? "plans" : "today";
+const side = `<nav class="side" aria-label="Main">${PLACES.map(([g, ...ps]) => `<ul aria-label="${g}">${ps.map(([id, n]) =>
+  `<li><a class="loc" href="${to(id === "plans" ? "plan" : "today")}"${id === here ? ' aria-current="page"' : ""}>${icon(id)}${n}${id === "today" ? `<span class="n">${D.today.needs_you.length}<span class="sr"> need you</span></span>` : ""}</a></li>`).join("")}</ul>`).join("")}
+  <div class="foot"><button class="loc">${icon("keys")}Keys<kbd>?</kbd></button><p>${D.today.disclaimer}</p></div></nav>`;
+
+/* ---- Today ---- */
+function today() {
+  const T = D.today, P = D.posture, n = P.v.length;
+  const runs = (a) => a.reduce((r, w, i) => (i && w === a[i - 1] ? r : [...r, i]), []);
+  const segs = runs(P.words).map((a, k, all) => ({ a, b: all[k + 1] ?? n, w: P.words[a], f: P.flips[k - 1] })), steps = runs(P.v), last = segs.at(-1);
+  const path = (a, b) => { let d = ""; for (let i = a; i < b; i++) d += `${i === a ? "M" : "L"}${i} ${100 - P.v[i]}H${i + 1}`; return d; };
+  /* Blocked plans qualify the verdict at once: "allowed" is the posture rule's word, not every gate's. */
+  const shut = T.closest.filter((p) => GATE[p.plan_id]);
+  const hero = `<header class="hero"><h1>${T.verdict.text}</h1>
+    <p class="but">${shut.length} of your ${T.closest.length} closest plans are blocked by a gate: ${shut.map((p) => `<a href="#${p.plan_id}">${p.symbol}</a>`).join(" and ")}.</p>
+    <p class="by"><span>By your posture rule, on ${T.verdict.inputs}.</span><span>It held 67% at this level, n 30.</span>${src("Your journal", T.verdict.age, 0.03, "Posture calls, 1h ago\nGoes stale after one session")}</p><p>Net exposure up to</p>
+    <div class="band" role="group" aria-label="Your exposure ceiling over 90 sessions">
+      <svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true">${segs.map((s) => `<path d="${path(s.a, s.b)}V100H${s.a}Z" style="fill:var(--step${s === last ? "-now" : ""})"/>`).join("")}
+        <path class="line" d="${path(0, last.a)}V${100 - P.v[last.a]}"/><path class="line now" d="${path(last.a, n)}"/></svg>
+      ${steps.slice(0, -1).map((i) => `<span class="pc" style="left:${pc(i / n)};top:calc(var(--h) * ${1 - P.v[i] / 100})">${P.v[i]}%</span>`).join("")}
+      ${segs.map((s) => `<button class="seg${s === last ? " now" : ""}" style="left:${pc(s.a / n)};width:${pc((s.b - s.a) / n)}" data-tip="${esc(s.f ? `${wdm(s.f.t)}\n${s.f.label.replace(" · ", "\nCeiling ")}\nYour journal, ${s.f.ref}` : `Since ${wdm(P.t[0])} or earlier\n${cap(s.w)}, ceiling ${P.v[0]}%\nYour journal`)}"><span>${dm(P.t[s.a])}, ${s.w}</span></button>`).join("")}
+      <i class="dot" style="left:100%;top:calc(var(--h) * ${1 - P.v[n - 1] / 100})"></i></div>
+    <p class="ceiling" style="--at:${1 - P.v[n - 1] / 100}"><b>${P.v[n - 1]}%</b></p></header>`;
+
+  const ACT = { "alert:5": ["breach", "", "Stop breached at 189.4", "Acknowledge"], "alert:4": ["near", "", "Near your entry", "Acknowledge"], "eod:2026-11-30": ["eod", "", "Mon 30 Nov, 3 questions", "Answer…"],
+    "gate:P-12": ["gate", "red", GATE["P-12"], "Open P-12"], "gate:P-14": ["gate", "red", GATE["P-14"], "Open P-14"] };
+  const needs = `<section aria-labelledby="n"><h2 id="n">Needs you <span class="n">${T.needs_you.length}</span></h2><ul class="rows">${T.needs_you.map((x, i) => {
+    const [ic, c, what, act] = ACT[x.id], s = x.text.split(" · ")[0];
+    return `<li class="need${x.id === "alert:5" ? " act" : ""}">${icon(ic, c)}<span class="sym">${s}</span><span class="facts3"><span class="what">${what}${"rating" in x ? `<span class="rate" role="group" aria-label="Was this useful?"><button class="btn bare">Useful</button><button class="btn bare">Noise</button></span>` : ""}</span>
+      <span class="src" id="s${i}">${cap(x.source)}</span><span class="src" id="a${i}">${x.age}</span></span><button class="btn${x.id === "alert:5" ? " go" : ""}" aria-label="${act}, ${s}" aria-describedby="s${i} a${i}" data-tip="${esc(`${cap(x.source)}, ${x.age} ago\nRecord: ${x.row}`)}">${act}</button></li>`; }).join("")}</ul></section>`;
+
+  const near = `<section aria-labelledby="c"><h2 id="c">Closest to trigger <span class="sub">Nearest first. 1R is the distance from your stop to your entry.</span></h2><ul class="rows">${
+    [...T.closest].sort((a, b) => (measure(a).sort ?? 999) - (measure(b).sort ?? 999)).map((p) => row(p, { blocked: GATE[p.plan_id] })).join("")}</ul></section>`;
+
+  const since = `<section aria-labelledby="s"><h2 id="s">Since you last looked <span class="n">2</span></h2><ul class="rows">
+    <li class="since">${icon("filing", "two")}<span class="sym">MSFT</span><span class="facts3"><span>S-3 filed</span><span class="src">SEC EDGAR</span><span class="src">6m</span></span><span class="two">Marked useful</span></li>
+    <li class="since">${icon("stop", "two")}<span class="sym">AMD</span><span class="facts3"><span>Stop breached at 120</span><span class="src">Finnhub</span><span class="src">3h</span></span></li></ul></section>
+    <div class="feeds"><span>${T.mode.words}, ${T.feeds.length} feeds checked</span>${T.feeds.map((f) => `<span>${f.feed}${src("", f.age, f.ring)}</span>`).join("")}</div>`;
+  return hero + needs + near + since;
+}
+
+/* ---- The rail in every state. Not a screen of the app: the specimen sheet for whoever builds it. ---- */
+function specimens() {
+  const [nv, btc, eth, ts] = D.today.closest, at = (p, v, o = {}) => ({ ...p, price: { ...p.price, value: v, stale: false, age: "4s", ring: 0.07, ...o } });
+  const set = (t, sub, rows) => `<section><h2>${t} <span class="sub">${sub}</span></h2><ul class="rows">${rows.map(([p, words, o]) => row(p, { words, ...o })).join("")}</ul></section>`;
+  return `<h1 class="sr">The rail, every state</h1>` + set("A live price", "Synthetic prices on the fixture plans", [[at(btc, 96500), "Long, above zone"], [at(nv, 139.2), "Long, below zone"], [at(nv, 140.9), "Long, in zone"], [at(ts, 247.2), "Short, below zone"]])
+    + set("Past an end", "The marker parks on the post and turns square, the zone goes out, and the words carry the true distance", [[at(btc, 92500), "Long, stop breached"], [at(nv, 147.5), "Long, target passed"], [at(ts, 259.3), "Short, stop breached"]])
+    + set("Not live, blocked, or unread", "The zone lights only when a price can reach it and no gate is in the way", [[at(btc, 96500, { age: "37m", ring: 0.02 }), "Last on your record", { record: true }], [nv, "Long, gate in the way", { blocked: GATE["P-12"] }], [eth, "Stale, no target set"], [ts, "Blind"]]);
+}
+
+/* ---- Plan ----
+   The today and plan fixtures are unrelated: Today's BTC-USD is plan P-11 at 96,500.00, this page is the
+   synthetic P-0201 around 61,900. The header prints the plan's id so the two are never read as one. */
+const EV = { halt: "halt", journal: "pen", filing: "filing", override: "override", earnings: "events", expires: "flag" };
+const evText = (m) => ({ "halt · volatility pause": "Halt, volatility pause", "rule check, rules 3/3": "Rule check, 3 of 3 met", "rule check, rules 2/3": "Rule check, 2 of 3 met", "8-K item 2.02, 9.01": "8-K filed, items 2.02 and 9.01" })[m.label] || cap(m.label);
+const evIcon = (m) => (m.label.startsWith("rule check") ? "checks" : EV[m.kind]);
+function plan() {
+  const { plan: p, levels: L, rail: R, sources: S, price: C, markers: M } = D.plan, lv = Object.fromEntries(L.map((l) => [l.kind, l]));
+  const z = lv.entry_zone, n = C.t.length, last = C.c[n - 1], prev = C.c[n - 2], chg = last - prev, coin = S.coinbase;
+  /* The core sends rail.pos null here: it has no live tick. So the marker is hollow and the words say why. */
+  const r = { symbol: p.symbol, side: p.side, stop: lv.stop.value, entry: z.hi, target: lv.target.value, price: { value: last }, rail: R, zone: [z.lo, z.hi] }, m = measure(r);
+  const sign = chg < 0 ? "−" : "+";
+  const flag = `<b>${num(last)}</b><em><span>Last on your record, ${coin.age} ago. Not live.</span><span><span class="${chg < 0 ? "down" : "up"}">${sign}${Math.abs((chg / prev) * 100).toFixed(2)}%</span> <span class="two">since ${DAY[utc(C.t[n - 2]).getUTCDay()]}’s close</span> ${src(coin.label, "", coin.ring)}</span></em>`;
+  return `<div class="bar"><a class="link" href="${to("today")}">${icon("back")}Your plans</a><button class="btn">${icon("copy")}Copy plan text <kbd>⌘C</kbd></button><button class="btn">Edit…</button><button class="btn bare" id="insp-btn" aria-expanded="false" aria-label="Show details" data-tip="Details: source, as of, received, licence">${icon("panel")}</button></div>
+  <div class="name"><div><h1>${p.symbol}</h1><p class="two">${dirWords(r)}, plan ${p.id}</p></div>
+    <dl class="facts"><div><dt>${cap(m.way)} to your entry</dt><dd data-tip="ATR ${num(R.atr)}, ${coin.label}, ${coin.age} ago">${num(m.gap)}, ${(m.gap / R.atr).toFixed(1)} ATR</dd></div><div><dt>Stage</dt><dd>${cap(p.stage)}</dd></div><div><dt>Rule check</dt><dd>2 of 3 met, 1 overridden</dd></div><div><dt>Written by you</dt><dd>${dm(p.written)}<span class="wide">, edited once</span></dd></div><div><dt>Expires</dt><dd>${wdm(p.expires)}</dd></div></dl></div>
+  ${rail(r, { lg: true, flag, record: true })}
+  <section aria-labelledby="t"><div class="chead"><h2 id="t">${n} days, daily close <span class="sub">With each day’s range and your levels</span></h2><button class="link" id="tbl-btn" aria-expanded="false">Show as table</button></div>
+    <div class="plot" id="plot"></div><div class="tbl" id="tbl" hidden></div></section>
+  <div class="two-up"><section aria-labelledby="w"><h2 id="w">On the record</h2><ul class="log">${[...M].reverse().map((m) =>
+    `<li>${icon(evIcon(m))}<span class="two">${wdm(m.t)}</span><span>${evText(m)}</span>${src(cap(S[m.src].label), ago(m.asof))}</li>`).join("")}</ul></section>
+  <section aria-labelledby="y"><h2 id="y">Your thesis</h2><p style="margin-top:8px">${esc(p.thesis)}</p>
+    <pre class="text">${p.side} ${p.symbol} LIMIT ${num(z.lo)}-${num(z.hi)}\nSTOP ${num(lv.stop.value)}  TARGET ${num(lv.target.value)}</pre>
+    <p style="display:flex;justify-content:space-between;gap:16px;margin-top:8px"><span class="two">Plan text, not an order</span>${src("Your plan, version 2", "17h")}</p></section></div>`;
+}
+
+/* The chart fills the width. Marks are SVG; every word is DOM. */
+function draw() {
+  const el = document.getElementById("plot"), { price: C, levels: L, markers: M, plan: p } = D.plan, lv = Object.fromEntries(L.map((l) => [l.kind, l]));
+  const W = el.clientWidth, H = Math.max(320, Math.min(720, innerHeight - 416)), G = 208, w = W - G, X0 = utc(C.t[0]), X1 = utc(p.expires), lo = 57500, hi = 67000, n = C.t.length;
+  const x = (t) => ((utc(t.slice(0, 10)) - X0) / (X1 - X0)) * w, y = (v) => ((hi - v) / (hi - lo)) * H, last = C.c[n - 1], xl = x(C.t[n - 1]);
+  el.style.height = `${H + 28 + 56}px`;
+  const ln = (c, v) => `<line class="${c}" x1="0" x2="${w}" y1="${y(v)}" y2="${y(v)}"/>`;
+  /* Labels own the right edge. They keep 22 px apart, nudged both ways from the true level, with a leader back to it. */
+  const tags = [[num(lv.target.value), "Target", lv.target.value], [num(last), "Last", last], [`${num(lv.entry_zone.lo)}–${num(lv.entry_zone.hi)}`, "Entry", (lv.entry_zone.lo + lv.entry_zone.hi) / 2], [num(lv.stop.value), "Stop", lv.stop.value], [num(lv.invalidation.value), "Invalidation", lv.invalidation.value]]
+    .map(([v, name, at]) => ({ v, name, y0: y(at), y: y(at) }));
+  for (let k = 0; k < 40; k++) for (let i = 1; i < tags.length; i++) { const d = 22 - (tags[i].y - tags[i - 1].y); if (d > 0.1) { tags[i].y += d / 2; tags[i - 1].y -= d / 2; } }
+  const grid = [58000, 60000, 62000, 64000, 66000], free = grid.filter((g) => tags.every((t) => Math.abs(t.y - y(g)) >= 20));
+  const months = C.t.filter((t) => t.endsWith("-01") && w - x(t) >= 56).concat(p.expires);
+  /* Two lanes: what the market did, what you did. Events closer than a button share the neutral stack glyph and a count. */
+  const lane = { halt: 0, filing: 0, earnings: 0 }, all = [...M, { t: p.expires, kind: "expires", label: "plan expires, then scored as “not taken”" }], ev = [];
+  for (const m of all) { const l = lane[m.kind] ?? 1, b = ev.findLast((e) => e.l === l), at = x(m.t);
+    if (b && l === 1 && at - b.x < 28) { b.m.push(m); b.x = b.m.reduce((s, q) => s + x(q.t), 0) / b.m.length; } else ev.push({ l, m: [m], x: b ? Math.max(at, b.x + 30) : at }); }
+  el.innerHTML = `<svg class="m" aria-hidden="true">
+      <rect class="ahead" x="${xl}" width="${w - xl}" height="${H}"/>${grid.map((g) => ln("grid", g)).join("")}
+      <rect class="zn" y="${y(lv.entry_zone.hi)}" width="${w}" height="${y(lv.entry_zone.lo) - y(lv.entry_zone.hi)}"/>${ln("ze", lv.entry_zone.hi)}${ln("ze", lv.entry_zone.lo)}
+      ${C.t.map((t, i) => `<line class="rng" x1="${x(t)}" x2="${x(t)}" y1="${y(C.h[i])}" y2="${y(C.l[i])}"/>`).join("")}
+      ${ln("target", lv.target.value)}${ln("stop", lv.stop.value)}${ln("inval", lv.invalidation.value)}
+      <path class="cl" d="${C.t.map((t, i) => `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(C.c[i]).toFixed(1)}`).join("")}"/>
+      <line class="last" x1="${xl}" x2="${w}" y1="${y(last)}" y2="${y(last)}"/>
+      ${tags.map((t) => (Math.abs(t.y - t.y0) > 1 ? `<path class="lead" d="M${w + 2} ${t.y0}L${w + 12} ${t.y}"/>` : "")).join("")}
+      <path class="x" id="cx"/></svg>
+    <i class="dot" style="left:${xl}px;top:${y(last)}px"></i>
+    ${tags.map((t) => `<span class="lv" style="left:${w + 16}px;top:${t.y}px"><b>${t.v}</b>${t.name}</span>`).join("")}${free.map((g) => `<span class="lv" style="left:${w + 16}px;top:${y(g)}px">${num(g)}</span>`).join("")}
+    <span class="xt" style="left:${(xl + w) / 2}px;top:4px">Ahead</span>
+    <span class="xt" style="left:0;top:${H + 4}px;transform:none">${dm(C.t[0])}</span>${months.map((t) => `<span class="xt" style="left:${x(t)}px;top:${H + 4}px">${dm(t)}</span>`).join("")}
+    ${["Market", "Your journal"].map((t, i) => `<span class="xt" style="left:0;top:${H + 32 + i * 28}px;transform:none">${t}</span>`).join("")}
+    <div class="hit" id="hit" tabindex="0" role="img" aria-label="${p.symbol}, ${n} daily closes, last ${num(last)}. Arrow keys step by day." style="width:${w}px;height:${H}px"></div>
+    ${ev.map((e) => { const tip = e.m.map((m) => `${wdm(m.t)}: ${evText(m)}`).join("\n"); return `<button class="ev" style="left:${e.x}px;top:${H + 28 + e.l * 28}px" data-days="${[...new Set(e.m.map((m) => x(m.t).toFixed(1)))]}" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${icon(e.m.length > 1 ? "layers" : evIcon(e.m[0]))}${e.m.length > 1 ? `<span>${e.m.length}</span>` : ""}</button>`; }).join("")}`;
+  const hit = document.getElementById("hit"), cx = document.getElementById("cx"), rule = (xs, h = H) => cx.setAttribute("d", xs.map((v) => `M${v} 0V${h}`).join("")); let at = n - 1;
+  const show = (i) => { at = Math.max(0, Math.min(n - 1, i)); const t = C.t[at], b = hit.getBoundingClientRect(), s = D.plan.sources[C.srcs[at]].label;
+    rule([x(t)]); tipAt(`${num(C.c[at])} close\n${num(C.l[at])} to ${num(C.h[at])}\n${wdm(t)}, ${s}, ${ago(C.asof[at])} old`, b.left + x(t), b.top + y(C.h[at]) - 12); };
+  const hide = () => { rule([]); tip.hidden = true; };
+  hit.onpointermove = (e) => { const d = X0.getTime() + ((e.clientX - hit.getBoundingClientRect().left) / w) * (X1 - X0); let k = 0; C.t.forEach((t, i) => { if (Math.abs(utc(t) - d) < Math.abs(utc(C.t[k]) - d)) k = i; }); show(k); };
+  hit.onpointerleave = hide; hit.onblur = hide; hit.onfocus = () => hit.matches(":focus-visible") && show(at);
+  hit.onkeydown = (e) => { if (e.key === "ArrowLeft") show(at - 1); if (e.key === "ArrowRight") show(at + 1); };
+  /* An event draws the line up to its own days while it has the pointer or focus. */
+  for (const b of el.querySelectorAll(".ev")) { b.onpointerenter = b.onfocus = () => rule(b.dataset.days.split(","), H); b.onpointerleave = b.onblur = () => rule([]); }
+}
+
+/* ---- tooltip: hover and focus say the same ---- */
+const tip = document.getElementById("tip");
+function tipAt(text, cx, top) {
+  tip.textContent = text; tip.hidden = false;
+  const b = tip.getBoundingClientRect();
+  tip.style.left = `${Math.max(8, Math.min(innerWidth - b.width - 8, cx - b.width / 2))}px`;
+  tip.style.top = `${top - b.height < 8 ? top + 40 : top - b.height}px`;
+}
+for (const [on, off] of [["pointerover", "pointerout"], ["focusin", "focusout"]]) {
+  document.addEventListener(on, (e) => { const t = e.target.closest?.("[data-tip]"); if (t && (on === "pointerover" || t.matches(":focus-visible"))) { const b = (t.querySelector(".sym") || t).getBoundingClientRect(); tipAt(t.dataset.tip, b.left + b.width / 2, b.top - 8); } });
+  document.addEventListener(off, (e) => { if (e.target.closest?.("[data-tip]")) tip.hidden = true; });
+}
+
+/* ---- go ---- */
+const shell = document.getElementById("shell");
+shell.innerHTML = `${side}<main class="${screen}"><div class="col">${{ plan, today, rail: specimens }[screen]()}</div></main>`;
+settle(); addEventListener("resize", settle);
+if (screen === "plan") {
+  const s = D.plan.sources.coinbase, C = D.plan.price, tbl = document.getElementById("tbl"), plot = document.getElementById("plot"), tb = document.getElementById("tbl-btn"), ib = document.getElementById("insp-btn");
+  shell.insertAdjacentHTML("beforeend", `<aside class="insp" aria-label="Details"><h2>Last price</h2><dl>${[["Value", num(C.c.at(-1))], ["Source", `${s.label}, ${s.feed}`], ["As of", "Tue 1 Dec, 09:05 New York"], ["Age", `${s.age}, goes stale after ${s.limit}`], ["Licence", "Personal use, never used for training"]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}</dl></aside>`);
+  ib.onclick = () => ib.setAttribute("aria-expanded", shell.classList.toggle("open"));
+  tb.onclick = () => { const open = tbl.hidden; tbl.hidden = !open; plot.hidden = open; tb.textContent = open ? "Show as chart" : "Show as table"; tb.setAttribute("aria-expanded", open);
+    tbl.innerHTML = `<table><thead><tr><th>Day<th>Close<th>Low<th>High<th>Source<th>Age</tr></thead>${C.t.map((t, i) => `<tr><td>${wdm(t)}<td>${num(C.c[i])}<td>${num(C.l[i])}<td>${num(C.h[i])}<td>${D.plan.sources[C.srcs[i]].label}<td>${ago(C.asof[i])}</tr>`).reverse().join("")}</table>`; };
+  new ResizeObserver(() => { settle(); plot.hidden || draw(); }).observe(plot.parentElement);
+  draw();
+  addEventListener("resize", draw);
+}
+</script>
+</body>
+</html>
