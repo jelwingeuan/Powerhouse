@@ -11,23 +11,14 @@ import { NOT_INSTALLED, useCoreReason, type Price, type Rating, type TodayModel 
 
 export { Ring, spoken };
 export const DISCLAIMER = "Analysis and education, not financial advice.";
-const RAIL_CELLS = 16;
 const GLYPH: Record<string, string> = { "◉": "P0", "✕": "gate failed", "!": "attention" };
 
-/** stop ├──▒▒●──┤ target: the entry band and the live dot, the same on every surface. */
-export function railText(rail: { pos: number | null; entry_lo: number; entry_hi: number }): string {
-  const cell = (x: number) => Math.min(RAIL_CELLS - 1, Math.max(0, Math.floor(x * RAIL_CELLS)));
-  const lo = cell(rail.entry_lo);
-  const hi = Math.max(lo, cell(rail.entry_hi - 1e-9));
-  const dot = rail.pos === null ? -1 : cell(rail.pos);
-  let line = "";
-  for (let i = 0; i < RAIL_CELLS; i++) line += i === dot ? "●" : i >= lo && i <= hi ? "▒" : "─";
-  return `├${line}┤`;
-}
+const along = (x: number) => `${Math.min(1, Math.max(0, x)) * 100}%`;
 
+/** stop ├──▒▒●──┤ target: the entry band and the live dot, the same on every surface. Drawn,
+ *  not typed: characters have each font's own widths, so the ends never lined up. */
 function Rail({ plan }: { plan: TodayModel["closest"][number] }) {
   const { rail, stop, entry, target } = plan;
-  const [before, after] = railText(rail).split("●");
   return (
     <Meter
       className="rail"
@@ -35,11 +26,8 @@ function Rail({ plan }: { plan: TodayModel["closest"][number] }) {
       aria-label={`${plan.symbol} rail`}
       valueLabel={`${rail.pos === null ? "no position" : `${fmt(rail.pos * 100, "pct", 0)} of the way from stop to target`}, stop ${stop}, entry ${entry}, target ${target ?? "none"}`}
     >
-      <span aria-hidden="true">
-        {before}
-        {after !== undefined && <span className="dot">●</span>}
-        {after}
-      </span>
+      <span className="band" style={{ left: along(rail.entry_lo), right: `calc(100% - ${along(rail.entry_hi)})` }} />
+      {rail.pos !== null && <span className="dot" style={{ left: along(rail.pos) }} />}
     </Meter>
   );
 }
@@ -416,7 +404,7 @@ export function ClosestToTrigger({ plans, onPlan }: { plans: TodayModel["closest
   // In the core's order: by distance, never confidence.
   return (
     <Section label="Closest to trigger" aside="stop ├ entry ▒ ┤ target">
-      <ul>
+      <ul className="plans">
         {plans.map((p) => (
           <PlanRow key={p.plan_id} plan={p} onOpen={onPlan && ((keyboard) => onPlan(p.plan_id, keyboard))} />
         ))}

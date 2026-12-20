@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ack, rate } from "./core";
 import css from "./today.css?raw";
-import { NeedsYou, railText, spoken, Today } from "./Today";
+import { NeedsYou, PlanRow, spoken, Today } from "./Today";
 import type { TodayModel } from "./useToday";
 
 vi.mock("./core", () => ({ serviceStale: () => Promise.resolve(false), ack: vi.fn(), rate: vi.fn(), coreGet: vi.fn(() => new Promise(() => {})) }));
@@ -59,7 +59,8 @@ describe.each(Object.keys(goldens))("%s", (path) => {
       expect(li.classList.contains("hatch")).toBe(true);
       expect(li.querySelector("svg.ring")!.classList.contains("dashed")).toBe(true);
       expect(li.querySelector(".age")!.textContent).toBe("");
-      expect(li.querySelector(".rail")!.textContent).not.toContain("●");
+      expect(li.querySelector(".rail")).toBeTruthy();
+      expect(li.querySelector(".rail .dot")).toBeNull();
     }
   });
 
@@ -80,10 +81,48 @@ test("the goldens cover a blind row and a stale price", () => {
 });
 
 test("the rail reads stop ├──▒▒●──┤ target", () => {
-  expect(railText({ pos: 0.47, entry_lo: 0.36, entry_hi: 0.43 })).toBe("├─────▒▒●────────┤");
-  expect(railText({ pos: null, entry_lo: 0.36, entry_hi: 0.43 })).toBe("├─────▒▒─────────┤");
+  const p = golden("regular").closest[0];
+  const rail = (pos: number | null) => {
+    const { container } = render(<PlanRow plan={{ ...p, rail: { pos, entry_lo: 0.36, entry_hi: 0.43 } }} />);
+    const at = (sel: string) => container.querySelector<HTMLElement>(`.rail ${sel}`);
+    return { band: at(".band")!.style, dot: at(".dot")?.style };
+  };
+  const r = rail(0.47);
+  expect([r.band.left, r.band.right, r.dot!.left]).toEqual(["36%", "calc(57%)", "47%"]);
+  expect(rail(-0.2).dot!.left).toBe("0%"); // past the stop: at its end, never off the rail
+  expect(rail(1.4).dot!.left).toBe("100%");
+  expect(rail(null).dot).toBeUndefined();
+  cleanup();
   render(<Today model={golden("regular")} />);
   expect(screen.getByText("stop ├ entry ▒ ┤ target")).toBeTruthy();
+});
+
+test("every rail has the same two ends: drawn in one shared column, never typed", () => {
+  const m = golden("regular");
+  const long = { ...m.closest[0], plan_id: "P-99", symbol: "HK.00700", price: { ...m.closest[0].price, text: "1,234,567.89" } };
+  const { container } = render(<Today model={{ ...m, closest: [...m.closest, long] }} />);
+  const rows = [...container.querySelectorAll(".row.plan")];
+  expect(rows).toHaveLength(m.closest.length + 1);
+  for (const li of rows) {
+    expect(li.parentElement!.className).toBe("plans");
+    expect([...li.children].indexOf(li.querySelector(".rail")!)).toBe(2); // the rail's own column
+    expect(li.querySelector(".rail")!.textContent).toBe(""); // a character's width is its font's
+  }
+  expect(css).toMatch(/\.plans \{ display: grid; grid-template-columns: /);
+  expect(css).toMatch(/\.plans \.row \{ display: grid; grid-template-columns: subgrid; grid-column: 1 \/ -1; \}/);
+});
+
+test("the words after a leading mark start on one line, whatever the mark's width", () => {
+  const m = golden("regular");
+  expect(new Set(m.needs_you.map((n) => n.glyph)).size).toBe(3); // ◉, ! and ✕ are all there
+  const { container } = render(<Today model={m} />);
+  const marks = [...container.querySelectorAll(".glyph, .unread")];
+  expect(marks).toHaveLength(m.needs_you.length + m.since.items.length);
+  for (const mark of marks) {
+    expect(mark.parentElement!.firstElementChild).toBe(mark);
+    expect(mark.nextElementSibling!.className).toBe("text");
+  }
+  expect(css).toMatch(/\.glyph, \.unread \{ flex: 0 0 14px; /); // in px: the two marks differ in font size
 });
 
 test("ages are spoken in words", () => {

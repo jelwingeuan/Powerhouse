@@ -48,7 +48,7 @@ export function Plans({ model, initial = null }: { model: TodayModel | null; ini
           <span className="aside">by distance · stop ├ entry ▒ ┤ target</span>
         </h1>
         {plans.length ? (
-          <ul>
+          <ul className="plans">
             {plans.map((p) => (
               <PlanRow key={p.plan_id} plan={p} onOpen={(keyboard) => move(() => setOpen(p.plan_id), keyboard, "plan")} />
             ))}
