@@ -5,6 +5,7 @@ import { inspector } from "./inspect";
 import { Inspector } from "./Inspector";
 import { selection } from "./kit/selection";
 import { toSec } from "./kit/format";
+import { LINE, textWidth } from "./kit/labels";
 import type { Analysis } from "./kit/types";
 import PlanDetail, { Plan, TimeMachine } from "./PlanDetail";
 import type { TodayModel } from "./useToday";
@@ -246,6 +247,74 @@ test("every pill sits within its own width of its time, or a cluster is one coun
   // Zoomed in, more pills show and the same rule holds for every one.
   await waitFor(() => expect(pillsAndLeads(c).length).toBeGreaterThan(whole.length));
   all(c);
+});
+
+test("a lead line never cuts through a pill: every lead comes before, so under, every opaque pill", async () => {
+  const c = await plan(golden("regular"));
+  const kids = [...c.querySelector(".plan-pills")!.children].map((e) => e.classList.contains("lead"));
+  expect(kids.lastIndexOf(true)).toBeLessThan(kids.indexOf(false));
+  const css = (await import("./shell.css?raw")).default;
+  expect(css).toMatch(/\.pill \{[^}]*background: var\(--content\);/);
+});
+
+/** HK.00700 at seven-figure prices, with every level drawn. */
+const long = (days: number): Analysis => {
+  const a: Analysis = JSON.parse(JSON.stringify(golden("regular")));
+  a.plan!.symbol = "HK.00700";
+  const up = (v: number) => v + 1_173_651.89; // 60,916 is 1,234,567.89
+  for (const l of a.levels!) for (const k of ["value", "lo", "hi"] as const) if (typeof l[k] === "number") l[k] = up(l[k]!);
+  const s = a.charts![0].series[0];
+  for (const k of ["t", "o", "h", "l", "c", "v", "flag", "asof", "srcs", "refs", "n"] as const) if (Array.isArray(s[k])) (s as Record<string, unknown>)[k] = (s[k] as unknown[]).slice(-days);
+  for (const k of ["o", "h", "l", "c"] as const) s[k] = s[k]!.map((v) => (typeof v === "number" ? up(v) : v)) as never;
+  return a;
+};
+
+test.each([120, 1])("with long prices and %i day(s) of data no chart label touches another or leaves the chart", async (days) => {
+  const a = long(days);
+  const c = await plan(a, live(a, 1_234_567.89));
+  fireEvent.focus(c.querySelector(".kit-time")!); // the stand-in doesn't draw again by itself
+  const W = 500; // the stand-in's plot; the page gives its own words a 600 px one
+  const px = (v: string) => parseFloat(v.replace("calc(100% + ", ""));
+  const all = (sel: string) => [...c.querySelectorAll<HTMLElement>(sel)];
+  const seen = (e: Element) => {
+    const copy = e.cloneNode(true) as Element;
+    copy.querySelectorAll(".sr-only, .sub").forEach((x) => x.remove());
+    return copy.textContent!;
+  };
+  const right = px(c.querySelector<HTMLElement>(".plan-pills")!.style.marginRight);
+  // Dates, in one row under the plot.
+  const dates = all(".kit-xtick").map((e) => ({ l: px(e.style.left), r: px(e.style.left) + textWidth(e.textContent!) }));
+  expect(dates.length).toBeGreaterThan(0);
+  dates.forEach((d, i) => {
+    expect(d.l).toBeGreaterThanOrEqual(i ? dates[i - 1].r : 0);
+    expect(d.r).toBeLessThanOrEqual(W + right);
+  });
+  // Right of the plot: the price ticks, the rail, the levels, the chart's end.
+  const ticks = all(".kit-ytick").map((e) => textWidth(e.textContent!));
+  expect(Math.max(...ticks)).toBeGreaterThan(70); // 1,230,000.00
+  const rail = px(c.querySelector<HTMLElement>(".plan-rail")!.style.left);
+  const labels = px(c.querySelector<HTMLElement>(".plan-labels")!.style.left);
+  expect(rail).toBeGreaterThanOrEqual(6 + Math.max(...ticks));
+  expect(labels).toBeGreaterThanOrEqual(rail + 12);
+  const levels = all(".plan-labels p");
+  expect(levels.map(seen).join()).toContain("1,234,567.89 last");
+  for (const p of levels) expect(labels + textWidth(seen(p), true)).toBeLessThanOrEqual(right + 4); // the word isn't bold
+  const tops = levels.map((p) => px(p.style.top));
+  tops.forEach((t, i) => i && expect(t - tops[i - 1]).toBeGreaterThanOrEqual(LINE));
+  // The words for the lines sit above the plot, off every level and tick.
+  const words = all(".plan-rule .meta, .plan-ahead .meta").map((e) => {
+    const l = (parseFloat(e.parentElement!.style.left) / 100) * 600 + px(e.style.left);
+    expect(e.style.bottom).toMatch(/^calc\(100% \+ \d+px\)$/);
+    return { l, r: l + textWidth(e.textContent!), row: px(e.style.bottom) };
+  });
+  expect(words).toHaveLength(days === 1 ? 2 : 3); // one day: the plan was written before it
+  words.forEach((w, i) => {
+    expect(w.l).toBeGreaterThanOrEqual(0);
+    expect(w.r).toBeLessThanOrEqual(600 + right);
+    for (const o of words.slice(0, i)) expect(w.row !== o.row || w.l >= o.r || o.l >= w.r).toBe(true);
+    // A price tick on the plot's top edge reaches half a line above it, right of the plot.
+    expect(w.row).toBeGreaterThanOrEqual(LINE / 2);
+  });
 });
 
 test("a stale or blind tail ends before the ahead area begins", async () => {

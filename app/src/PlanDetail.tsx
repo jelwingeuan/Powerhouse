@@ -1,14 +1,15 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, ViewTransition } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, ViewTransition, type RefObject } from "react";
 import { Button, Keyboard } from "react-aria-components";
 import { runTimeMachine, stampCopy } from "./core";
 import { licenceText, inspector } from "./inspect";
 import { ChartFrame, valueText } from "./kit/ChartFrame";
 import { fmt, toSec, when } from "./kit/format";
+import { inRows, LINE, stack, textWidth } from "./kit/labels";
 import { Overview } from "./kit/Overview";
 import { pointAge, pointSource, Value } from "./kit/Provenance";
 import { barOf } from "./kit/overlays";
 import { selection, useSelection } from "./kit/selection";
-import { PAD, TimeChart } from "./kit/TimeChart";
+import { PAD, spanOf, TimeChart, yRoom } from "./kit/TimeChart";
 import { FLAG, type Analysis, type Chart, type Desk, type Level, type Marker, type Series } from "./kit/types";
 import { Disclaimer } from "./Today";
 import { EditSheet, SkipSheet, TookItSheet } from "./Sheets";
@@ -19,11 +20,11 @@ import type { TodayModel } from "./useToday";
 
 const HEIGHT = 300;
 const PLOT = HEIGHT - PAD.top - PAD.bottom; // the plot area's height in px
-const RIGHT = 250; // y labels, then the rail and its labels on the same price scale
+const RIGHT = 250; // y labels, then the rail and its labels on the same price scale; long prices take more
 const WORD: Record<Level["kind"], string> = { entry_zone: "entry", stop: "stop", target: "target", invalidation: "invalid" };
 
 type Row = TodayModel["closest"][number];
-type Label = { y: number; text: string; word: string; src: string; age: string; breached?: boolean; blank?: boolean; sub?: string };
+type Label = { y: number; h: number; text: string; word: string; src: string; age: string; breached?: boolean; blank?: boolean; sub?: string };
 
 /** The price series: the one with closes, else the first. */
 const priceOf = (chart: Chart): Series | undefined => chart.series.find((s) => s.c) ?? chart.series[0];
@@ -42,16 +43,32 @@ function sourceRows(a: Analysis, o: { src: string; srcs?: string[] | null; asof?
   ];
 }
 
+/** The width of the element `ref` is on, in px, kept up to date. */
+function useWidth(): [RefObject<HTMLDivElement | null>, number] {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(600);
+  useLayoutEffect(() => {
+    const el = box.current!;
+    const measure = () => el.clientWidth && setWidth(el.clientWidth);
+    measure();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, []);
+  return [box, width];
+}
+
 function Plot({ a, chart, row }: { a: Analysis; chart: Chart; row: Row | null }) {
   const plan = a.plan!;
   const { range } = useSelection();
+  const [box, width] = useWidth(); // the plot's, off the pills under it
   const s = priceOf(chart)!;
   const levels = a.levels ?? [];
   const live = row && row.price.value !== null && !row.price.stale && !row.price.blind ? row.price.value : null;
   const xs = (s.t ?? []).map(toSec);
   const closes = (s.c ?? s.v ?? []).map((v, i) => (typeof v === "number" && (s.flag?.[i] ?? FLAG.ok) === FLAG.ok ? v : null));
   const end = plan.expires ? toSec(plan.expires) : xs[xs.length - 1];
-  const full: [number, number] = [xs[0], Math.max(xs[xs.length - 1], end)];
+  const full = spanOf(chart, xs, undefined, end);
   const [lo, hi] = range ?? full;
   const xPct = (x: number) => ((x - lo) / (hi - lo || 1)) * 100;
 
@@ -73,13 +90,14 @@ function Plot({ a, chart, row }: { a: Analysis; chart: Chart; row: Row | null })
   const stop = levels.find((l) => l.kind === "stop");
   const target = levels.find((l) => l.kind === "target" && typeof l.value === "number");
 
-  const labels: Label[] = [
-    ...lines.map((l) => ({ y: yPx(l.value!), text: f(l.value!), word: l.breached ? "stop breached" : WORD[l.kind], src: pointSource(a, l), age: pointAge(a, l), breached: l.breached })),
-    ...(zone ? [{ y: (yPx(zone.lo!) + yPx(zone.hi!)) / 2, text: `${f(zone.lo!)}–${f(zone.hi!)}`, word: "entry", src: pointSource(a, zone), age: pointAge(a, zone) }] : []),
+  const unstacked: Label[] = [
+    ...lines.map((l) => ({ y: yPx(l.value!), h: LINE, text: f(l.value!), word: l.breached ? "stop breached" : WORD[l.kind], src: pointSource(a, l), age: pointAge(a, l), breached: l.breached })),
+    ...(zone ? [{ y: (yPx(zone.lo!) + yPx(zone.hi!)) / 2, h: LINE, text: `${f(zone.lo!)}–${f(zone.hi!)}`, word: "entry", src: pointSource(a, zone), age: pointAge(a, zone) }] : []),
     ...(row
       ? [
           {
             y: live !== null ? yPx(live) : PLOT / 2,
+            h: live === null || a.rail?.distance ? 2 * LINE : LINE, // its sub line
             text: live !== null ? row.price.text : row.price.blind ? "— feed blind" : row.price.text,
             word: live !== null ? "last" : "",
             src: row.price.source,
@@ -89,16 +107,32 @@ function Plot({ a, chart, row }: { a: Analysis; chart: Chart; row: Row | null })
           },
         ]
       : []),
-  ].sort((m, n) => m.y - n.y);
-  for (let i = 1; i < labels.length; i++) labels[i].y = Math.max(labels[i].y, labels[i - 1].y + (labels[i - 1].sub ? 30 : 16));
+  ];
+  const labels = stack(unstacked, PLOT);
+  // Right of the plot: the y labels, the rail, then its labels, each clear of the one before.
+  const railAt = Math.max(72, yRoom(chart, domain) + 10);
+  const right = Math.max(RIGHT, railAt + 20 + Math.max(...labels.map((l) => Math.max(textWidth(l.text, true) + textWidth(` ${l.breached ? "✕ " : ""}${l.word}`), textWidth(l.sub ?? "")))));
 
   const lastBar = xs[xs.length - 1];
   // Ahead starts after now and after the last bar, where any live tail ends.
   const ahead = Math.max(toSec(a.as_of), lastBar + barOf(chart));
-  const rules = [
-    { x: toSec(plan.written), word: "plan written" },
-    ...(plan.expires ? [{ x: end, word: "expires" }] : []),
-  ].filter((r) => r.x >= lo && r.x <= hi);
+  // Words above the plot, where no level or marker line runs: "plan written" ends at its line,
+  // the others start at theirs.
+  const xPx = (x: number) => (xPct(x) / 100) * width;
+  const written = toSec(plan.written);
+  const words = inRows(
+    [
+      { text: "plan written", x: written, left: xPx(written) - textWidth("plan written") },
+      ...(plan.expires ? [{ text: "expires", x: end, left: xPx(end) }] : []),
+      ...(ahead < hi ? [{ text: "Ahead · nothing drawn", x: Math.max(lo, ahead), left: xPx(Math.max(lo, ahead)) }] : []),
+    ].filter((w) => w.x >= lo && w.x <= hi),
+    [0, width + right],
+  );
+  const word = (w: (typeof words)[number]) => (
+    <span className="meta" style={{ left: w.left - xPx(w.x), bottom: `calc(100% + ${LINE / 2 + w.row * LINE}px)` }}>
+      {w.text}
+    </span>
+  );
   const where = live === null || !zone ? null : live < zone.lo! ? "below" : live > zone.hi! ? "above" : "inside";
   const railName = [
     where && a.rail?.distance ? `${a.rail.distance} ${where} your entry zone` : "distance not shown",
@@ -115,25 +149,25 @@ function Plot({ a, chart, row }: { a: Analysis; chart: Chart; row: Row | null })
   };
 
   return (
-    <>
-      <TimeChart analysis={a} chart={chart} height={HEIGHT} y={domain} to={end} right={RIGHT} onPick={pick}>
+    <div className="plan-plot">
+      <TimeChart analysis={a} chart={chart} height={HEIGHT} y={domain} to={end} right={right} onPick={pick}>
         <div className="plan-marks" aria-hidden="true">
-          {ahead < hi && (
-            <div className="plan-ahead" style={{ left: `${Math.max(0, xPct(ahead))}%` }} data-from={ahead}>
-              <span className="meta">Ahead · nothing drawn</span>
+          {words.filter((w) => w.text.startsWith("Ahead")).map((w) => (
+            <div key={w.text} className="plan-ahead" style={{ left: `${xPct(w.x)}%` }} data-from={ahead}>
+              {word(w)}
             </div>
-          )}
+          ))}
           {zone && <div className="plan-zone" style={{ top: yPx(zone.hi!), height: yPx(zone.lo!) - yPx(zone.hi!) }} />}
           {lines.map((l) => (
             <div key={l.kind} className={`plan-lv ${l.kind}${l.breached ? " breached" : ""}`} style={{ top: yPx(l.value!) }} />
           ))}
-          {rules.map((r) => (
-            <div key={r.word} className="plan-rule" style={{ left: `${xPct(r.x)}%` }}>
-              <span className="meta">{r.word}</span>
+          {words.filter((w) => !w.text.startsWith("Ahead")).map((w) => (
+            <div key={w.text} className="plan-rule" style={{ left: `${xPct(w.x)}%` }}>
+              {word(w)}
             </div>
           ))}
         </div>
-        <div className="plan-rail" role="img" aria-label={railName}>
+        <div className="plan-rail" role="img" aria-label={railName} style={{ left: `calc(100% + ${railAt}px)` }}>
           {target && stop && typeof stop.value === "number" && (
             <div className="track" style={{ top: Math.min(yPx(target.value!), yPx(stop.value)), height: Math.abs(yPx(stop.value) - yPx(target.value!)) }} />
           )}
@@ -143,7 +177,7 @@ function Plot({ a, chart, row }: { a: Analysis; chart: Chart; row: Row | null })
           {zone && <div className="plan-zone" style={{ top: yPx(zone.hi!), height: yPx(zone.lo!) - yPx(zone.hi!) }} />}
           {live !== null && <div className="dot" style={{ top: yPx(live) }} />}
         </div>
-        <div className="plan-labels">
+        <div className="plan-labels" style={{ left: `calc(100% + ${railAt + 20}px)`, width: right - railAt - 20 }}>
           {labels.map((l) => (
             <p key={l.word + l.text} className={l.breached ? "critical" : undefined} style={{ top: l.y }}>
               {l.blank ? (
@@ -158,9 +192,9 @@ function Plot({ a, chart, row }: { a: Analysis; chart: Chart; row: Row | null })
           ))}
         </div>
       </TimeChart>
-      <Pills a={a} chart={chart} lo={lo} hi={hi} full={full} lastBar={lastBar} />
-      <Overview xs={xs} ys={closes} full={full} right={RIGHT} label={`${plan.symbol} closes over the whole span. Drag to choose the range shown above.`} />
-    </>
+      <Pills a={a} chart={chart} lo={lo} hi={hi} full={full} lastBar={lastBar} box={box} width={width} right={right} />
+      <Overview xs={xs} ys={closes} full={full} right={right} label={`${plan.symbol} closes over the whole span. Drag to choose the range shown above.`} />
+    </div>
   );
 }
 
@@ -173,18 +207,9 @@ const pillWidth = (label: string) => label.length * 6.2 + 18; // 11 px text, 7 p
 /** Markers as neutral pills under the plot, never on the price; a pill opens its record. Each
  *  sits at its time, or in the next of three rows, or nudged by at most its own width; the
  *  markers of a cluster that still don't fit are one count pill at their time, which zooms to
- *  them and lists them in the inspector. A lead line runs from each pill to its time. */
-function Pills({ a, chart, lo, hi, full, lastBar }: { a: Analysis; chart: Chart; lo: number; hi: number; full: [number, number]; lastBar: number }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(600);
-  useLayoutEffect(() => {
-    const el = box.current!;
-    const measure = () => el.clientWidth && setWidth(el.clientWidth);
-    measure();
-    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
-    ro?.observe(el);
-    return () => ro?.disconnect();
-  }, []);
+ *  them and lists them in the inspector. A lead line runs from each pill to its time, behind
+ *  any pill in between: the leads come first, and a pill is opaque. */
+function Pills({ a, chart, lo, hi, full, lastBar, box, width, right }: { a: Analysis; chart: Chart; lo: number; hi: number; full: [number, number]; lastBar: number; box: RefObject<HTMLDivElement | null>; width: number; right: number }) {
   const marks = (chart.markers ?? [])
     .map((m) => ({ m, x: toSec(m.t), at: ((toSec(m.t) - lo) / (hi - lo || 1)) * width, w: pillWidth(m.label) }))
     .filter(({ x }) => x >= lo && x <= hi)
@@ -242,24 +267,25 @@ function Pills({ a, chart, lo, hi, full, lastBar }: { a: Analysis; chart: Chart;
     inspector.show({ title: `${ms.length} markers`, rows: ms.map((m) => [when(m.t, "time", a.tz), `${m.label} · ${pointSource(a, m)} · ${pointAge(a, m)}`]) });
   };
   return (
-    <div ref={box} className="plan-pills" style={{ marginRight: RIGHT, height: 8 + 24 * rows }}>
+    <div ref={box} className="plan-pills" style={{ marginRight: right, height: 8 + 24 * rows }}>
+      {placed.map(({ ms, at, row }) => (
+        <span key={ms.map((m) => m.ref + m.t).join()} className="lead" style={{ left: at, height: 4 + row * 24 }} />
+      ))}
       {placed.map(({ ms, x, at, left, row, label }) => (
-        <Fragment key={ms.map((m) => m.ref + m.t).join()}>
-          <span className="lead" style={{ left: at, height: 4 + row * 24 }} />
-          <Button
-            className={`pill${x > lastBar ? " ahead" : ""}${ms.length > 1 ? " count" : ""}`}
-            style={{ left, top: 4 + row * 24 }}
-            data-at={at}
-            aria-label={
-              ms.length > 1
-                ? `${label}, ${ms.map((m) => `${m.label}, ${when(m.t, chart.x?.kind, a.tz)}`).join("; ")}. Zooms to them and lists them in the inspector.`
-                : `${label}, ${when(ms[0].t, chart.x?.kind, a.tz)}, ${pointSource(a, ms[0])}, ${pointAge(a, ms[0])} old. Opens its record in the inspector.`
-            }
-            onPress={() => (ms.length > 1 ? openMany(ms) : openMarker(a, ms[0]))}
-          >
-            {label}
-          </Button>
-        </Fragment>
+        <Button
+          key={ms.map((m) => m.ref + m.t).join()}
+          className={`pill${x > lastBar ? " ahead" : ""}${ms.length > 1 ? " count" : ""}`}
+          style={{ left, top: 4 + row * 24 }}
+          data-at={at}
+          aria-label={
+            ms.length > 1
+              ? `${label}, ${ms.map((m) => `${m.label}, ${when(m.t, chart.x?.kind, a.tz)}`).join("; ")}. Zooms to them and lists them in the inspector.`
+              : `${label}, ${when(ms[0].t, chart.x?.kind, a.tz)}, ${pointSource(a, ms[0])}, ${pointAge(a, ms[0])} old. Opens its record in the inspector.`
+          }
+          onPress={() => (ms.length > 1 ? openMany(ms) : openMarker(a, ms[0]))}
+        >
+          {label}
+        </Button>
       ))}
     </div>
   );

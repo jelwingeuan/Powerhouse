@@ -147,8 +147,10 @@ test("the board is one lane per series on one shared axis; the crosshair and bru
   const board = market.charts![0];
   const lanes = el.querySelectorAll(".mk-lane");
   expect(lanes).toHaveLength(board.series.length);
-  // One axis: every lane's x scale spans the chart's from–to, whatever its own data covers.
-  const span = { min: toSec(board.x!.from), max: toSec(board.x!.to) };
+  // One axis: every lane's x scale starts where the longest lane's data does, not at the year
+  // the core asked for, and ends at the chart's end, whatever its own data covers.
+  const span = { min: Math.min(...board.series.flatMap((s) => s.t!.map(toSec))), max: toSec(board.x!.to) };
+  expect(span.min).toBeGreaterThan(toSec(board.x!.from));
   await waitFor(() => made.forEach((u) => expect(last(u.setScale.mock.calls)).toEqual(["x", span])));
   // Only the bottom lane carries the dates.
   expect(lanes[0].querySelector(".kit-xtick")).toBeNull();
@@ -165,6 +167,18 @@ test("the board is one lane per series on one shared axis; the crosshair and bru
   const range = selection.get().range!;
   expect(range).not.toBeNull();
   for (const u of made) expect(last(u.setScale.mock.calls)).toEqual(["x", { min: range[0], max: range[1] }]);
+});
+
+test("each lane says how far back it goes, a shorter one reads no data before it, and the dates span the axis", async () => {
+  const el = await show(goldens["./contracts/analysis.market.regular.json"]);
+  const lane = (id: string) => el.querySelector(`.mk-lane[data-lane="${id}"]`)!;
+  expect(lane("breadth_8ma").querySelector("h3")!.textContent).toContain("data from Fri 21 Aug");
+  expect(lane("dist_days_spy").querySelector("h3")!.textContent).toContain("data from Mon 2 Nov");
+  expect(lane("crypto_regime").querySelector("h3")!.textContent).not.toContain("data from"); // a word, not a line
+  expect(lane("breadth_8ma").querySelector(".mk-gap")).toBeNull();
+  expect(lane("dist_days_spy").querySelector(".mk-gap")!.textContent).toBe("no data");
+  // The bottom lane starts in November; its dates are the axis's.
+  expect(lane("btc_vol").querySelector(".kit-xtick")!.textContent).toBe("Fri 21 Aug");
 });
 
 test("the heatmap prints every value with n hidden rules; a no-data cell is dashed with its word", async () => {

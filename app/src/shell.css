@@ -48,9 +48,9 @@
 .plan header { margin-top: 8px; }
 .plan header .label { border: 0; }
 .plan .kit-time { margin-top: 8px; }
+.plan-plot { margin-top: 36px; } /* two rows of words above the plot, half a line clear of a price on its top edge */
 .plan-marks { position: absolute; inset: 0; pointer-events: none; }
 .plan-ahead { position: absolute; top: 0; bottom: 0; right: 0; background: color-mix(in srgb, var(--raised) 70%, transparent); }
-.plan-ahead .meta { position: absolute; top: 2px; right: calc(100% + 4px); padding: 0 2px; white-space: nowrap; background: var(--content); }
 /* Your entry zone, hatched; the stop is ink until breached, the only red. */
 .plan-zone { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(45deg, var(--hatch) 0 1px, transparent 1px 4px), color-mix(in srgb, var(--ink) 6%, transparent); }
 .plan-lv { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--ink); }
@@ -58,8 +58,8 @@
 .plan-lv.invalidation { border-top: 1px dotted var(--ink-off); }
 .plan-lv.breached { border-top: 2px solid var(--critical); }
 .plan-rule { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--ink-off); }
-.plan-rule .meta { position: absolute; bottom: 2px; left: 4px; white-space: nowrap; }
-.plan-rail { position: absolute; top: 0; bottom: 0; left: calc(100% + 72px); width: 12px; pointer-events: none; }
+.plan-ahead .meta, .plan-rule .meta { position: absolute; white-space: nowrap; }
+.plan-rail { position: absolute; top: 0; bottom: 0; width: 12px; pointer-events: none; }
 .plan-rail .track { position: absolute; left: 5px; width: 2px; background: var(--hairline); }
 .plan-rail .cap { position: absolute; left: 0; width: 12px; height: 0; border-top: 1.5px solid var(--ink-2); }
 .plan-rail .cap.stop { border-top: 2.5px solid var(--ink); }
@@ -68,7 +68,7 @@
 .plan-rail .plan-zone { left: 1px; right: 1px; }
 .plan-rail .dot { position: absolute; left: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-sizing: border-box; border: 2px solid var(--content); transform: translateY(-50%);
   transition: top 300ms var(--ease-spring); } /* the dot glides; the price beside it snaps */
-.plan-labels { position: absolute; top: 0; bottom: 0; left: calc(100% + 92px); width: 156px; pointer-events: none; }
+.plan-labels { position: absolute; top: 0; bottom: 0; pointer-events: none; }
 .plan-labels p { position: absolute; left: 0; transform: translateY(-50%); white-space: nowrap; font-size: var(--meta); }
 .plan-labels .strong { font-weight: 600; color: var(--ink); }
 .plan-labels .critical { color: var(--critical); }
