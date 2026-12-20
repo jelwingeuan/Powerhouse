@@ -214,6 +214,13 @@ def test_rails_place_stop_entry_target_and_price_for_long_and_short():
     assert render._rail("SHORT", 120, 104, 106, 100, 90)["pos"] == 1.0
 
 
+def test_each_closest_row_carries_the_plans_two_entry_prices(tmp_path):
+    plans(tmp_path, "{id: P-1, symbol: NVDA, entry: [140.5, 141.2], stop: 137.8}",
+          "{id: P-2, symbol: ETH-USD, entry: 3600, stop: 3700}")
+    zones = {r["plan_id"]: r["zone"] for r in render.today(tmp_path, NOW)["closest"]}
+    assert zones == {"P-1": {"lo": 140.5, "hi": 141.2}, "P-2": {"lo": 3600.0, "hi": 3600.0}}
+
+
 def test_quiet_line_only_when_nothing_needs_you_and_no_feed_is_blind(tmp_path):
     feeds(tmp_path, coinbase=(3, 600, "ok"))
     assert render.today(tmp_path, NOW)["quiet_line"] == (

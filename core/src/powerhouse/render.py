@@ -187,7 +187,8 @@ def _verdict(journal: Path, now: datetime) -> dict:
         else:
             was = f"{pceiling}%" if pverdict == verdict else (
                 pverdict if pverdict in VERDICT else "not enough data")
-            change += f" · was {was} {_ts(pts).astimezone(NEW_YORK):%a}"
+            d = _ts(pts).astimezone(NEW_YORK)
+            change += f" · was {was} until {d:%a} {d.day} {d:%b}"
     return {**out, "text": VERDICT[verdict], "rule": "by your posture rule",
             "record": _record(journal, verdict, band), "change": change}
 
@@ -291,7 +292,8 @@ def _closest(data: Path, plans: list[dict], status: dict, now: datetime, prices)
         gap = max(lo - v, v - hi, 0.0) / v if v else None
         rows.append(((gap is None, gap or 0.0, p["id"]), {
             "plan_id": p["id"], "symbol": p["symbol"], "side": p["side"], "stop": p["stop"],
-            "entry": hi if p["side"] == "LONG" else lo, "target": p["target"], "price": price,
+            "entry": hi if p["side"] == "LONG" else lo, "target": p["target"],
+            "zone": {"lo": lo, "hi": hi}, "price": price,
             "rail": _rail(p["side"], p["stop"], lo, hi, p["target"], v),
         }))
     return [row for _, row in sorted(rows, key=lambda r: r[0])]

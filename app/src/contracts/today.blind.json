@@ -30,6 +30,10 @@
       "stop": 93000.0,
       "entry": 96000.0,
       "target": 100000.0,
+      "zone": {
+        "lo": 95000.0,
+        "hi": 96000.0
+      },
       "price": {
         "value": 96500.0,
         "text": "96,500.00",
@@ -52,6 +56,10 @@
       "stop": 137.8,
       "entry": 141.2,
       "target": 146.5,
+      "zone": {
+        "lo": 140.5,
+        "hi": 141.2
+      },
       "price": {
         "value": null,
         "text": "feed blind",
@@ -111,6 +119,10 @@
         "stop": 93000.0,
         "entry": 96000.0,
         "target": 100000.0,
+        "zone": {
+          "lo": 95000.0,
+          "hi": 96000.0
+        },
         "price": {
           "value": 96500.0,
           "text": "96,500.00",
@@ -133,6 +145,10 @@
         "stop": 137.8,
         "entry": 141.2,
         "target": 146.5,
+        "zone": {
+          "lo": 140.5,
+          "hi": 141.2
+        },
         "price": {
           "value": null,
           "text": "feed blind",

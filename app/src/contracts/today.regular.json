@@ -8,7 +8,7 @@
     "text": "New entries allowed.",
     "rule": "by your posture rule",
     "record": "held 67% at this level, n 30",
-    "change": "Net exposure up to 60% · was cash priority Mon",
+    "change": "Net exposure up to 60% · was cash priority until Mon 30 Nov",
     "inputs": "5 of 5 inputs",
     "age": "1h"
   },
@@ -142,6 +142,10 @@
       "stop": 137.8,
       "entry": 141.2,
       "target": 146.5,
+      "zone": {
+        "lo": 140.5,
+        "hi": 141.2
+      },
       "price": {
         "value": 141.88,
         "text": "141.88",
@@ -164,6 +168,10 @@
       "stop": 93000.0,
       "entry": 96000.0,
       "target": 100000.0,
+      "zone": {
+        "lo": 95000.0,
+        "hi": 96000.0
+      },
       "price": {
         "value": 96500.0,
         "text": "96,500.00",
@@ -186,6 +194,10 @@
       "stop": 3700.0,
       "entry": 3600.0,
       "target": null,
+      "zone": {
+        "lo": 3600.0,
+        "hi": 3600.0
+      },
       "price": {
         "value": null,
         "text": "stale 41s",
@@ -208,6 +220,10 @@
       "stop": 258.0,
       "entry": 250.0,
       "target": 230.0,
+      "zone": {
+        "lo": 250.0,
+        "hi": 252.0
+      },
       "price": {
         "value": null,
         "text": "no price source",
@@ -279,6 +295,10 @@
         "stop": 137.8,
         "entry": 141.2,
         "target": 146.5,
+        "zone": {
+          "lo": 140.5,
+          "hi": 141.2
+        },
         "price": {
           "value": 141.88,
           "text": "141.88",
@@ -301,6 +321,10 @@
         "stop": 93000.0,
         "entry": 96000.0,
         "target": 100000.0,
+        "zone": {
+          "lo": 95000.0,
+          "hi": 96000.0
+        },
         "price": {
           "value": 96500.0,
           "text": "96,500.00",

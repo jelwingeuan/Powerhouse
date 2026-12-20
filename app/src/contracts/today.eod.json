@@ -102,6 +102,10 @@
       "stop": 137.8,
       "entry": 141.2,
       "target": 146.5,
+      "zone": {
+        "lo": 140.5,
+        "hi": 141.2
+      },
       "price": {
         "value": null,
         "text": "no price source",
@@ -159,6 +163,10 @@
         "stop": 137.8,
         "entry": 141.2,
         "target": 146.5,
+        "zone": {
+          "lo": 140.5,
+          "hi": 141.2
+        },
         "price": {
           "value": null,
           "text": "no price source",
