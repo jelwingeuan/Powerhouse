@@ -12,6 +12,7 @@ function keys(mod: string): [string, string][] {
     ["+ − 0", "Zoom in, out, reset"],
     ["Esc", "Clear the selection and close the inspector"],
     ["T", "Show as table, and back"],
+    ["Look", "At the foot of the sidebar: Approach or Gauge, the same data and keys in two layouts"],
     ["?", "This list"],
   ];
 }
@@ -22,8 +23,8 @@ export default function KeySheet({ mod, onClose }: { mod: string; onClose: () =>
     <ModalOverlay className="sheet-under" isOpen onOpenChange={(open) => !open && onClose()} isDismissable>
       <Modal className="sheet">
         <Dialog aria-label="Keyboard">
-          <Heading slot="title" className="label">
-            Keyboard <span className="aside">every action works without a pointer</span>
+          <Heading slot="title" className="section-title">
+            Keyboard <span className="sub">every action works without a pointer</span>
           </Heading>
           <table className="keyt">
             <tbody>

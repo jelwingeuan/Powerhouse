@@ -4,10 +4,11 @@
  * screenshots. Not a Vite build input, so it never ships.
  *
  * ?at=<1-10> opens a sidebar place as ⌘1–9, ⌘0 do; with at=2 the row whose symbol matches the
- * plan fixture opens in Plan detail; ?tab=Me opens Analysis › Me.
+ * plan fixture opens in Plan detail; ?tab=Me opens Analysis › Me; ?look=gauge|approach is the look.
  */
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { fmt } from "./kit/format";
+import { fmt, when } from "./kit/format";
+import health from "./contracts/health.regular.json";
 import market from "./contracts/analysis.market.regular.json";
 import me from "./contracts/analysis.me.regular.json";
 import plan from "./contracts/analysis.plan.regular.json";
@@ -16,7 +17,14 @@ import practice from "./contracts/practice.sessions.json";
 import timemachine from "./contracts/analysis.timemachine.regular.json";
 import today from "./contracts/today.regular.json";
 
+const q = new URLSearchParams(location.search);
+if (q.has("look")) localStorage.setItem("powerhouse.look", q.get("look")!); // look.ts reads it as it loads
+
+// Headless captures never finish a view transition, so the shot would show the page before it.
+if (navigator.userAgent.includes("Headless")) Object.assign(document, { startViewTransition: undefined });
+
 const GET: [RegExp, unknown][] = [
+  [/^\/analysis\/health$/, health],
   [/^\/analysis\/market$/, market],
   [/^\/analysis\/me$/, me],
   [/^\/analysis\/posture$/, posture],
@@ -46,6 +54,11 @@ const last = closes[closes.length - 1];
 for (const row of today.closest)
   if (row.symbol === plan.plan.symbol)
     Object.assign(row.price, { value: last, text: fmt(last, "", 2) });
+// And the verdict's "was" is the posture golden's last flip, the one its chart draws.
+const ceiling = posture.charts.find((c) => c.id === "posture.ceiling")!;
+const flip = ceiling.markers[ceiling.markers.length - 1];
+const days = ceiling.series[0].t;
+today.verdict.change = `${today.verdict.change.split(" · ")[0]} · was ${flip.from} until ${when(days[days.indexOf(flip.t) - 1])}`;
 
 /** Sends /today once on "open", then stays open. */
 class FixtureSocket {
@@ -61,7 +74,6 @@ window.WebSocket = FixtureSocket as unknown as typeof WebSocket;
 
 await import("./main");
 
-const q = new URLSearchParams(location.search);
 const place = Number(q.get("at"));
 const until = (find: () => HTMLElement | null | undefined, then: (el: HTMLElement) => void, tries = 100) => {
   const el = find();

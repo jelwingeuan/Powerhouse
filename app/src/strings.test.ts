@@ -62,10 +62,10 @@ test("numbers are formatted only by the one shared formatter (kit/format.ts)", (
   expect(hits).toEqual([]);
 });
 
-test("red is only for a P0, a failed gate or a stop breach", () => {
+test("red is only for act or blocked: a P0, a failed gate or a stop breach", () => {
   const uses = css.flatMap(([path, src]) =>
     [...src.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{[^}]*var\(--critical\)/g)].map((m) => `${path}: ${m[1].trim()}`),
   );
   expect(uses.length).toBeGreaterThan(0);
-  expect(uses.filter((u) => !/critical|breach|failed/.test(u.split(": ")[1]))).toEqual([]);
+  expect(uses.filter((u) => !/critical|breach|failed|blocked/.test(u.split(": ")[1]))).toEqual([]);
 });

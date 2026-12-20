@@ -1,4 +1,141 @@
-/* The chart kit (UI v2), on the Quiet Tape tokens in today.css. Nothing here animates, so
+/* The tokens (UI v3). Both looks read the same names; only the sidebar, the rail, the posture
+   steps and the filled button take other values in "gauge" (look.ts sets html[data-look]).
+   html:root, so these win over today.css's older :root values in any import order. Text is
+   4.5:1 or more and meaning marks 3:1 or more, in both themes. */
+html:root {
+  --content: #ffffff;
+  --raised: #f5f5f7;
+  --side: #f5f5f7; /* the sidebar, and Needs you in approach */
+  --hover: #f5f5f7;
+  --ink: #1d1d1f;
+  --ink-2: #636368;
+  --ink-off: #aeaeb2;
+  --hairline: #d2d2d7;
+  --accent: #007aff; /* a live price, and focus */
+  --link-ink: #0062cc;
+  --critical: #d70015; /* act, or blocked */
+  --up: #0a7f5e; /* results and changes only, always with the printed sign; never a live price */
+  --down: #7e2384;
+  --button: #e9e9ed;
+  --button-h: #dedee3;
+  --main: #1d1d1f; /* the one filled button, and its words */
+  --main-ink: #ffffff;
+  --main-h: #3a3a3d;
+  /* The rail: the bed, stop to target cut into it, your zone, the gap still to close, the price. */
+  --bed: #f1f1f4;
+  --channel: #e4e4e9;
+  --channel-deep: #c4c4cb;
+  --zone: #dcebff;
+  --zone-edge: #007aff;
+  --lit: #007aff;
+  --halo: #007aff26;
+  --bloom: #007aff00;
+  --post: var(--ink);
+  --post-2: var(--ink);
+  --mark: #7c7c81; /* ticks, daily ranges, an unlit zone, the stale hatch on a rail */
+  --rail-fog: #dcdce2;
+  --plot-zone: #ecf4ff;
+  --step: #f1f1f4; /* posture: past levels, then the one in force */
+  --step-now: #1d1d1f;
+  --t-verdict: 40px;
+  --t-price: 28px;
+  --t-title: 20px;
+  --t-symbol: 15px; /* then --body 13 and --meta 11 (source and age) */
+  --icon: 20px;
+  --icon-stroke: 1.75;
+}
+html:root[data-look="gauge"] {
+  --main: #0068d9;
+  --main-h: #005cbf;
+  --bed: #ffffff;
+  --channel: #e0e0e5;
+  --channel-deep: #e0e0e5;
+  --zone: #a9d0ff;
+  --zone-edge: #1f6fcc;
+  --lit: #1f6fcc;
+  --post-2: #6e6e73;
+  --rail-fog: #c9c9cf;
+  --plot-zone: #d4e7ff;
+  --step: #ececef;
+  --step-now: #d4d4da;
+  --icon: 16px;
+  --icon-stroke: 2;
+}
+@media (prefers-color-scheme: dark) {
+  html:root {
+    --content: #1c1c1e;
+    --raised: #2c2c2e;
+    --side: #262628;
+    --hover: #262628;
+    --ink: #f5f5f7;
+    --ink-2: #a6a6ab;
+    --ink-off: #636366;
+    --hairline: #3a3a3c;
+    --accent: #409cff;
+    --link-ink: #6cb4ff;
+    --critical: #ff6961;
+    --up: #2eb184;
+    --down: #c070d6;
+    --button: #38383b;
+    --button-h: #444448;
+    --main: #4c4c51;
+    --main-h: #5a5a60;
+    --bed: #232326;
+    --channel: #3c3c40;
+    --channel-deep: #101012;
+    --zone: #22344b;
+    --zone-edge: #5aa9ff;
+    --lit: #7cc0ff;
+    --halo: #3d9bff52;
+    --bloom: #3d9bff47;
+    --mark: #8e8e93;
+    --rail-fog: #3a3a3e;
+    --plot-zone: #1f2937;
+    --step: #232326;
+    --step-now: #8e8e94;
+  }
+  html:root[data-look="gauge"] {
+    --side: #161617; /* the sidebar steps back, the dial comes forward */
+    --main: #0a66cf;
+    --main-h: #095ab6;
+    --bed: #1c1c1e;
+    --channel: #38383b;
+    --channel-deep: #38383b;
+    --zone: #28619f;
+    --zone-edge: #7db8ff;
+    --lit: #7db8ff;
+    --post-2: #a1a1a6;
+    --rail-fog: #4a4a4e;
+    --plot-zone: #24405f;
+    --step: #2a2a2c;
+    --step-now: #4a4a4e;
+  }
+}
+@media (prefers-contrast: more) {
+  html:root, html:root[data-look] { --ink-2: var(--ink); --mark: var(--ink); --post-2: var(--ink); --zone-edge: var(--ink); --hairline: #86868b; }
+}
+/* Contrast themes: SVG and the canvas keep their own colours, so the tokens take the system's. */
+@media (forced-colors: active) {
+  html:root, html:root[data-look] {
+    --content: Canvas; --raised: Canvas; --side: Canvas; --hover: Canvas;
+    --ink: CanvasText; --ink-2: CanvasText; --ink-off: GrayText; --hairline: CanvasText;
+    --accent: Highlight; --link-ink: LinkText; --critical: CanvasText; --up: CanvasText; --down: CanvasText;
+    --button: ButtonFace; --button-h: ButtonFace; --main: ButtonFace; --main-h: ButtonFace; --main-ink: ButtonText;
+    --bed: Canvas; --channel: Canvas; --channel-deep: Canvas; --zone: Canvas; --zone-edge: CanvasText; --lit: Highlight;
+    --halo: transparent; --bloom: transparent; --post: CanvasText; --post-2: CanvasText; --mark: CanvasText;
+    --rail-fog: CanvasText; --plot-zone: Canvas; --step: Canvas; --step-now: CanvasText;
+  }
+}
+
+/* A section's title: sentence case ink, no caps and no rule under it. .n is its count,
+   .sub the quiet words after it. */
+.section-title { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: var(--t-title); line-height: 28px; font-weight: 600; letter-spacing: -0.012em; color: var(--ink); }
+.section-title .n { font-weight: 400; color: var(--ink-2); }
+.section-title .sub { margin-left: 8px; font-size: var(--body); line-height: 20px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+/* Lucide, at the look's size (kit/Icon.tsx). */
+.i { display: block; flex: none; width: var(--icon); height: var(--icon); fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
+
+/* The chart kit (UI v2), on the tokens above. Nothing here animates, so
    Reduce Motion has nothing to turn off. Marks never use arrows or triangles. */
 .kit-frame { margin: 24px 0 0; }
 .kit-headline { font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: -0.2px; margin: 8px 0 4px; }

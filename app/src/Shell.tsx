@@ -2,29 +2,32 @@ import { lazy, Suspense, useEffect, useRef, useState, ViewTransition, type Focus
 import { inspector, useInspected } from "./inspect";
 import { Inspector } from "./Inspector";
 import { Journal } from "./Journal";
+import { Icon } from "./kit/Icon";
+import { LOOKS, useLook, type Look } from "./look";
 import { move, PLACE } from "./motion";
 import { Plans } from "./Plans";
-import { BlindBanner, Disclaimer, Today } from "./Today";
+import { BlindBanner, Disclaimer, DISCLAIMER, Ring, Today } from "./Today";
 import type { TodayModel } from "./useToday";
 import "./shell.css";
 
 /** The sidebar, in the spec's order, on ⌘1–9 and ⌘0 (Ctrl on Windows). */
 export const PLACES = [
-  { group: "Watch", name: "Today" },
-  { group: "", name: "Your plans" },
-  { group: "", name: "Ideas" },
-  { group: "", name: "Holdings" },
-  { group: "", name: "Events" },
-  { group: "Learn", name: "Journal" },
-  { group: "", name: "Analysis" },
-  { group: "", name: "Review" },
-  { group: "", name: "Practice" },
-  { group: "System", name: "Health" },
+  { group: "Watch", name: "Today", icon: "sun" },
+  { group: "", name: "Your plans", icon: "route" },
+  { group: "", name: "Ideas", icon: "lightbulb" },
+  { group: "", name: "Holdings", icon: "layers" },
+  { group: "", name: "Events", icon: "calendar" },
+  { group: "Learn", name: "Journal", icon: "notebook-pen" },
+  { group: "", name: "Analysis", icon: "chart-line" },
+  { group: "", name: "Review", icon: "history" },
+  { group: "", name: "Practice", icon: "graduation-cap" },
+  { group: "System", name: "Health", icon: "activity" },
 ] as const;
 
-// The ? sheet (react-aria's modal) loads the first time it opens; Analysis and its charts
-// the first time ⌘7 is pressed, so Today never pays for them.
+// The ? sheet and the look menu (react-aria's overlays) load the first time they open; Analysis
+// and its charts the first time ⌘7 is pressed, so Today never pays for them.
 const KeySheet = lazy(() => import("./KeySheet"));
+const LookMenu = lazy(() => import("./LookMenu"));
 const Analysis = lazy(() => import("./Analysis"));
 const Practice = lazy(() => import("./Practice"));
 
@@ -32,20 +35,56 @@ const Practice = lazy(() => import("./Practice"));
 const digit = (i: number) => (i + 1) % 10;
 
 export const windows = () => document.documentElement.dataset.os === "windows";
-const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input, textarea, select, [contenteditable]");
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input, textarea, select, [contenteditable], [role=menu]");
 
 function Later({ name }: { name: string }) {
   return (
     <main className="later">
-      <h1 className="label">{name}</h1>
+      <h1 className="section-title">{name}</h1>
       <p className="kit-blank">Coming in a later step.</p>
       <Disclaimer />
     </main>
   );
 }
 
+/** The mode and how many feeds are heard, with the oldest one's ring; the rest is in the tooltip. */
+function Running({ mode, feeds }: Pick<TodayModel, "mode" | "feeds">) {
+  return (
+    <p className="running" title={[mode.words, ...feeds.map((f) => `${f.feed} ${f.state === "blind" ? "blind" : f.age}`)].join("\n")}>
+      <strong>
+        <Ring fill={Math.max(0, ...feeds.map((f) => f.ring))} blind={feeds.some((f) => f.state === "blind")} />
+        {mode.words.split(":")[0]}
+      </strong>
+      <span className="meta">
+        {feeds.filter((f) => f.state !== "blind").length} of {feeds.length} feeds
+      </span>
+    </p>
+  );
+}
+
+/** The look switch: its menu opens beside it. */
+function LookSwitch({ now }: { now: Look }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const name = LOOKS.find((l) => l.id === now)!.name;
+  return (
+    <>
+      <button type="button" className="loc" ref={button} aria-label={`Look, ${name}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="layout-panel-left" />
+        <span className="name">Look</span>
+        {now === "gauge" && <span className="kd">{name}</span>}
+      </button>
+      {open && (
+        <Suspense>
+          <LookMenu trigger={button} onClose={() => setOpen(false)} />
+        </Suspense>
+      )}
+    </>
+  );
+}
+
 /**
- * The main window: sidebar, content, inspector. Keyboard first and instant: ⌘1–9 and ⌘0 (Ctrl+1–9, Ctrl+0)
+ * The main window: sidebar, content and, once something is selected, the inspector. Keyboard first and instant: ⌘1–9 and ⌘0 (Ctrl+1–9, Ctrl+0)
  * go to a place with no transition (a click crossfades in 200 ms), holding ⌘ (Ctrl) shows the digits, ? lists every key,
  * J/K move through the rows of a list, Esc closes the inspector. Focusing a row that names a
  * record shows it in the inspector.
@@ -67,6 +106,8 @@ export function Shell({ model }: { model: TodayModel | null }) {
   const [digits, setDigits] = useState(false);
   const [sheet, setSheet] = useState(false);
   const inspecting = useInspected() !== null;
+  const now = useLook();
+  const needs = now === "gauge" ? (model?.needs_you.length ?? 0) : 0; // approach keeps Needs you in view
   const main = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -82,7 +123,7 @@ export function Shell({ model }: { model: TodayModel | null }) {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
-      if (e.key === "Escape") inspector.show(null);
+      if (e.key === "Escape") inspector.close();
       else if (e.key === "?") {
         e.preventDefault();
         setSheet(true);
@@ -142,32 +183,40 @@ export function Shell({ model }: { model: TodayModel | null }) {
   return (
     <div className={`shell${digits ? " digits" : ""}${inspecting ? " inspecting" : ""}`}>
       <nav className="sidebar" aria-label="Sidebar">
+        {now === "approach" && model && <Running mode={model.mode} feeds={model.feeds} />}
         {PLACES.map((p, i) => (
-          <div key={p.name}>
-            {p.group && <h2 className="group">{p.group}</h2>}
+          <div key={p.name} className={p.group && i ? "gap" : undefined}>
+            {p.group && <h2 className="sr-only">{p.group}</h2>}
             <button
               type="button"
               className="loc"
+              aria-label={i === 0 && needs ? `Today, ${needs} need you` : undefined}
               aria-current={i === at ? "page" : undefined}
               aria-keyshortcuts={`${windows() ? "Control" : "Meta"}+${digit(i)}`}
               onClick={(e) => setAt(i, e.detail === 0) /* detail 0: Enter or Space */}
             >
-              <span className="key" aria-hidden="true">
-                {digit(i)}
-              </span>
+              <Icon name={p.icon} />
               <span className="name">{p.name}</span>
-              {digits && (
-                <span className="kd" aria-hidden="true">
+              {digits ? (
+                <span className="kd digit" aria-hidden="true">
                   {mod}
                   {digit(i)}
                 </span>
+              ) : (
+                i === 0 && needs > 0 && <span className="kd">{needs}</span>
               )}
             </button>
           </div>
         ))}
-        <button type="button" className="loc keys" onClick={() => setSheet(true)}>
-          Keys <span className="kd">?</span>
-        </button>
+        <div className="side-foot">
+          <LookSwitch now={now} />
+          <button type="button" className="loc" onClick={() => setSheet(true)}>
+            <Icon name="keyboard" />
+            <span className="name">Keys</span>
+            {now === "gauge" && <span className="kd">?</span>}
+          </button>
+          {now === "gauge" && <p className="side-note">{DISCLAIMER}</p>}
+        </div>
       </nav>
       <div className="content" ref={main} tabIndex={-1} onFocus={focus}>
         {/* One stable boundary, so a move into a plan keeps the list until Plan detail is ready. */}
