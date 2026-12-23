@@ -53,7 +53,9 @@ PAUSE = {"PAUSE_ALERTS": "alerts", "PAUSE_LLM": "AI"}
 UNKNOWN = "earnings date unknown"
 GATES = ("sizing", "drawdown", "earnings", "discipline")  # the first failure shown
 REASON = {"set account_size and risk_pct in rules.yaml": "set 1R in Settings",
-          "set account_size in rules.yaml": "set account size in Settings"}
+          "set account_size in rules.yaml": "set account size in Settings",
+          "market_regime recommendation is CASH_PRIORITY": "the market check says cash priority",
+          "market_regime artifact not provided": "today's market check isn't in yet"}
 BANNED = re.compile(r"(?i)buy|sell|trade|send|execute|place")
 WORDING = ((re.compile(r"(?i)\bpre-trade[- ]"), ""), (re.compile(r"(?i)\btrades\b"), "entries"),
            (re.compile(r"(?i)\btrade\b"), "entry"))  # mapped first, then withheld if still banned
