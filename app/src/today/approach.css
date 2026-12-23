@@ -121,8 +121,8 @@
   .side-panel .row { align-items: baseline; }
   .side-panel .time { min-width: 52px; margin-right: -4px; font-weight: 600; }
 
-  .connect .label { display: block; padding: 0; border: 0; font-size: var(--t-title); line-height: 28px; letter-spacing: -0.012em; text-transform: none; color: var(--ink); }
-  .connect .label .aside { display: block; font-size: var(--body); line-height: 20px; color: var(--ink-2); }
+  .connect .label { display: block; }
+  .connect .label .aside { display: block; }
   .connect .step { border: 0; }
 
   /* The board. Every plan has the same body, the same left and right edge and the same dial. */

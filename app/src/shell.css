@@ -76,7 +76,6 @@
 .ticker.open { font: inherit; font-weight: 600; letter-spacing: 0.04em; min-width: 9ch; padding: 0; border: 0; background: none; text-align: left; color: var(--link-ink); }
 .plan > .kit-link { margin-top: 12px; }
 .plan header { margin-top: 8px; }
-.plan header .label { border: 0; }
 .plan .kit-time { margin-top: 8px; }
 .plan-plot { margin-top: 36px; } /* two rows of words above the plot, half a line clear of a price on its top edge */
 .plan-marks { position: absolute; inset: 0; pointer-events: none; }

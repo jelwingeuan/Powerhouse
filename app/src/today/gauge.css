@@ -174,8 +174,7 @@
 .today-gauge .quiet { font-size: var(--t-symbol); line-height: 24px; }
 
 /* Connect moomoo, on the same columns: the step, what it does, its button. */
-.today-gauge .connect .label { justify-content: flex-start; align-items: baseline; gap: 16px; padding: 0; border: 0; font-size: var(--t-title); line-height: 28px; letter-spacing: -0.012em; text-transform: none; color: var(--ink); }
-.today-gauge .connect .aside { font-size: var(--body); line-height: 20px; color: var(--ink-2); }
+.today-gauge .connect .label { justify-content: flex-start; }
 .today-gauge .connect .steps { margin-top: 8px; }
 .today-gauge .connect .step { gap: 12px; padding: 8px 0; border: 0; }
 .today-gauge .connect .mark { width: 16px; }

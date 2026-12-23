@@ -50,7 +50,7 @@ p { margin: 0; }
 .verdict h1 { font-size: 28px; font-weight: 600; letter-spacing: -0.4px; font-variant-numeric: proportional-nums; margin: 0 0 4px; }
 :root[data-os="windows"] .verdict h1 { font-family: "Segoe UI Variable Display", system-ui, sans-serif; letter-spacing: 0; }
 
-section { margin-top: 24px; }
+section { margin-top: 32px; }
 /* Today's parts (today/parts.tsx), bare; gauge.css and approach.css arrange them. */
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .change b { font-weight: inherit; }
@@ -61,12 +61,12 @@ section { margin-top: 24px; }
 .slot { display: contents; } /* around the Connect moomoo card, or Setup (Today.tsx) */
 /* The record's id: read aloud always, seen while Option is held. */
 :root:not(.prov) .src .rec { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* A heading: the section-title style (kit/kit.css), with quiet words at its far end. */
 .label {
-  display: flex; justify-content: space-between; gap: 8px;
-  margin: 0; padding-bottom: 4px; border-bottom: 1px solid var(--hairline);
-  font-size: var(--meta); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2);
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin: 0;
+  font-size: var(--t-title); line-height: 28px; font-weight: 600; letter-spacing: -0.012em; color: var(--ink);
 }
-.label .aside { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.label .aside { font-size: var(--body); line-height: 20px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
 .row { display: flex; align-items: center; gap: 12px; min-height: var(--row); }
 .row .text { flex: 1; }
 .meta { font-size: var(--meta); color: var(--ink-2); }
