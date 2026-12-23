@@ -15,11 +15,13 @@ export type Posture = { data: Analysis } | { error: string } | null;
 export const usePosture = (today: TodayModel): Posture => useAnalysis("/analysis/posture", `${today.verdict.text}\n${today.as_of}`);
 
 /** Any analysis view, the same way: read again when `key` changes, at most once a minute. A failed
- *  read is tried again soon, and meanwhile what was read before stays. */
-export function useAnalysis(path: string, key: string): Posture {
+ *  read is tried again soon, and meanwhile what was read before stays. A change of `rev` is read at
+ *  once: the owner changed what the view shows. */
+export function useAnalysis(path: string, key: string, rev = ""): Posture {
   const [got, setGot] = useState<Posture>(null);
   const last = useRef(-Infinity);
   const alive = useRef(true);
+  const seen = useRef(rev);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -42,12 +44,14 @@ export function useAnalysis(path: string, key: string): Posture {
         },
       );
     };
+    if (seen.current !== rev) last.current = -Infinity;
+    seen.current = rev;
     timer = setTimeout(read, Math.max(0, last.current + MIN_MS - Date.now()));
     return () => {
       current = false;
       clearTimeout(timer);
     };
-  }, [path, key]);
+  }, [path, key, rev]);
 
   return got;
 }

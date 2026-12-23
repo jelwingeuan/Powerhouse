@@ -355,6 +355,22 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
     expect(vi.mocked(coreGet)).toHaveBeenCalledWith(`/record/${encodeURIComponent(m.ref)}`);
   });
 
+  test("your edited levels are read at once, a moved price not: the text to copy never lags", async () => {
+    vi.useFakeTimers();
+    const row = regular.closest[0] as unknown as NonNullable<Parameters<typeof PlanDetail>[0]["row"]>;
+    vi.mocked(coreGet).mockResolvedValue(golden("regular"));
+    const show = (r: typeof row, asOf: string) => <PlanDetail id={row.plan_id} row={r} asOf={asOf} onBack={() => {}} />;
+    const view = render(show(row, "1"));
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    view.rerender(show({ ...row, price: { ...row.price, text: "141.90" } }, "2"));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(coreGet).toHaveBeenCalledTimes(1);
+    view.rerender(show({ ...row, stop: 136 }, "3"));
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(coreGet).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
   test("leaving Plan detail clears its zoom, so the next plan opens whole", async () => {
     vi.mocked(coreGet).mockReturnValue(new Promise(() => {}));
     const view = render(<PlanDetail id="P-1" row={null} asOf="x" onBack={() => {}} />);

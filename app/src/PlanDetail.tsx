@@ -25,7 +25,8 @@ export function Plan({ id, ...rest }: Omit<PlanLayoutProps, "id"> & { id?: strin
  * Rule check, the plan text and your thesis, as you wrote them.
  */
 export default function PlanDetail({ id, row, asOf, onBack }: Pick<PlanLayoutProps, "row"> & { id: string; asOf: string; onBack: (keyboard: boolean) => void }) {
-  const got = useAnalysis(`/analysis/plan/${encodeURIComponent(id)}`, asOf);
+  // Your edited levels reach /today first; the plan text to copy must not lag behind them.
+  const got = useAnalysis(`/analysis/plan/${encodeURIComponent(id)}`, asOf, row ? JSON.stringify([row.zone, row.stop, row.target]) : "");
   const a = got && "data" in got ? got.data : null;
   useEffect(() => () => selection.clear(), [id]); // one plan's zoom never carries to the next
   // A change of look remounts the layout. The focus lands on the link back when a plan opens, so it

@@ -46,6 +46,7 @@ export type TodayModel = {
     side: "LONG" | "SHORT";
     stop: number;
     entry: number;
+  zone?: { lo: number; hi: number };
     target: number | null;
     price: Price;
     rail: { pos: number | null; entry_lo: number; entry_hi: number };
