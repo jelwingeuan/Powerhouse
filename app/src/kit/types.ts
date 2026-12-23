@@ -51,6 +51,8 @@ export type Series = {
   /** Each point's record, for GET /record/<ref>. */
   refs?: string[] | null;
   flag?: number[] | null;
+  /** True where the point was worked out from past prices, never called live (the posture view). */
+  past?: boolean[] | null;
   /** A histogram's bin width, with its low edges in x. */
   w?: number;
   /** The setup scorecard's 95% bootstrap interval on mean R, per point; null under n 30. */

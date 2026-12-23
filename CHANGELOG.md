@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Write a plan** in the app: from a name on your watchlist, from Your plans or from an empty
+  Today. You type every level; the plan draws itself as you type, with its side, the risk per
+  share and the reward to risk. Edit… opens the same sheet, where Remove… asks once. The app
+  changes only that plan in `plans.yaml`, keeps your comments and other plans as they are, and
+  keeps the earlier text in its own data folder.
+- **Your watchlist** on Today: each name's last price, its change from the previous close, source
+  and age. With no plans yet it fills the place of Closest to trigger.
+- Once moomoo is allowed, Today shows how far the setup is and the one next step, in place of the
+  Connect moomoo card, until only your first plan is left.
+
+### Changed
+
+- A dropped connection no longer blanks Today: the last numbers stay for up to a minute, hatched
+  and ageing, under "Reconnecting…", and a start says "Starting…" for up to 20 seconds. Only then
+  does Today say what stopped, with the button for it. The tray and its flyout do the same.
+- A moomoo feed that stopped has an **Open OpenD** button beside its line.
+- The posture band draws sessions worked out from past prices lighter and dashed, and says which
+  they are.
+
+### Fixed
+
+- The approach look's posture chart showed over an open sheet.
+
 ## [1.2.5] - 2026-12-19
 
 ### Fixed

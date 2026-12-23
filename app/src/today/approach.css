@@ -73,6 +73,10 @@
   .kit-dates span + span, .kit-tail .meta { display: none; } /* a flip's day is in the tip and the table; the gauge says stale or blind */
   .kit-cap { column-gap: 8px; margin-top: 4px; align-items: center; }
   .kit-cap .kit-link { font-size: var(--body); }
+  /* What was worked out from past prices is said under the band, so the band keeps its line with the verdict. */
+  .kit-frame[data-state="ok"]:has(> .meta) { display: grid; }
+  .kit-frame[data-state="ok"] > .meta { order: 1; line-height: 16px; }
+  .kit-frame[data-state="ok"] > .kit-cap { order: 2; }
 
   /* Needs you: the one raised surface. It never scrolls away with the board. */
   .side-panel { --content: var(--side); grid-area: 1 / 2 / 3; position: sticky; top: 0; align-self: start; box-sizing: border-box; height: 100vh; overflow-y: auto;
@@ -159,6 +163,28 @@
   .near .ticker.open[data-focus-visible]::after { outline: 2px solid var(--accent); outline-offset: -2px; }
   .near:has(.open):hover { --content: var(--hover); background: var(--hover); }
 
+  /* The watchlist: the lanes' columns, each price at the size a plan's has. */
+  .action.primary { background: var(--main); color: var(--main-ink); }
+  .action.primary[data-hovered] { background: var(--main-h); }
+  .no-plans { margin-top: 32px; font-size: var(--t-symbol); line-height: 22px; text-wrap: balance; }
+  .watchlist { padding-top: 32px; }
+  .watchlist .rows { margin: 8px -12px 0; }
+  .watch { display: grid; grid-template-columns: minmax(0, 300px) minmax(max-content, 1fr) 128px max-content; column-gap: 16px; align-items: center; min-height: 64px; padding: 0 12px; border-radius: 10px; }
+  .watch:hover { --content: var(--hover); background: var(--hover); }
+  .watch > * { grid-row: 1 / 3; }
+  .watch :is(.move, .from) { grid-column: 3; }
+  .watch .write { grid-column: 4; }
+  .watch .ticker { font-size: var(--t-symbol); letter-spacing: -0.005em; }
+  .watch .price { justify-self: start; font-size: var(--t-price); line-height: 32px; letter-spacing: -0.02em; }
+  .watch .price.none { font-size: var(--t-symbol); letter-spacing: 0; }
+  .watch .move { grid-row: 1; align-self: end; font-size: var(--t-symbol); font-weight: 600; }
+  .watch .from { grid-row: 2; align-self: start; }
+  .watch .move:empty + .from { grid-row: 1 / 3; align-self: center; }
+
+  .setup { display: grid; gap: 12px; justify-items: start; }
+  .setup .parts { width: 100%; }
+  .setup .next span { display: block; }
+
   .disclaimer { margin-top: auto; padding-top: 16px; font-size: var(--body); }
 
   @container board (min-width: 860px) { .closest .kit-table { white-space: nowrap; } }
@@ -168,6 +194,15 @@
     .kit-band { grid-template-columns: minmax(0, 1fr) 12px; }
     .kit-now .pv, .kit-dates { display: none; } /* the sentence beside it says it */
     .lanes { --who: 120px; --far: 100px; }
+  }
+  @container board (max-width: 780px) {
+    .watch { grid-template-columns: minmax(0, 1fr) max-content 116px max-content; }
+    .kit-frame[data-state="ok"]:has(> .meta) .kit-sources { display: none; } /* the sentence names them */
+  }
+  @container board (max-width: 520px) {
+    .watch { grid-template-columns: minmax(0, 1fr) max-content 116px; }
+    .watch .write { grid-area: 3 / 1 / auto / -1; justify-self: start; margin-bottom: 12px; }
+    .no-plans { flex-wrap: wrap; }
   }
   @container panel (max-width: 340px) {
     .need { min-height: 92px; }

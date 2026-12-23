@@ -6,8 +6,9 @@ import { Icon } from "./kit/Icon";
 import { LOOKS, useLook, type Look } from "./look";
 import { move, PLACE } from "./motion";
 import { Plans } from "./Plans";
-import { BlindBanner, Disclaimer, DISCLAIMER, Ring, Today } from "./Today";
-import type { TodayModel } from "./useToday";
+import { PlanSheet } from "./PlanSheet";
+import { Disclaimer, DISCLAIMER, Ring, ServiceLine, Today } from "./Today";
+import { linkOf, type Link, type TodayModel } from "./useToday";
 import "./shell.css";
 
 /** The sidebar, in the spec's order, on ⌘1–9 and ⌘0 (Ctrl on Windows). */
@@ -47,8 +48,19 @@ function Later({ name }: { name: string }) {
   );
 }
 
-/** The mode and how many feeds are heard, with the oldest one's ring; the rest is in the tooltip. */
-function Running({ mode, feeds }: Pick<TodayModel, "mode" | "feeds">) {
+/** The mode and how many feeds are heard, with the oldest one's ring; the rest is in the tooltip. `held`: none is, for now. */
+function Running({ mode, feeds, held }: Pick<TodayModel, "mode" | "feeds"> & { held: boolean }) {
+  if (held)
+    return (
+      <p className="running">
+        <strong>
+          <Ring fill={1} blind /> Waiting
+        </strong>
+        <span className="meta">
+          0 of {feeds.length} feeds
+        </span>
+      </p>
+    );
   return (
     <p className="running" title={[mode.words, ...feeds.map((f) => `${f.feed} ${f.state === "blind" ? "blind" : f.age}`)].join("\n")}>
       <strong>
@@ -89,7 +101,7 @@ function LookSwitch({ now }: { now: Look }) {
  * J/K move through the rows of a list, Esc closes the inspector. Focusing a row that names a
  * record shows it in the inspector.
  */
-export function Shell({ model }: { model: TodayModel | null }) {
+export function Shell({ model, link = linkOf(model) }: { model: TodayModel | null; link?: Link }) {
   const [at, go] = useState(0);
   const [plan, setPlan] = useState<string | null>(null); // a plan another place asked to open
   const setAt = (i: number, keyboard: boolean) =>
@@ -156,12 +168,13 @@ export function Shell({ model }: { model: TodayModel | null }) {
 
   const mod = windows() ? "Ctrl+" : "⌘";
   const place = PLACES[at].name;
+  const held = link.state === "held"; // the numbers are the last ones: every place marks them (kit/rail.css, today.css)
   let body: ReactNode;
-  if (at === 0) body = <Today model={model} onPlan={openPlan} />;
+  if (at === 0) body = <Today model={model} link={link} onPlan={openPlan} />;
   else if (at === 1)
     body = (
       <>
-        <BlindBanner model={model} />
+        <ServiceLine model={model} link={link} />
         <Plans key={plan ?? ""} model={model} initial={plan} />
       </>
     );
@@ -181,9 +194,9 @@ export function Shell({ model }: { model: TodayModel | null }) {
   else body = <Later name={place} />;
 
   return (
-    <div className={`shell${digits ? " digits" : ""}${inspecting ? " inspecting" : ""}`}>
+    <div className={`shell${digits ? " digits" : ""}${inspecting ? " inspecting" : ""}${held ? " held" : ""}`}>
       <nav className="sidebar" aria-label="Sidebar">
-        {now === "approach" && model && <Running mode={model.mode} feeds={model.feeds} />}
+        {now === "approach" && model && <Running mode={model.mode} feeds={model.feeds} held={held} />}
         {PLACES.map((p, i) => (
           <div key={p.name} className={p.group && i ? "gap" : undefined}>
             {p.group && <h2 className="sr-only">{p.group}</h2>}
@@ -227,6 +240,7 @@ export function Shell({ model }: { model: TodayModel | null }) {
         </Suspense>
       </div>
       <Inspector />
+      <PlanSheet model={model} />
       {sheet && (
         <Suspense>
           <KeySheet mod={mod} onClose={() => setSheet(false)} />

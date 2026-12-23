@@ -15,7 +15,7 @@ export type Size = "s" | "m" | "l";
 type Where = "none" | "in" | "out" | "stop" | "target";
 
 /** The decimals it takes to print `x` whole, 2 to 8. */
-function places(x: number): number {
+export function places(x: number): number {
   let p = 2;
   while (p < 8 && Math.abs(x * 10 ** p - Math.round(x * 10 ** p)) > 1e-6) p++;
   return p;

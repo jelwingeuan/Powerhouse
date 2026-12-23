@@ -65,6 +65,9 @@
 .today-gauge .band .area { fill: var(--step); }
 .today-gauge .band .area.now { fill: var(--step-now); }
 .today-gauge .band .line { fill: none; stroke: var(--mark); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+/* Worked out from past prices, never called live: lighter, and dashed. */
+.today-gauge .band .area.past { opacity: 0.5; }
+.today-gauge .band .line.past { stroke-dasharray: 3 3; }
 .today-gauge .band .line.now { stroke: var(--ink); stroke-width: 2.5; }
 /* Labels that wrap out of their one line when they don't fit: the empty <i> keeps the first place. */
 .today-gauge .lv, .today-gauge .days > span { position: absolute; display: flex; flex-wrap: wrap; height: 20px; overflow: hidden; white-space: nowrap; color: var(--ink-2); pointer-events: none; }
@@ -138,6 +141,29 @@
 .today-gauge .dist.none b { font-size: var(--body); font-weight: 400; color: var(--ink-2); }
 .today-gauge section > .kit-table { margin-top: 8px; }
 
+/* The watchlist on the same columns: the name, then figures that end on one line each. */
+.today-gauge .watch { position: relative; display: grid; grid-template-columns: 16px 132px minmax(0, 240px) 104px 80px minmax(128px, 1fr) var(--right); column-gap: 12px; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 8px; }
+.today-gauge .watch:is(:hover, :focus-within, :focus) { --content: var(--hover); background: var(--hover); }
+.today-gauge .watch .who { display: contents; }
+.today-gauge .watch .ticker { grid-column: 2; font-size: var(--t-symbol); letter-spacing: -0.007em; }
+.today-gauge .watch .who p { grid-column: 3; }
+.today-gauge .watch .price { grid-column: 4; justify-self: end; font-size: var(--t-title); line-height: 28px; letter-spacing: -0.012em; }
+.today-gauge .watch .price.none { font-size: var(--body); letter-spacing: 0; }
+.today-gauge .watch .move { grid-column: 5; justify-self: end; font-weight: 500; }
+.today-gauge .watch .from { grid-column: 6; padding-left: 12px; }
+.today-gauge .watch .write { grid-column: 7; background: none; }
+.today-gauge .watch:is(:hover, :focus-within, :focus) .write { background: var(--button); }
+.today-gauge .watch .write[data-hovered] { background: var(--button-h); }
+.today-gauge .no-plans { display: grid; grid-template-columns: minmax(0, 1fr) var(--right); margin-top: 32px; font-size: var(--t-symbol); line-height: 24px; }
+.today-gauge .action.primary { background: var(--main); color: var(--main-ink); }
+.today-gauge .action.primary[data-hovered] { background: var(--main-h); }
+
+/* What is still being set up: a panel as wide as the rows, its button in their column. */
+.today-gauge .setup { display: grid; grid-template-columns: auto minmax(0, 1fr) var(--right); gap: 4px 24px; align-items: center; margin-inline: -12px; padding: 12px 12px 16px; border-radius: 8px; background: var(--raised); }
+.today-gauge .setup .parts { max-width: 320px; }
+.today-gauge .setup > :not(.section-title, .parts) { grid-column: 1 / 3; }
+.today-gauge .setup > .action { grid-area: 1 / 3 / 3; }
+
 /* Today's events on the rows' columns, and the feeds under everything. */
 .today-gauge .events ul { margin-top: 8px; }
 .today-gauge .events .row { min-height: 32px; gap: 12px; }
@@ -177,6 +203,12 @@
   .today-gauge .facts { grid-column: 2 / -1; grid-row: 2; grid-template-columns: minmax(0, 1fr) auto auto auto; justify-content: stretch; }
   .today-gauge .act, .today-gauge .seen .rate, .today-gauge .dist { grid-column: 3; }
   .today-gauge .dist { text-align: right; }
+  .today-gauge .watch { grid-template-columns: 16px minmax(0, 1fr) auto auto; row-gap: 0; padding-top: 6px; padding-bottom: 6px; }
+  .today-gauge .watch .who { display: block; grid-area: 1 / 2 / 3; }
+  .today-gauge .watch .price { grid-area: 1 / 3; }
+  .today-gauge .watch .move { grid-area: 2 / 3; }
+  .today-gauge .watch .from { grid-area: 2 / 4; }
+  .today-gauge .watch .write { grid-area: 1 / 4; }
   .today-gauge .section-title { flex-wrap: wrap; }
   .today-gauge .section-title .sub { margin-left: 0; }
   .today-gauge .section-head .kit-link { white-space: nowrap; }

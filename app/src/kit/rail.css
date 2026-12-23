@@ -39,6 +39,8 @@
 .price-rail .done .disc { fill: var(--ink); }
 .price-rail .past .jewel { fill: var(--content); }
 .price-rail .record .disc { fill: var(--content); stroke: var(--ink); stroke-width: 2.5; }
+/* The core is away, so no price is live: nothing blue on the rail. */
+.held .price-rail { --accent: var(--mark); --lit: var(--mark); --zone-edge: var(--mark); --halo: transparent; --bloom: transparent; }
 @media (prefers-reduced-motion: no-preference) {
   .price-rail .hand { transition: transform 300ms var(--ease-spring); }
 }

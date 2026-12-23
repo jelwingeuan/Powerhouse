@@ -28,6 +28,10 @@ export function tailOf(chart: Chart): Tail | null {
   return from === Infinity ? null : { from, kind: blind ? "blind" : "stale" };
 }
 
+/** The core's sentence about the points it worked out from past prices, out of its state text; null when every one was called live. */
+export const pastSaid = (chart: Chart) =>
+  chart.series.some((s) => s.past?.includes(true)) ? (chart.state_text?.split(" · ").find((t) => /worked out from past prices/i.test(t)) ?? null) : null;
+
 /** One bar of the chart's x, in seconds (0 for time charts with no bucket). */
 export const barOf = (chart: Chart) => STEP[chart.x?.kind ?? ""] ?? chart.x?.bucket_s ?? 0;
 

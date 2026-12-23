@@ -11,9 +11,10 @@ import { read } from "../kit/railmath";
 import { Ring } from "../kit/Ring";
 import { useRoving } from "../kit/roving";
 import { FLAG, type Analysis, type Chart } from "../kit/types";
+import { framed } from "../PostureBand";
 import { usePosture } from "../usePosture";
 import type { TodayModel } from "../useToday";
-import { Blocked, Disclaimer, EventList, Item, Mark, NeedAction, NoPlans, PlanItem, PlanLink, PlansTable, Quiet, Rate, Section, Source, TableButton, Unread, Verdict, type LayoutProps, type OpenPlan } from "./parts";
+import { Blocked, Disclaimer, EventList, Item, Mark, NeedAction, NoPlans, PlanItem, PlanLink, PlansTable, Quiet, Rate, Section, Source, TableButton, Unread, Verdict, Watchlist, type LayoutProps, type OpenPlan } from "./parts";
 import { blockedPlans, needOf, sinceOf } from "./words";
 import "./gauge.css";
 
@@ -52,33 +53,36 @@ export function TodayGauge({ model, onPlan, status, connect, table, setTable }: 
       )}
       {connect}
       <Quiet model={model} />
-      <Section title="Closest to trigger" sub={model.closest.length ? "Nearest first, by percent of price." : undefined} action={<TableButton model={model} on={table} set={setTable} />}>
-        {!model.closest.length ? (
-          <NoPlans />
-        ) : table ? (
-          <PlansTable plans={model.closest} />
-        ) : (
-          <ul className="rows">
-            {model.closest.map((p) => {
-              const r = read(p);
-              return (
-                <PlanItem key={p.plan_id} plan={p} className="near">
-                  <div className="who">
-                    <PlanLink plan={p} onOpen={onPlan && ((keyboard) => onPlan(p.plan_id, keyboard))} />
-                    {blocked.has(p.plan_id) && <Blocked />}
-                    <p>{r.side}</p>
-                  </div>
-                  <Rail row={p} scale="plan" blocked={blocked.has(p.plan_id)} />
-                  <div className={r.v === null ? "dist none" : "dist"}>
-                    <b>{r.distance}</b>
-                    <p>{r.detail}</p>
-                  </div>
-                </PlanItem>
-              );
-            })}
-          </ul>
-        )}
-      </Section>
+      {model.closest.length > 0 ? (
+        <Section title="Closest to trigger" sub="Nearest first, by percent of price." action={<TableButton model={model} on={table} set={setTable} />}>
+          {table ? (
+            <PlansTable plans={model.closest} />
+          ) : (
+            <ul className="rows">
+              {model.closest.map((p) => {
+                const r = read(p);
+                return (
+                  <PlanItem key={p.plan_id} plan={p} className="near">
+                    <div className="who">
+                      <PlanLink plan={p} onOpen={onPlan && ((keyboard) => onPlan(p.plan_id, keyboard))} />
+                      {blocked.has(p.plan_id) && <Blocked />}
+                      <p>{r.side}</p>
+                    </div>
+                    <Rail row={p} scale="plan" blocked={blocked.has(p.plan_id)} />
+                    <div className={r.v === null ? "dist none" : "dist"}>
+                      <b>{r.distance}</b>
+                      <p>{r.detail}</p>
+                    </div>
+                  </PlanItem>
+                );
+              })}
+            </ul>
+          )}
+        </Section>
+      ) : (
+        <NoPlans model={model} />
+      )}
+      <Watchlist names={model.watch} />
       {model.since.items.length > 0 && (
         <Section title="Since you last looked" count={model.since.items.length} sub={caughtUp ? "You're caught up." : "unread"}>
           <ul className="rows">
@@ -129,8 +133,7 @@ function Hero({ model, onPlan }: { model: TodayModel; onPlan?: OpenPlan }) {
         <GatesInTheWay model={model} onPlan={onPlan} />
       </Verdict>
       {got && "data" in got && chart ? (
-        // The verdict is the headline, so only a chart with nothing to draw or a partial one says its state.
-        <ChartFrame analysis={got.data} chart={{ ...chart, headline: null, state_text: chart.state === "ok" ? null : chart.state_text }} explain={false}>
+        <ChartFrame analysis={got.data} chart={{ ...framed(chart), headline: null }} explain={false}>
           <Band a={got.data} chart={chart} open={!model.verdict.change} />
         </ChartFrame>
       ) : (
@@ -162,11 +165,11 @@ function GatesInTheWay({ model, onPlan }: { model: TodayModel; onPlan?: OpenPlan
 
 const last = <T,>(all: T[]): T | undefined => all[all.length - 1];
 type Run<T> = { a: number; b: number; v: T };
-/** Where a list keeps one value: from a up to, not with, b. */
-const runs = <T,>(all: T[]) =>
+/** Where a list keeps one value: from a up to, not with, b; `cut` starts a new run whatever the value. */
+const runs = <T,>(all: T[], cut?: number) =>
   all.reduce<Run<T>[]>((out, v, i) => {
     const open = last(out);
-    if (open?.v === v) open.b++;
+    if (open?.v === v && i !== cut) open.b++;
     else out.push({ a: i, b: i + 1, v });
     return out;
   }, []);
@@ -186,15 +189,16 @@ function Band({ a, chart, open }: { a: Analysis; chart: Chart; open: boolean }) 
   const day = (i: number) => when(t[i]).replace(/^\w+ /, "");
   const pct = (v: number) => fmt(v, s.unit, s.precision);
 
+  const worked = Math.min(s.past ? s.past.lastIndexOf(true) + 1 : 0, end); // up to here from past prices, then called live
   const levels = runs(t.slice(0, end).map((_, i) => ((s.flag?.[i] ?? FLAG.ok) === FLAG.ok ? s.v?.[i] : null)))
     .filter((r): r is Run<number> => typeof r.v === "number");
-  const stretches = runs((words.v ?? []).slice(0, end));
-  const now = tail ? end : (last(stretches)?.a ?? end); // where the verdict in force starts
+  const stretches = runs((words.v ?? []).slice(0, end), worked);
+  const now = tail || worked === end ? end : (last(stretches)?.a ?? end); // where the verdict in force starts
   const clip = (lo: number, hi: number) => levels.map((r) => ({ ...r, a: Math.max(r.a, lo), b: Math.min(r.b, hi) })).filter((r) => r.a < r.b);
   const area = (rs: Run<number>[]) => rs.map((r) => `M${r.a} 100V${100 - r.v}H${r.b}V100Z`).join("");
   const line = (rs: Run<number>[]) => rs.map((r, i) => `${rs[i - 1]?.b === r.a ? "V" : `M${r.a} `}${100 - r.v}H${r.b}`).join("");
-  const [past, live] = [clip(0, now), clip(now, end)];
-  const rise = last(past)?.b === now && live[0]?.a === now ? `V${100 - live[0].v}` : "";
+  const [old, past, live] = [clip(0, Math.min(worked, now)), clip(Math.min(worked, now), now), clip(now, end)];
+  const rise = (from: Run<number>[], to: Run<number>[]) => (last(from) && last(from)!.b === to[0]?.a ? `V${100 - to[0].v}` : "");
   const level = last(levels);
 
   const told = stretches.map((r) => {
@@ -212,9 +216,11 @@ function Band({ a, chart, open }: { a: Analysis; chart: Chart; open: boolean }) 
   return (
     <div className="band" role="group" aria-label={`Your exposure ceiling over ${n} sessions: arrows read each stretch, Home and End; T shows the table`} onKeyDown={rv.key}>
       <svg viewBox={`0 0 ${n} 100`} preserveAspectRatio="none" aria-hidden="true">
+        <path className="area past" d={area(old)} />
         <path className="area" d={area(past)} />
         <path className="area now" d={area(live)} />
-        <path className="line" d={line(past) + rise} />
+        <path className="line past" d={line(old) + rise(old, past.length ? past : live)} />
+        <path className="line" d={line(past) + rise(past, live)} />
         <path className="line now" d={line(live)} />
       </svg>
       {levels.map((r) =>

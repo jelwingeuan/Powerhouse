@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import past from "./contracts/analysis.posture.past.json";
 import posture from "./contracts/analysis.posture.regular.json";
-import { ack, coreGet, rate } from "./core";
+import { ack, coreGet, opendOpen, rate } from "./core";
 import css from "./today.css?raw";
 import { read } from "./kit/railmath";
 import { look, LOOKS } from "./look";
@@ -9,7 +10,7 @@ import { PlanRow, spoken, Today } from "./Today";
 import { needOf, sinceOf } from "./today/words";
 import type { TodayModel } from "./useToday";
 
-vi.mock("./core", () => ({ serviceStale: () => Promise.resolve(false), ack: vi.fn(), rate: vi.fn(), coreGet: vi.fn(() => new Promise(() => {})), opendStatus: () => new Promise(() => {}), onOpendProgress: () => Promise.resolve(() => {}) }));
+vi.mock("./core", () => ({ serviceStale: () => Promise.resolve(false), ack: vi.fn(), rate: vi.fn(), coreGet: vi.fn(() => new Promise(() => {})), opendStatus: () => new Promise(() => {}), opendOpen: vi.fn(), onOpendProgress: () => Promise.resolve(() => {}) }));
 
 // Written by the core's pytest from render.today(), one per scenario; read as they are.
 const goldens = import.meta.glob("./contracts/today.*.json", { eager: true, import: "default" }) as Record<
@@ -145,7 +146,7 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
     render(<Today model={model} />);
     expect(screen.getByText(model.quiet_line!)).toBeTruthy();
     expect(screen.queryByText(/^Needs you/)).toBeNull();
-    expect(screen.getByText("No plans waiting.")).toBeTruthy();
+    expect(screen.getByText("Write your first plan.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Show as table/ })).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -162,9 +163,60 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
     expect(screen.getByRole("alert").textContent).toBe("");
   });
 
-  test("no core: the blind line and the disclaimer, and no number", () => {
+  test("no core: what stopped, as an alert, and the disclaimer, and no number", () => {
     const { container } = render(<Today model={null} />);
-    expect(container.textContent).toBe("◌ Blind · core not reachableAnalysis and education, not financial advice.");
+    expect(screen.getByRole("alert").textContent).toBe("Powerhouse's background service isn't answering, so nothing is being watched.");
+    expect(container.textContent).toBe(`${screen.getByRole("alert").textContent}Try againAnalysis and education, not financial advice.`);
+  });
+
+  test("the watchlist: symbol, name, price, signed change, source and age, and a plan one press away", () => {
+    const m = golden("firstday");
+    render(<Today model={m} />);
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-watch]")];
+    expect(rows.map((r) => r.dataset.watch)).toEqual(m.watch!.map((w) => w.symbol));
+    for (const [i, w] of m.watch!.entries()) {
+      for (const part of [w.symbol, w.name, w.price.text, w.price.source, w.price.age, w.change?.text ?? ""]) expect(rows[i].textContent).toContain(part);
+      const move = rows[i].querySelector(".move")!;
+      expect(move.className).toBe(!w.change ? "move" : w.change.value > 0 ? "move up" : "move down");
+      expect(move.textContent).toMatch(w.change ? /^[+\u2212]\d+\.\d\d%$/ : /^$/); // the sign is printed, so colour never says it alone
+      within(rows[i]).getByRole("button", { name: `Write a plan for ${w.symbol}` });
+    }
+    expect(screen.getByText("Write your first plan.").parentElement!.textContent).toBe("Write your first plan. Your entry, stop and target show here against the live price.");
+    expect(screen.queryByText("Closest to trigger")).toBeNull();
+    cleanup();
+
+    // Beside plans it stands under them, and a price that isn't live is never a number.
+    const p = m.watch![0].price;
+    const watch = [
+      { ...m.watch![0], price: { ...p, value: null, text: "stale 2m", age: "2m", stale: true }, change: null },
+      { ...m.watch![1], price: { ...p, value: null, text: "feed blind", age: "", blind: true }, change: null },
+    ];
+    render(<Today model={{ ...golden("regular"), watch }} />);
+    expect([...document.querySelectorAll(".section-title")].map((h) => h.firstElementChild!.textContent)).toEqual(expect.arrayContaining(["Closest to trigger", "Your watchlist"]));
+    expect([...document.querySelectorAll(".watch .price")].map((el) => [el.textContent, el.classList.contains("hatch")])).toEqual([["Stale price", true], ["Feed blind", true]]);
+  });
+
+  test("what is still being set up, once moomoo is allowed: how far, and the one next thing", async () => {
+    const m = golden("starting");
+    const { rerender, container } = render(<Today model={m} />);
+    const strip = screen.getByRole("region", { name: "Setting up" });
+    expect(within(strip).getByRole("progressbar").getAttribute("aria-valuetext")).toBe("3 of 6 done");
+    expect(strip.textContent).toBe("Setting up 3 of 6Waiting for the first prices. Nothing for you to do.");
+    expect(within(strip).queryByRole("button")).toBeNull();
+    expect(coreGet).not.toHaveBeenCalledWith("/analysis/health"); // the Connect moomoo card isn't there
+
+    const step = (id: string, s: object) => ({ ...m, setup: { ...m.setup!, steps: m.setup!.steps.map((x) => (x.id === id ? { ...x, ...s } : x)) } });
+    rerender(<Today model={step("opend", { state: "todo", text: "OpenD is open but signed out.", action: "Sign in to OpenD." })} />);
+    expect(strip.textContent).toContain("OpenD is open but signed out. Sign in to OpenD.");
+    vi.mocked(opendOpen).mockRejectedValueOnce("install OpenD first");
+    fireEvent.click(within(strip).getByRole("button", { name: "Open OpenD" }));
+    expect((await within(strip).findByRole("alert")).textContent).toBe("OpenD not opened: install OpenD first Open moomoo's download page");
+
+    rerender(<Today model={golden("firstday")} />); // only the plan is left
+    expect(screen.queryByRole("region", { name: "Setting up" })).toBeNull();
+    rerender(<Today model={{ ...step("quotes", { state: "todo", action: "Open OpenD and sign in." }), banner: "moomoo stopped: open OpenD and sign in · timing calls off" }} />);
+    expect(screen.getByRole("status").textContent).toBe("◌ moomoo stopped: open OpenD and sign in · timing calls off");
+    expect([...container.querySelectorAll("button")].filter((b) => b.textContent === "Open OpenD")).toHaveLength(1); // said once
   });
 
   test("Acknowledge sits on alert rows only, sends the row id, and says why when refused", async () => {
@@ -231,6 +283,17 @@ describe("gauge's ceiling", () => {
     expect(document.activeElement).toBe(all[0]);
     press("End");
     expect(all.map((b) => b.tabIndex)).toEqual([-1, -1, -1, 0]);
+  });
+
+  test("draws what was worked out from past prices apart from live calls, and says which", async () => {
+    await show(past);
+    const band = await screen.findByRole("group", { name: /^Your exposure ceiling over 90 sessions/ });
+    const d = (c: string) => band.querySelector(`path${c}`)!.getAttribute("d")!;
+    expect(d(".line.past")).toMatch(/^M0 63H39V41H89V40$/); // 37%, 59%, and up to the live 60%
+    expect(d(".area.now")).toBe("M89 100V40H90V100Z"); // the one live session
+    expect(screen.getByText("Before 1 Dec: worked out from past prices, not called live")).toBeTruthy();
+    const all = within(band).getAllByRole("button");
+    expect(all.map((b) => /worked out from past prices/.test(b.getAttribute("aria-label")!))).toEqual([true, true, false]);
   });
 
   test("with no sessions says so, and draws no band", async () => {

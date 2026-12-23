@@ -3,15 +3,16 @@ import { createPortal } from "react-dom";
 import { ConnectMoomoo } from "./ConnectMoomoo";
 import { useLook } from "./look";
 import { firstOpen } from "./motion";
-import { BlindBanner, StaleService, useStaleService } from "./today/banners";
+import { Setup } from "./Setup";
+import { ServiceLine, StaleService, useStaleService } from "./today/banners";
 import { Disclaimer, type OpenPlan } from "./today/parts";
 import { TodayApproach } from "./today/TodayApproach";
 import { TodayGauge } from "./today/TodayGauge";
-import type { TodayModel } from "./useToday";
+import { linkOf, type Link, type TodayModel } from "./useToday";
 
 export { spoken } from "./kit/format";
 export { Ring } from "./kit/Ring";
-export { BlindBanner } from "./today/banners";
+export { ServiceLine } from "./today/banners";
 export { AlertRow, Disclaimer, DISCLAIMER, FLIP_MS, PlanRow, Verdict } from "./today/parts";
 
 /** Today's sections reveal in a stagger the first time it opens each New York day. */
@@ -30,15 +31,17 @@ function useFirstOpen(ready: boolean) {
 
 /** Today in the look you chose: the logic, the banners and the announcements here, the
  *  arrangement in today/TodayGauge.tsx and today/TodayApproach.tsx, from today/parts.tsx. */
-export function Today({ model, onPlan }: { model: TodayModel | null; onPlan?: OpenPlan }) {
+export function Today({ model, link = linkOf(model), onPlan }: { model: TodayModel | null; link?: Link; onPlan?: OpenPlan }) {
   // The newest P0, without its age, so the alert speaks only when a new one arrives.
   const p0 = model?.needs_you.find((n) => n.glyph === "◉");
   const look = useLook();
   const reveal = useFirstOpen(model !== null);
-  const { stale, ...service } = useStaleService(model !== null);
+  const { stale, ...service } = useStaleService(link.state === "live");
+  const out = link.state === "out";
   const Layout = look === "gauge" ? TodayGauge : TodayApproach;
   // A change of look remounts the layout, so what must outlive it is here: the table, and the
-  // Connect moomoo card, drawn into `host`, which the look's own slot takes in.
+  // Connect moomoo card, or what is still being set up once moomoo is allowed, drawn into
+  // `host`, which the look's own slot takes in.
   const [table, setTable] = useState(false);
   const [host] = useState(() => Object.assign(document.createElement("div"), { className: "slot" }));
   const status = (
@@ -49,10 +52,11 @@ export function Today({ model, onPlan }: { model: TodayModel | null; onPlan?: Op
           {model.mode.words}
         </p>
       )}
-      {stale && <StaleService {...service} />}
-      {!(stale && service.busy) && <BlindBanner model={model} />}
+      {stale && <StaleService {...service} out={out} />}
+      {!(stale && (service.busy || out)) && <ServiceLine model={model} link={link} />}
     </>
   );
+  const allowed = model?.setup?.steps.some((s) => s.id === "allowed" && s.state === "done");
   return (
     <main className={`today today-${look}${reveal ? " reveal" : ""}`}>
       {model ? (
@@ -61,7 +65,7 @@ export function Today({ model, onPlan }: { model: TodayModel | null; onPlan?: Op
             {p0 ? `P0 · ${p0.text}` : ""}
           </p>
           <Layout model={model} onPlan={onPlan} status={status} table={table} setTable={setTable} connect={<div className="slot" ref={(el) => void el?.append(host)} />} />
-          {!stale && createPortal(<ConnectMoomoo />, host)}
+          {!stale && createPortal(allowed ? <Setup model={model} /> : <ConnectMoomoo />, host)}
         </>
       ) : (
         <>

@@ -31,8 +31,8 @@ async function band(a: Analysis) {
 /** The right-most x the marks reach, in % of the width. */
 const reach = (el: Element) => Math.max(...[...(el.querySelector(".kit-line")!.getAttribute("d") ?? "").matchAll(/[MH]([\d.]+)/g)].map((m) => Number(m[1])));
 
-test("the goldens cover cold, quiet, regular, stale and blind", () => {
-  expect(Object.keys(goldens).map((p) => p.split(".").slice(-2)[0]).sort()).toEqual(["blind", "cold", "quiet", "regular", "stale"]);
+test("the goldens cover cold, quiet, regular, past, stale and blind", () => {
+  expect(Object.keys(goldens).map((p) => p.split(".").slice(-2)[0]).sort()).toEqual(["blind", "cold", "past", "quiet", "regular", "stale"]);
 });
 
 describe.each(Object.keys(goldens))("%s", (path) => {
@@ -86,6 +86,21 @@ test("a regular band draws every day, carries the ring on its latest value, and 
   const flips = a.charts![0].markers!.filter((m) => m.kind === "flip");
   expect(el.querySelectorAll(".kit-flips .pv")).toHaveLength(flips.length);
   expect(el.querySelector(".kit-flips")!.textContent).toContain(flips[0].label);
+});
+
+test("sessions worked out from past prices are drawn apart from live calls, with the core's sentence", async () => {
+  const el = await band(golden("past"));
+  const [past, live] = [".past", ".live"].map((c) => el.querySelector(`.kit-line${c}`)!.getAttribute("d")!);
+  expect(live).toMatch(/^M[\d.]+ [\d.]+V[\d.]+H100$/); // one session, from the level before it
+  expect(past.endsWith(`H${/^M([\d.]+)/.exec(live)![1]}`)).toBe(true);
+  expect(el.querySelector(".kit-area.past")).toBeTruthy();
+  expect(screen.getByText("Before 1 Dec: worked out from past prices, not called live")).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole("group"), { key: "Home" });
+  expect(el.querySelector(".kit-tip")!.textContent).toContain("37% · worked out from past prices · ");
+  cleanup();
+  const called = await band(golden("regular"));
+  expect(called.querySelector(".past")).toBeNull();
+  expect(called.textContent).not.toContain("worked out");
 });
 
 test.each([

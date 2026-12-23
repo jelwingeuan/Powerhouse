@@ -164,6 +164,9 @@ html:root[data-look="gauge"] {
 .kit-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .kit-line { fill: none; stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .kit-area { fill: var(--ramp-1); }
+/* Worked out from past prices, never called live: lighter, and dashed. */
+.kit-line.past { stroke: var(--mark); stroke-dasharray: 3 3; }
+.kit-area.past { opacity: 0.45; }
 .kit-base, .kit-rule { stroke: var(--hairline); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .kit-cursor { stroke: var(--ink-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .kit-word { position: absolute; top: 0; padding-left: 4px; white-space: nowrap; }

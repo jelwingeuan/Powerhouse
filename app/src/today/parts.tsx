@@ -6,6 +6,7 @@ import { dir as arrow, fmt, spoken } from "../kit/format";
 import { read } from "../kit/railmath";
 import { Ring } from "../kit/Ring";
 import { MORPH, planName, reduced, spring, useReducedMotion, useVisible } from "../motion";
+import { planSheet } from "../PlanSheet";
 import { EodSheet } from "../Sheets";
 import type { Price, Rating, TodayModel } from "../useToday";
 import { quietDay, type Need, type Seen } from "./words";
@@ -23,9 +24,9 @@ export type OpenPlan = (id: string, keyboard: boolean) => void;
 export type LayoutProps = {
   model: TodayModel;
   onPlan?: OpenPlan;
-  /** The mode line, the stale-service banner and the blind line: first, and never hidden. */
+  /** The mode line, the stale-service banner and the service's line: first, and never hidden. */
   status: ReactNode;
-  /** The Connect moomoo card; nothing while it isn't wanted. */
+  /** The Connect moomoo card, or what is still being set up; nothing while neither is wanted. */
   connect: ReactNode;
   /** The closest plans as a table: kept here, so a change of look keeps it. */
   table: boolean;
@@ -161,8 +162,51 @@ export const TableButton = ({ model, on, set }: { model: TodayModel; on: boolean
     </Button>
   ) : null;
 };
-/** In place of the closest plans: none is a fact, not a failed read. */
-export const NoPlans = () => <p className="no-plans">No plans waiting.</p>;
+/** Opens the sheet you write a plan in, for `symbol` when it's on that name's row. */
+export const WritePlan = ({ symbol, primary }: { symbol?: string; primary?: boolean }) => (
+  <Button className={`action write${primary ? " primary" : ""}`} aria-label={symbol && `Write a plan for ${symbol}`} onPress={() => planSheet.open({ symbol })}>
+    Write a plan
+  </Button>
+);
+
+/** In place of the closest plans: none is a fact, not a failed read, and the next step is yours. */
+export function NoPlans({ model }: { model: TodayModel }) {
+  const first = model.setup?.steps.some((s) => s.id === "plan" && s.state !== "done");
+  return (
+    <div className="no-plans">
+      <p>
+        <b>{first ? "Write your first plan." : "No plans waiting."}</b> Your entry, stop and target show here against the live price.
+      </p>
+      <WritePlan primary />
+    </div>
+  );
+}
+
+/** The names you follow that no plan covers: last price, change, source and age, and a plan one press away. */
+export function Watchlist({ names }: { names: TodayModel["watch"] }) {
+  if (!names?.length) return null;
+  const of = names.find((w) => w.change)?.change?.of;
+  return (
+    <Section title="Your watchlist" count={names.length} sub={of && `Change is from the ${of}.`} className="watchlist">
+      <ul className="rows">
+        {names.map(({ symbol, name, price: p, change }) => (
+          <li key={symbol} className="watch" data-item data-watch={symbol} tabIndex={-1}>
+            <div className="who">
+              <b className="ticker">{symbol}</b>
+              {name && <p title={name}>{name}</p>}
+            </div>
+            <b className={`price${p.value !== null ? "" : p.stale || p.blind ? " none hatch" : " none"}`}>{p.value !== null ? p.text : p.stale ? "Stale price" : p.text[0].toUpperCase() + p.text.slice(1)}</b>
+            <span className={`move${!change || !change.value ? "" : change.value > 0 ? " up" : " down"}`}>{change?.text}</span>
+            <span className="from meta">
+              {p.source} {p.age !== "never" && <><Ring fill={p.ring} blind={p.blind} /> {p.age}</>}
+            </span>
+            <WritePlan symbol={symbol} />
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
 
 /** The closest plans as a table: every number on the rails, with its source and age. */
 export function PlansTable({ plans }: { plans: Plan[] }) {
