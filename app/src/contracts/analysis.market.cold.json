@@ -69,7 +69,7 @@
         "purge_on_cancel": true
       },
       "expires": null,
-      "note": "no SPY or QQQ end-of-day bars: FMP is off, no key"
+      "note": "no SPY or QQQ end-of-day bars: they come once moomoo OpenD is signed in"
     },
     "crypto_regime": {
       "label": "computed by Powerhouse from your tape",
@@ -156,7 +156,7 @@
         "to": "2026-12-01"
       },
       "state": "empty",
-      "state_text": "Breadth index, 8-day: no CSV fetched yet · Uptrend ratio, all stocks: no CSV fetched yet · Distribution days, SPY (25 sessions): no SPY end-of-day bars from FMP · Distribution days, QQQ (25 sessions): no QQQ end-of-day bars from FMP · Follow-through state: not built: needs your OK to compute in the core · Crypto regime, computed by Powerhouse from your tape: too little history: 5 of 50 days · BTC against its 50-day mean: too little history: 5 of 50 days · BTC 20-day realised volatility, a year: too little history: 5 of 50 days",
+      "state_text": "Breadth index, 8-day: no CSV fetched yet · Uptrend ratio, all stocks: no CSV fetched yet · Distribution days, SPY (25 sessions): no SPY end-of-day bars · Distribution days, QQQ (25 sessions): no QQQ end-of-day bars · Follow-through state: not built: needs your OK to compute in the core · Crypto regime, computed by Powerhouse from your tape: too little history: 5 of 50 days · BTC against its 50-day mean: too little history: 5 of 50 days · BTC 20-day realised volatility, a year: too little history: 5 of 50 days",
       "n": 0,
       "series": [
         {
@@ -199,7 +199,7 @@
           "asof": [],
           "srcs": null,
           "flag": null,
-          "note": "no SPY end-of-day bars from FMP"
+          "note": "no SPY end-of-day bars"
         },
         {
           "id": "dist_days_qqq",
@@ -213,7 +213,7 @@
           "asof": [],
           "srcs": null,
           "flag": null,
-          "note": "no QQQ end-of-day bars from FMP"
+          "note": "no QQQ end-of-day bars"
         },
         {
           "id": "ftd",

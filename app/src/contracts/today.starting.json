@@ -1,0 +1,199 @@
+{
+  "as_of": "2026-12-01T14:42:00+00:00",
+  "mode": {
+    "label": "RUN",
+    "words": "Running"
+  },
+  "verdict": {
+    "text": "Posture: not enough data",
+    "rule": null,
+    "record": "too few calls yet",
+    "change": null,
+    "inputs": null,
+    "age": null
+  },
+  "needs_you": [],
+  "since": {
+    "items": [],
+    "caught_up": true
+  },
+  "closest": [],
+  "watch": [
+    {
+      "symbol": "HK.00700",
+      "name": "",
+      "price": {
+        "value": null,
+        "text": "no price yet",
+        "source": "moomoo",
+        "age": "never",
+        "ring": 1.0,
+        "stale": false,
+        "blind": false
+      },
+      "change": null
+    },
+    {
+      "symbol": "AAPL",
+      "name": "",
+      "price": {
+        "value": null,
+        "text": "no price yet",
+        "source": "moomoo",
+        "age": "never",
+        "ring": 1.0,
+        "stale": false,
+        "blind": false
+      },
+      "change": null
+    },
+    {
+      "symbol": "NVDA",
+      "name": "",
+      "price": {
+        "value": null,
+        "text": "no price yet",
+        "source": "moomoo",
+        "age": "never",
+        "ring": 1.0,
+        "stale": false,
+        "blind": false
+      },
+      "change": null
+    },
+    {
+      "symbol": "HK.09988",
+      "name": "",
+      "price": {
+        "value": null,
+        "text": "no price yet",
+        "source": "moomoo",
+        "age": "never",
+        "ring": 1.0,
+        "stale": false,
+        "blind": false
+      },
+      "change": null
+    },
+    {
+      "symbol": "VOO",
+      "name": "",
+      "price": {
+        "value": null,
+        "text": "no price yet",
+        "source": "moomoo",
+        "age": "never",
+        "ring": 1.0,
+        "stale": false,
+        "blind": false
+      },
+      "change": null
+    },
+    {
+      "symbol": "MSFT",
+      "name": "",
+      "price": {
+        "value": null,
+        "text": "no price yet",
+        "source": "moomoo",
+        "age": "never",
+        "ring": 1.0,
+        "stale": false,
+        "blind": false
+      },
+      "change": null
+    }
+  ],
+  "setup": {
+    "done": false,
+    "steps": [
+      {
+        "id": "allowed",
+        "state": "done",
+        "text": "Powerhouse may read moomoo quotes.",
+        "action": null
+      },
+      {
+        "id": "opend",
+        "state": "done",
+        "text": "OpenD is open and signed in.",
+        "action": null
+      },
+      {
+        "id": "quotes",
+        "state": "working",
+        "text": "Waiting for the first prices.",
+        "action": null
+      },
+      {
+        "id": "history",
+        "state": "working",
+        "text": "Daily history loaded: 0 of 15 market funds.",
+        "action": null
+      },
+      {
+        "id": "posture",
+        "state": "working",
+        "text": "Market posture comes after the daily history.",
+        "action": null
+      },
+      {
+        "id": "watchlist",
+        "state": "done",
+        "text": "Following 6 names from your moomoo watchlist.",
+        "action": null
+      },
+      {
+        "id": "plan",
+        "state": "todo",
+        "text": "No plan yet. Its levels are yours to write.",
+        "action": "Write your first plan."
+      }
+    ]
+  },
+  "events": [],
+  "feeds": [
+    {
+      "feed": "Coinbase",
+      "state": "ok",
+      "age": "3s",
+      "ring": 0.005
+    },
+    {
+      "feed": "Kraken",
+      "state": "ok",
+      "age": "4s",
+      "ring": 0.007
+    },
+    {
+      "feed": "Nasdaq halts",
+      "state": "starting",
+      "age": "never",
+      "ring": 0.122
+    },
+    {
+      "feed": "moomoo",
+      "state": "starting",
+      "age": "never",
+      "ring": 0.037
+    }
+  ],
+  "blind": [],
+  "banner": null,
+  "quiet_line": "Nothing needs you · starting: Nasdaq halts, moomoo",
+  "tray": {
+    "state": "calm",
+    "title": null,
+    "tooltip": "Nothing needs you"
+  },
+  "flyout": {
+    "verdict": "Posture: not enough data",
+    "p0": null,
+    "since": 0,
+    "closest": [],
+    "next_event": null,
+    "mode": "Running",
+    "ai": "AI off"
+  },
+  "disclaimer": "Analysis and education, not financial advice."
+}

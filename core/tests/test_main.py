@@ -81,6 +81,31 @@ def test_full_stop_keeps_collectors_running_and_pauses_the_watchdog(tmp_path, mo
     assert rows() == [("WATCHER BLIND: fake, last tick never",)]
 
 
+def test_the_minute_job_rests_in_full_stop_and_a_sleep_is_told_to_the_watchdog(
+        tmp_path, monkeypatch):
+    monkeypatch.setenv("PH_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(core, "POSTURE_AT", (24, 0))  # no daily posture here
+    more, slept = [], []
+    monkeypatch.setattr(core, "_posture_more", lambda *a: more.append(1))
+    monkeypatch.setattr(core.Health, "slept", lambda self: slept.append(1))
+    beat = tmp_path / "state" / "core.heartbeat"
+
+    async def go():
+        set_mode(tmp_path, "FULL_STOP", "test")
+        stop = asyncio.Event()
+        serving = asyncio.create_task(core.serve(tmp_path, {}, stop))
+        await until(beat.exists)
+        await asyncio.sleep(0.2)
+        assert more == slept == []
+        monkeypatch.setattr(core, "ASLEEP_S", -60)  # as if the date had run ahead
+        set_mode(tmp_path, "PAUSE_ALERTS", "test")
+        await until(lambda: more and slept)
+        stop.set()
+        await asyncio.wait_for(serving, 5)
+
+    asyncio.run(go())
+
+
 def test_drift_over_2s_trips_pause_alerts(tmp_path, monkeypatch):
     def no_reply():
         raise TimeoutError
@@ -147,7 +172,8 @@ def test_serve_journals_plans_checks_each_new_version_and_runs_posture_and_outco
 
     gates = types.SimpleNamespace(check_plan=check_plan)
     monkeypatch.setitem(sys.modules, "powerhouse.gates", gates)
-    monkeypatch.setitem(sys.modules, "powerhouse.posture", types.SimpleNamespace(run=run))
+    monkeypatch.setitem(sys.modules, "powerhouse.posture", types.SimpleNamespace(
+        run=run, again=lambda *a: False, fill_past=lambda *a, **k: 0))
     wed = datetime(2026, 11, 25, 15, tzinfo=UTC)
     with contextlib.closing(Journal(tmp_path, now=lambda: wed)) as j:  # +1 due on Friday
         j.add_outcome_slots(j.record_call("rule_check", "ZZZZ", "green", "", [], []), wed.date())

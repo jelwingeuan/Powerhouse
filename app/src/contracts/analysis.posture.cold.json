@@ -48,7 +48,7 @@
         "to": "2026-12-01"
       },
       "state": "empty",
-      "state_text": "latest call: 2 of 5 inputs · macro regime: no data · market top: no data · follow-through day: no data",
+      "state_text": "latest call: 2 of 5 inputs · macro regime: no data · market top: no data · follow-through day: no data · sign in to moomoo OpenD: the rest fills within minutes",
       "n": 6,
       "series": [
         {
@@ -90,7 +90,8 @@
             3,
             3,
             3
-          ]
+          ],
+          "past": null
         },
         {
           "id": "verdict",
@@ -129,7 +130,8 @@
             3,
             3,
             3
-          ]
+          ],
+          "past": null
         }
       ],
       "markers": [],

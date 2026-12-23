@@ -1,4 +1,4 @@
-"""Today's render model on fixture data; the three goldens are the app's contract.
+"""Today's render model on fixture data; the goldens are the app's contract.
 
 PH_WRITE_GOLDENS=1 rewrites app/src/contracts/today.*.json from these scenarios.
 """
@@ -12,7 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from powerhouse import entries, render
+from powerhouse import collectors, entries, render
+from powerhouse.collectors.moomoo import LAST
+from powerhouse.collectors.moomoo_history import DAILY, NEEDS
+from powerhouse.health import NET
 from powerhouse.journal import Journal
 from powerhouse.router import insert_alert, open_outbox
 from powerhouse.tape import Tape
@@ -21,6 +24,7 @@ NOW = datetime(2026, 12, 1, 14, 42, tzinfo=UTC)  # Tuesday 09:42 in New York, re
 CONTRACTS = Path(__file__).parents[2] / "app" / "src" / "contracts"
 BANNED = re.compile(r"(?i)buy|sell|trade|send|execute|place")
 ALLOWED = "5 of 5 inputs · by your posture rule · ceiling {0}% · band {0}"
+FIX = {"moomoo": "open OpenD and sign in"}
 NOT_ENOUGH = "3 of 5 inputs · macro regime: no data · market top: no data"
 
 
@@ -31,9 +35,11 @@ def ago(at=None, **kw) -> str:
 def feeds(data: Path, at=None, **states) -> None:
     """state/feeds.json as the watchdog writes it, 2 s before at (NOW).
     states: name=(age_s, limit_s, state)."""
-    doc = {"ts": ago(at, seconds=2), "session": "regular", "feeds": {
-        n: {"last_tick": ago(at, seconds=a + 2), "age_s": a, "limit_s": lim, "blind": s == "blind",
-            "idle": s == "idle"} for n, (a, lim, s) in states.items()}}
+    doc = {"ts": ago(at, seconds=2), "session": "regular", "off": [], "feeds": {
+        n: {"last_tick": None if s == "starting" else ago(at, seconds=a + 2), "age_s": a,
+            "limit_s": lim, "blind": s == "blind", "idle": s == "idle",
+            "starting": s == "starting", "fix": FIX.get(n, NET) if s == "blind" else None}
+        for n, (a, lim, s) in states.items()}}
     (data / "state").mkdir(parents=True, exist_ok=True)
     (data / "state" / "feeds.json").write_text(json.dumps(doc))
 
@@ -157,7 +163,46 @@ def eod(data: Path) -> Path:
     return data
 
 
-SCENARIOS = {"regular": regular, "quiet": quiet, "blind": blind, "eod": eod}
+MINE = (("HK.00700", "TENCENT", 612.5, 605.0), ("AAPL", "Apple", 278.43, 281.2),
+        ("NVDA", "NVIDIA", 182.9, 180.55), ("HK.09988", "BABA-W", 158.3, 158.3),
+        ("VOO", "Vanguard S&P 500 ETF", 631.12, 628.4), ("MSFT", "Microsoft", 502.77, 499.0))
+
+
+def connected(data: Path, opend="up") -> Path:
+    """moomoo allowed, OpenD signed in and the owner's moomoo lists read; no file edited."""
+    collectors.write_json(data / "state" / "moomoo_quota.json", {
+        "ts": ago(minutes=1), "opend": opend})
+    if opend == "up":
+        collectors.write_json(data / "state" / "moomoo_watchlist.json", {
+            "ts": ago(minutes=1), "symbols": [{"symbol": s, "name": n} for s, n, *_ in MINE]})
+    (data / "watchlist.yaml").write_text("# Your watchlist\n")
+    return data
+
+
+def starting(data: Path) -> Path:
+    """Just signed in: nothing has ticked yet, and nothing is wrong."""
+    feeds(data, coinbase=(1, 600, "ok"), kraken=(2, 600, "ok"), halts=(20, 180, "starting"),
+          moomoo=(20, 600, "starting"))
+    return connected(data)
+
+
+def firstday(data: Path) -> Path:
+    """moomoo connected minutes ago: prices, its watchlist and a posture, no plan yet."""
+    feeds(data, coinbase=(3, 600, "ok"), kraken=(5, 600, "ok"), halts=(40, 180, "ok"),
+          moomoo=(12, 600, "ok"))
+    posture(data, "new entries allowed", ALLOWED.format(60), NOW - timedelta(minutes=2))
+    collectors.write_json(data / LAST, {"ts": ago(seconds=14), "refused": [], "rows": {
+        s: {"price": price, "prev_close": prev, "name": n, "seen": ago(seconds=14),
+            # Tencent's close came from Hong Kong's closing auction, at 16:08
+            "ts": ago(hours=6, minutes=34) if s.startswith("HK.") else ago(seconds=15)}
+        for s, n, price, prev in MINE}})
+    for symbol in {s for need in NEEDS.values() for s in need}:
+        collectors.write_json(data / DAILY / f"{symbol}.json", {"symbol": symbol, "bars": []})
+    return connected(data)
+
+
+SCENARIOS = {"regular": regular, "quiet": quiet, "blind": blind, "eod": eod,
+             "starting": starting, "firstday": firstday}
 WHEN = {"eod": EOD}
 
 
@@ -247,14 +292,108 @@ def test_a_blind_p0_never_pins_and_blindness_reads_the_same_everywhere(tmp_path)
     model = render.today(tmp_path, NOW)
     assert (model["needs_you"], model["tray"]["state"], model["banner"]) == ([], "calm", None)
     # Blind now and never ticked: one line on the banner and the tray, never "last tick 5m".
+    # An older core's feeds.json has no word on what to do.
     feeds(tmp_path, coinbase=(3, 600, "ok"), finnhub=(310, 300, "blind"))
     doc = json.loads((tmp_path / "state" / "feeds.json").read_bytes())
-    doc["feeds"]["finnhub"]["last_tick"] = None
+    doc["feeds"]["finnhub"] |= {"last_tick": None, "fix": None}
     (tmp_path / "state" / "feeds.json").write_text(json.dumps(doc))
     model = render.today(tmp_path, NOW)
     said = "Blind · Finnhub · last tick never · timing calls off"
     assert (model["banner"], model["tray"]["tooltip"]) == (said, said)
     assert model["tray"]["state"] == "blind" and model["needs_you"] == []
+
+
+def test_a_real_outage_names_what_stopped_and_what_to_do(tmp_path):
+    connected(tmp_path, "down")
+    feeds(tmp_path, coinbase=(700, 600, "blind"), kraken=(700, 600, "blind"),
+          moomoo=(700, 600, "blind"))
+    model = render.today(tmp_path, NOW)
+    assert model["banner"] == model["tray"]["tooltip"] == (
+        "Coinbase, Kraken stopped: check your internet connection"
+        " · moomoo stopped: open OpenD and sign in · timing calls off")
+    assert model["blind"] == ["Coinbase", "Kraken", "moomoo"]
+
+
+def test_a_starting_feed_is_not_blind_and_says_so(tmp_path):
+    model = render.today(starting(tmp_path), NOW)
+    assert (model["blind"], model["banner"], model["tray"]["state"]) == ([], None, "calm")
+    assert model["quiet_line"] == "Nothing needs you · starting: Nasdaq halts, moomoo"
+    assert {f["feed"]: f["state"] for f in model["feeds"]}["moomoo"] == "starting"
+    assert [w["price"]["text"] for w in model["watch"]] == ["no price yet"] * len(MINE)
+
+
+def test_the_first_day_has_prices_a_list_and_a_posture_and_invents_no_plan(tmp_path):
+    model = render.today(firstday(tmp_path), NOW)
+    assert model["closest"] == [] and model["verdict"]["text"] == "New entries allowed."
+    assert [(w["symbol"], w["price"]["text"], w["price"]["age"], w["change"]["text"])
+            for w in model["watch"][:3]] == [
+        ("HK.00700", "612.50", "close · Tue", "+1.24%"), ("AAPL", "278.43", "15s", "−0.99%"),
+        ("NVDA", "182.90", "15s", "+1.30%")]
+    assert model["watch"][3]["change"] is None  # shut, and equal to the previous close: unknown
+    steps = {s["id"]: s for s in model["setup"]["steps"]}
+    assert [i for i, s in steps.items() if s["state"] != "done"] == ["plan"]
+    assert model["setup"]["done"] is False and steps["plan"]["action"] == "Write your first plan."
+    assert steps["watchlist"]["text"] == "Following 6 names from your moomoo watchlist."
+    plans(tmp_path, "{id: P-1, symbol: NVDA, entry: [179, 180], stop: 176}")
+    model = render.today(tmp_path, NOW)
+    assert model["setup"]["done"] is True and "NVDA" not in [w["symbol"] for w in model["watch"]]
+    assert model["closest"][0]["price"]["text"] == "182.90"  # the plan has its price at once
+
+
+def steps(data: Path) -> dict:
+    return {s["id"]: (s["state"], s["text"], s["action"])
+            for s in render.today(data, NOW)["setup"]["steps"]}
+
+
+def test_setup_says_the_next_step_from_real_state_only(tmp_path):
+    got = steps(tmp_path)  # nothing allowed, nothing read
+    assert {k: v[0] for k, v in got.items()} == dict.fromkeys(
+        ("allowed", "opend", "quotes", "history", "posture", "watchlist", "plan"), "todo")
+    assert got["allowed"][2] == "Allow moomoo quotes."
+    feeds(tmp_path, moomoo=(20, 600, "starting"))
+    assert steps(tmp_path)["opend"][:2] == ("working", "Looking for OpenD.")  # no read yet
+    for opend, text, action in (("down", "OpenD isn't open.", "Open OpenD and sign in."),
+                                ("logged_out", "OpenD is open but signed out.",
+                                 "Sign in to OpenD.")):
+        connected(tmp_path, opend)
+        assert steps(tmp_path)["opend"] == ("todo", text, action)
+        assert steps(tmp_path)["quotes"][0] == "todo"
+    connected(tmp_path)
+    got = steps(tmp_path)
+    assert got["quotes"] == ("working", "Waiting for the first prices.", None)
+    assert got["history"][:2] == (
+        "working", f"Daily history loaded: 0 of {len({s for n in NEEDS.values() for s in n})}"
+        " market funds.")
+    assert got["posture"][0] == "working"
+    collectors.write_json(tmp_path / "state" / "moomoo_quota.json", {
+        "ts": ago(), "opend": "up", "history": {"used": 100, "left": 0}})
+    assert steps(tmp_path)["history"][1].endswith("is used up, so the rest come as it frees up.")
+    feeds(tmp_path, moomoo=(12, 600, "ok"))
+    collectors.write_json(tmp_path / LAST, {"ts": ago(), "refused": ["US"], "rows": {}})
+    assert steps(tmp_path)["quotes"] == (
+        "done", "moomoo prices are coming in. This account has no US prices.", None)
+    (tmp_path / "watchlist.yaml").write_text("- NVDA\n")
+    assert steps(tmp_path)["watchlist"][1] == "Following 1 name from watchlist.yaml."
+    (tmp_path / "watchlist.yaml").write_text("")
+    collectors.write_json(tmp_path / "state" / "moomoo_watchlist.json", {
+        "symbols": [{"symbol": f"A{k}", "name": ""} for k in range(84)]})
+    assert steps(tmp_path)["watchlist"][1] == (
+        "Following the first 30 of 84 names from your moomoo watchlist.")
+    a, b, c = ([{"symbol": s, "name": ""}] for s in ("AAPL", "NVDA", "HK.00700"))
+    for groups, said in (
+            ({"All": a}, "your moomoo watchlist."),
+            ({"Tech": a, "Empty": [], "Chips": b}, "your moomoo lists Tech, Chips."),
+            ({"T": a, "Trades": b, "HK": c, "New": None},
+             "your moomoo lists T, HK and 1 more. 1 not read yet."),
+            ({"Trades": a, "Empty": []}, "1 of your moomoo lists.")):
+        held = [r for g in groups.values() for r in g or []]
+        collectors.write_json(tmp_path / "state" / "moomoo_watchlist.json", {
+            "symbols": held, "groups": [{"name": n, "symbols": g} for n, g in groups.items()]})
+        assert steps(tmp_path)["watchlist"][1] == (
+            f"Following {len(held)} name{'s' * (len(held) != 1)} from {said}")
+    collectors.write_json(tmp_path / "state" / "moomoo_quota.json", {
+        "ts": ago(minutes=16), "opend": "up"})  # too old to go by
+    assert steps(tmp_path)["opend"][0] == "working"
 
 
 def test_alert_rows_take_an_ack_and_the_flyout_holds_the_panel_rows(tmp_path):

@@ -62,6 +62,7 @@
     {
       "feed": "Finnhub",
       "state": "ok",
+      "note": null,
       "age": "6s",
       "ring": 0.02,
       "src": "watchdog"
@@ -69,6 +70,7 @@
     {
       "feed": "moomoo",
       "state": "ok",
+      "note": null,
       "age": "27s",
       "ring": 0.045,
       "src": "watchdog"
@@ -76,6 +78,7 @@
     {
       "feed": "Coinbase",
       "state": "ok",
+      "note": null,
       "age": "5s",
       "ring": 0.008,
       "src": "watchdog"

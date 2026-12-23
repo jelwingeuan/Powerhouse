@@ -6,7 +6,8 @@ missing, fails or hangs comes back as {"ok": False, "reason": ...}, never as an 
 Skill code is third-party: it gets no secret phd injected but its own vendor's key, its
 HTTP goes through the core's egress proxy (egress_proxy.py), and its stderr is redacted
 before it reaches the journal. Run folders are removed after RUNS_DAYS: their reports hold
-vendor data (FMP's terms ban a stored archive).
+vendor data (FMP's terms ban a stored archive). A run on stored files (`stored`, posture.py)
+goes through skill_prices.py instead: no network, no vendor key.
 """
 
 import json
@@ -41,7 +42,7 @@ TIMEOUT_S = 60
 RUNS_DAYS = 30
 # The core's egress proxy, set when it starts. Nothing listens on this default, so without
 # the proxy a skill has no network at all, never an unguarded one.
-PROXY = "http://127.0.0.1:9"
+PROXY = NO_NETWORK = "http://127.0.0.1:9"
 
 
 def snapshot_id(now: datetime) -> str:
@@ -49,17 +50,18 @@ def snapshot_id(now: datetime) -> str:
     return f"{now.astimezone(UTC):%Y%m%dT%H%M%SZ}-{secrets.token_hex(4)}"
 
 
-def _env(name: str) -> dict:
+def _env(name: str, offline: bool = False) -> dict:
     """os.environ without the secrets phd injected, bar the skill's own vendor key, and with
-    every proxy variable pointing at the egress proxy (no bypass list)."""
+    every proxy variable pointing at the egress proxy (no bypass list). offline: neither."""
     feeds = load_feeds()
-    own = feeds[VENDOR[name]]["env"] if name in VENDOR else None
+    own = feeds[VENDOR[name]]["env"] if name in VENDOR and not offline else None
     hidden = set(redact.secret_names()) | {c["env"] for c in feeds.values() if c["env"]}
     hidden = (hidden | {"PH_SECRET_NAMES"}) - {own}
     proxied = ("http_proxy", "https_proxy", "all_proxy", "no_proxy")
     # PATH, SYSTEMROOT and TEMP stay: Windows needs them. Its pipes default to a code page.
     env = {k: v for k, v in os.environ.items() if k not in hidden and k.lower() not in proxied}
-    proxy = {k: PROXY for k in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy")}
+    proxy = {k: NO_NETWORK if offline else PROXY
+             for k in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy")}
     return env | proxy | {"PYTHONUTF8": "1"}
 
 
@@ -77,22 +79,25 @@ def prune_runs(data_dir: Path, today: date) -> int:
     return removed
 
 
-def run(skills_dir: Path, name: str, args: list[str], out_dir: Path) -> dict:
-    """{"ok": True, "data", "path"} for the report the skill wrote, else {"ok": False, "reason"}."""
+def run(skills_dir: Path, name: str, args: list[str], out_dir: Path,
+        stored: tuple | None = None) -> dict:
+    """{"ok": True, "data", "path"} for the report the skill wrote, else {"ok": False, "reason"}.
+    stored: (bars folder, last day it may see, CSV folder) for a run offline on those files."""
     script, report = SCRIPTS[name]
     path = Path(skills_dir) / name / "scripts" / script
     if not path.is_file():
         return {"ok": False, "reason": "skill not installed"}
     out_dir.mkdir(parents=True, exist_ok=True)
+    runner = ["-m", "powerhouse.skill_prices", *map(str, stored)] if stored else []
     try:
         done = subprocess.run(
-            [sys.executable, str(path), *args, "--output-dir", str(out_dir)],
+            [sys.executable, *runner, str(path), *args, "--output-dir", str(out_dir)],
             cwd=out_dir,
             stdin=subprocess.DEVNULL,
             capture_output=True,
             check=False,
             timeout=TIMEOUT_S,
-            env=_env(name),
+            env=_env(name, offline=bool(stored)),
         )
     except subprocess.TimeoutExpired:
         return {"ok": False, "reason": f"no answer in {TIMEOUT_S} s"}

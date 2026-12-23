@@ -7,8 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from powerhouse import gates, skills
+from powerhouse import collectors, gates, skills
 from powerhouse.clock import add_trading_days
+from powerhouse.collectors import moomoo_lists
 from powerhouse.journal import Journal
 from powerhouse.tape import Tape
 
@@ -101,6 +102,48 @@ def test_earnings_inside_5_trading_days_or_unknown_is_red(ctx, days, covered, ok
     earnings(ctx["data_dir"], "OTHR", add_trading_days(TODAY, 1))  # another name's date
     assert gates._earnings(ctx["data_dir"], "EXMP", TODAY, 5)[0] == {
         "gate": "earnings", "ok": ok, "reason": reason}
+
+
+def calendar(data_dir: Path, whole=True, ago=0, **dates) -> None:
+    """moomoo's earnings calendar as its collector stores it; HK_00700 is HK.00700."""
+    day = TODAY - timedelta(days=ago)
+    dates = {s.replace("_", "."): d.isoformat() for s, d in dates.items()}
+    collectors.write_json(data_dir / moomoo_lists.EARNINGS, {m: {
+        "ts": NOW.isoformat(), "from": day.isoformat(), "to": (day + timedelta(days=30)).isoformat(),
+        "whole": whole, "dates": dates, "undated": ["SOON"]} for m in ("US", "HK")})
+
+
+def test_moomoos_calendar_answers_when_finnhub_has_nothing(ctx):
+    data, soon = ctx["data_dir"], add_trading_days(TODAY, 3)
+
+    def gate(symbol="EXMP") -> tuple:
+        row, record = gates._earnings(data, symbol, TODAY, 5)
+        return row["ok"], row["reason"], record and record["source"]
+
+    calendar(data, EXMP=soon, HK_00700=soon)
+    assert gate() == (False, "reports Fri 04 Dec · 3 trading days", "moomoo")
+    assert gate("HK.00700") == (False, "reports Fri 04 Dec · 3 trading days", "moomoo")
+    assert gate("NEW") == (  # none in its window, and whose word that is
+        True, "no report before Thu 31 Dec in moomoo's calendar", "moomoo")
+    assert gate("SOON") == (False, "earnings date unknown", None)  # listed without its day
+    window(data, ["EXMP", "NEW"])  # Finnhub saw none, moomoo has a date: the date counts
+    assert gate()[1:] == ("reports Fri 04 Dec · 3 trading days", "moomoo")
+    assert gate("NEW")[2] == "finnhub"
+    earnings(data, "EXMP", add_trading_days(TODAY, 8))  # Finnhub's own date comes first
+    assert gate() == (True, "reports Fri 11 Dec · over 5 trading days", "finnhub")
+
+
+def test_an_old_or_cut_calendar_never_says_no_report(ctx):
+    data = ctx["data_dir"]
+    unknown = {"gate": "earnings", "ok": False, "reason": "earnings date unknown"}
+    for kw in ({"ago": 3}, {"whole": False}):
+        calendar(data, **kw)
+        assert gates._earnings(data, "EXMP", TODAY, 5) == (unknown, None)
+    calendar(data, whole=False, EXMP=add_trading_days(TODAY, 3))  # a date it has still counts
+    assert by_gate(gates.check_plan(ctx["journal"].plan("P-1"), ctx))["earnings"][0] is False
+    [(payload,)] = ctx["journal"].db.execute(
+        "SELECT payload_json FROM inputs WHERE source = 'moomoo earnings'").fetchall()
+    assert json.loads(payload)["date"] == "2026-12-04"
 
 
 def test_sizing_needs_an_account_size_then_uses_the_calculator(ctx):

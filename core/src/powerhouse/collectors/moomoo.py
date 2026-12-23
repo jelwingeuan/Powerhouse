@@ -1,10 +1,17 @@
-"""moomoo: quote snapshots of the HK and US watchlist stocks from the owner's own OpenD.
+"""moomoo: quote snapshots of HK and US stocks from the owner's own OpenD.
 
 Quotes only. Every POLL_S, one snapshot call per market (at most BATCH codes a call), so a
-market OpenD refuses doesn't stop the other. A market without quote right is logged once and
-skipped until the core restarts, and so is a code OpenD rejects (one bad code fails the whole
-call, so a failed call is asked again one code at a time). With OpenD down nothing beats and
-the cadence makes the feed blind. Finnhub stays the first source for US prices; HK prices come only from here.
+market OpenD refuses doesn't stop the other: open plans' symbols first, then ALWAYS, then the
+watchlist (collectors.watched(): the owner's file, else their moomoo lists, moomoo_lists.py).
+A market without quote right is logged once and skipped until the core restarts or the owner
+signs in again, and so is a code OpenD rejects (one bad code fails the whole call, so a failed
+call is asked again one code at a time). With OpenD down or signed out nothing beats and the
+watchdog makes the feed blind, saying what to do (FIX); a sign-in starts it afresh. The tape
+keeps KEEP of each changed snapshot; cache/moomoo/last.json keeps every symbol's last one,
+changed or not, {ts, refused: [market], rows: {symbol: {price, prev_close, ts, seen, name}}},
+for Today.
+While OpenD is up it also reads the lists (every LISTS_S, a few groups a pass), each market's
+earnings dates (once a day of that market) and, every HISTORY_S, daily bars (moomoo_history.step).
 Every moomoo_quota.QUOTA_S (and on the first pass) it also writes state/moomoo_quota.json:
 OpenD's quota and which symbols would get push quota (moomoo_quota.py). Every
 moomoo_quota.STATE_S it reads OpenD's state (up, logged_out, down): a change rewrites that file
@@ -18,19 +25,29 @@ import os
 import re
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from powerhouse import collectors
 from powerhouse.clock import NEW_YORK
-from powerhouse.collectors import moomoo_quota
+from powerhouse.collectors import moomoo_lists, moomoo_quota
 from powerhouse.feeds import load_feeds
 
 SOURCE = "moomoo"
 PORT = 11111  # OpenD's default API port
 POLL_S = 30.0
 BATCH = 400  # codes per snapshot call
+ALWAYS = ("SPY", "QQQ")  # the market itself, whatever the lists hold
+LISTS_S = 600.0
+RETRY_S = 60.0  # the lists again after OpenD refused them
+EARNINGS_RETRY_S = 3600.0
+HISTORY_S = 60.0
+KEEP = ("code", "name", "update_time", "last_price", "open_price", "high_price", "low_price",
+        "prev_close_price", "volume", "turnover", "suspension", "sec_status")
+LAST = Path("cache") / "moomoo" / "last.json"
+FIX = {"down": "open OpenD and sign in", "logged_out": "sign in to OpenD again",
+       "up": "close OpenD and open it again"}
 CONNECT_S = 10  # a call waits this long for OpenD before it fails
 OK = 0  # futu's RET_OK
 ZONES = {"HK": ZoneInfo("Asia/Hong_Kong"), "US": NEW_YORK}  # update_time is market time
@@ -91,9 +108,12 @@ def _codes(names: list[str], crypto: set[str]) -> dict[str, dict[str, str]]:
 
 
 def _utc(update_time: str, zone: ZoneInfo) -> str | None:
-    if not update_time:
+    """None without a time ("" or "N/A"): one such row never costs its market the others."""
+    try:
+        at = datetime.fromisoformat(update_time)
+    except (ValueError, TypeError):
         return None
-    return datetime.fromisoformat(update_time).replace(tzinfo=zone).astimezone(UTC).isoformat()
+    return at.replace(tzinfo=zone).astimezone(UTC).isoformat()
 
 
 def _snapshot(ctx, codes: list[str], split: bool = True
@@ -127,6 +147,19 @@ def _snapshot(ctx, codes: list[str], split: bool = True
     return True, rows, rejected
 
 
+def _names(data_dir: Path, crypto: set[str], now: datetime) -> list[str]:
+    """Open plans' symbols, ALWAYS, then the watchlist."""
+    want = moomoo_quota.wanted(data_dir, crypto, {}, now)
+    plans = [s for s, why, _ in want if not why.startswith("watchlist")]
+    return list(dict.fromkeys([*plans, *ALWAYS, *(s for s, _, _ in want)]))
+
+
+def _history(ctx, data_dir: Path, now: datetime) -> None:
+    from powerhouse.collectors import moomoo_history  # here, so its trouble stays its own
+
+    moomoo_history.step(ctx, data_dir, now)
+
+
 async def run(net, tape, health, cfg: dict, stop) -> None:
     feeds = load_feeds()
     crypto = {s.replace("/", "-") for n in ("coinbase", "kraken")
@@ -134,69 +167,119 @@ async def run(net, tape, health, cfg: dict, stop) -> None:
     data_dir = Path(os.environ["PH_DATA_DIR"])
     ctx = await asyncio.to_thread(CONTEXT, data_dir, cfg["hosts"][0])
     seen: dict[str, set[str]] = {m: set() for m in ZONES}
-    said: dict[str, str] = {}  # the last error logged per market, so a long outage logs once
+    said: dict[str, str] = {}  # the last error logged per market or job: a long outage logs once
     refused: set[str] = set()
     rejected: set[str] = set()  # codes OpenD rejected, skipped until restart
-    last: dict[str, float] = {}  # each symbol's last snapshot price, for the quota report
+    names: list[str] = []
+    last: dict[str, dict] = {}  # each symbol's last snapshot, LAST's rows
     held: dict[str, datetime] = {}  # the quota report's allocated slots and since when
-    due = 0.0  # monotonic time of the next quota report
-    state, state_due = "up", 0.0  # OpenD's last state and when to read it again
+    due = lists_due = history_due = 0.0  # monotonic times of the next runs
+    groups: list[str] = []  # the watchlist groups this round has still to ask
+    # The day each market's earnings dates were read (its own day, as a computer's sleep stops
+    # the monotonic clock), and when to try again after a refusal.
+    earned: dict[str, date] = {}
+    earnings_due = dict.fromkeys(ZONES, 0.0)
+    state, state_due = None, 0.0  # OpenD's last state and when to read it again
     outage = moomoo_quota.Outage(data_dir)
+
+    async def job(what: str, fn, *args) -> tuple[bool, object]:
+        """(True, fn's answer) from a worker thread. An error never ends the collector."""
+        try:
+            got = await asyncio.to_thread(fn, *args)
+            said.pop(what, None)
+            return True, got
+        except Exception as e:
+            if said.get(what) != repr(e):
+                log.warning("moomoo %s: %r", what, e)
+                said[what] = repr(e)
+            return False, None
+
     try:
         while not stop.is_set():
-            markets = _codes(collectors.watchlist(), crypto)
-            if not markets:
-                health.idle(SOURCE)
-            else:
-                health.wake(SOURCE)
-                good = False
-                for market, codes in markets.items():
-                    ask = [c for c in codes if c not in rejected]
-                    if market in refused or not ask:
-                        continue
-                    try:
-                        ok, data, bad = await asyncio.to_thread(
-                            _snapshot, ctx, ask, market not in said)
-                        for code, text in bad.items():
-                            log.warning("moomoo %s skipped until restart: %s", code, text)
-                            rejected.add(code)
-                        if ok:
-                            rows = [(codes[r["code"]], _utc(r["update_time"], ZONES[market]), r)
-                                    for r in data if r["code"] in codes]
-                            seen[market] = collectors.append_new(
-                                tape, SOURCE, "snapshot", rows, seen[market])
-                            last.update((s, r["last_price"]) for s, _, r in rows
-                                        if r.get("last_price"))
-                            said.pop(market, None)
-                            good = True
-                        elif NO_RIGHT.search(data):
-                            log.warning("moomoo %s off until restart: %s", market, data)
-                            refused.add(market)
-                        elif said.get(market) != data:
-                            log.warning("moomoo %s: %s", market, data)
-                            said[market] = data
-                    except Exception as e:  # one bad row or poll never ends the collector
-                        log.warning("moomoo %s: %r", market, e)
-                if good:
-                    health.beat(SOURCE)
-                elif set(markets) <= refused:
-                    health.fail(SOURCE, f"no quote right for {', '.join(sorted(refused))}")
             if time.monotonic() >= state_due:
                 state_due = time.monotonic() + moomoo_quota.STATE_S
                 got = await asyncio.to_thread(moomoo_quota.opend, ctx)
                 if got != state:
                     state, due = got, 0.0  # written at once
+                    if state == "up":  # signed in, perhaps to another account: ask it all anew
+                        health.restart(SOURCE, FIX[state])
+                        for asked in (refused, rejected, said, groups, earned):
+                            asked.clear()
+                        lists_due, earnings_due = 0.0, dict.fromkeys(ZONES, 0.0)
+                    else:
+                        health.down(SOURCE, FIX[state])
+                await job("outage", outage.update, state, datetime.now(UTC))
+            if state == "up" and time.monotonic() >= lists_due:
+                ok, _ = await job("lists", moomoo_lists.refresh, ctx, data_dir, datetime.now(UTC),
+                                  groups)
+                if not groups:  # else the rest of them on the next pass
+                    lists_due = time.monotonic() + (LISTS_S if ok else RETRY_S)
+            ok, got = await job("symbols", _names, data_dir, crypto, datetime.now(UTC))
+            names = got if ok else names
+            markets = _codes(names, crypto)
+            good = False
+            for market, codes in markets.items():
+                ask = [c for c in codes if c not in rejected]
+                if market in refused or not ask:
+                    continue
                 try:
-                    await asyncio.to_thread(outage.update, state, datetime.now(UTC))
-                except Exception as e:  # the alert never ends the collector
-                    log.warning("moomoo outage: %r", e)
+                    ok, data, bad = await asyncio.to_thread(
+                        _snapshot, ctx, ask, market not in said and state == "up")
+                    for code, text in bad.items():
+                        log.warning("moomoo %s skipped until restart: %s", code, text)
+                        rejected.add(code)
+                    if ok:
+                        rows = [(codes[r["code"]], _utc(r["update_time"], ZONES[market]),
+                                 {k: r.get(k) for k in KEEP})
+                                for r in data if r["code"] in codes and r["last_price"]]
+                        seen[market] = collectors.append_new(
+                            tape, SOURCE, "snapshot", rows, seen[market])
+                        now = datetime.now(UTC).isoformat()
+                        last.update((s, {"price": r["last_price"], "ts": ts, "seen": now,
+                                         "prev_close": r["prev_close_price"], "name": r["name"]})
+                                    for s, ts, r in rows if ts)
+                        said.pop(market, None)
+                        good = True
+                    # Signed out reads like a missing right: only OpenD's state, asked now, tells.
+                    elif NO_RIGHT.search(data) and state == "up" and (
+                            await asyncio.to_thread(moomoo_quota.opend, ctx)) == "up":
+                        log.warning("moomoo %s off until restart: %s", market, data)
+                        refused.add(market)
+                    elif said.get(market) != data:
+                        log.warning("moomoo %s: %s", market, data)
+                        said[market] = data
+                except Exception as e:  # one bad row or poll never ends the collector
+                    log.warning("moomoo %s: %r", market, e)
+            if good:
+                health.beat(SOURCE)
+                last = {s: last[s] for s in names if s in last}
+                await job("last prices", collectors.write_json, data_dir / LAST, {
+                    "ts": datetime.now(UTC).isoformat(), "refused": sorted(refused), "rows": last})
+            elif markets and set(markets) <= refused:
+                none = f"no quote right for {', '.join(sorted(refused))}"
+                try:
+                    health.fail(SOURCE, none, f"this moomoo account has {none}")
+                except Exception as e:  # e.g. a locked state.db: it's blind all the same
+                    log.warning("moomoo: %r", e)
+            if state == "up":
+                for market, zone in ZONES.items():
+                    day = datetime.now(zone).date()
+                    if earned.get(market) != day and time.monotonic() >= earnings_due[market]:
+                        ok, _ = await job(f"{market} earnings", moomoo_lists.earnings, ctx,
+                                          data_dir, market, zone, datetime.now(UTC))
+                        if ok:
+                            earned[market] = day
+                        else:
+                            earnings_due[market] = time.monotonic() + EARNINGS_RETRY_S
+                        break  # one market a pass: 5 calls, inside any limit
+                if time.monotonic() >= history_due:
+                    history_due = time.monotonic() + HISTORY_S
+                    await job("history", _history, ctx, data_dir, datetime.now(UTC))
             if time.monotonic() >= due:
                 due = time.monotonic() + moomoo_quota.QUOTA_S
-                try:
-                    await asyncio.to_thread(moomoo_quota.report, ctx, data_dir, crypto, last,
-                                            held, datetime.now(UTC), state)
-                except Exception as e:  # the report never ends the collector
-                    log.warning("moomoo quota: %r", e)
+                await job("quota", moomoo_quota.report, ctx, data_dir, crypto,
+                          {s: r["price"] for s, r in last.items()}, held, datetime.now(UTC),
+                          state)
             if await collectors.wait(stop, POLL_S):
                 return
     finally:

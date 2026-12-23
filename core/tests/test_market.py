@@ -301,7 +301,29 @@ def test_cold_is_honest():
     assert corr["state"] == "empty" and corr["headline"].startswith("Correlation: fewer than 2")
     assert events["state"] == "empty" and events["headline"] == (
         "Next 2 weeks: Finnhub is off: no key · " + analysis.MACRO_OFF)
-    assert m["sources"]["fmp_eod"]["note"] == "no SPY or QQQ end-of-day bars: FMP is off, no key"
+    assert m["sources"]["fmp_eod"]["note"] == (
+        "no SPY or QQQ end-of-day bars: they come once moomoo OpenD is signed in")
+
+
+def test_distribution_days_come_from_moomoos_bars_without_an_fmp_key(tmp_path):
+    def lanes(data: Path) -> tuple:
+        m = analysis.market(data, NOW)
+        return [s["v"] for s in chart(m, "market.breadth")["series"]
+                if s["id"].startswith("dist_days")], m["sources"]["fmp_eod"]
+
+    fmp(tmp_path / "f", LAST)
+    want, src = lanes(tmp_path / "f")
+    assert src["label"] == "FMP" and src["expires"]
+    for sym in ("SPY", "QQQ"):  # the same bars, as moomoo_history stores them
+        bars = json.loads((tmp_path / "f" / "cache" / "fmp" / f"{sym}.json").read_text())["bars"]
+        path = tmp_path / "m" / "cache" / "moomoo" / "daily" / f"{sym}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"symbol": sym, "ts": "2026-11-30T22:01:00+00:00",
+                                    "bars": bars[::-1]}))
+    got, src = lanes(tmp_path / "m")
+    assert got == want and all(got)
+    assert (src["label"], src["state"], src["expires"], src["note"]) == ("moomoo", "ok", None, None)
+    assert src["licence"]["purge_on_cancel"] is True
 
 
 def test_crypto_regime_rule(tmp_path):

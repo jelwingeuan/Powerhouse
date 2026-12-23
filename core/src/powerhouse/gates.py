@@ -40,6 +40,7 @@ from pathlib import Path
 
 from powerhouse import entries, exits, skills
 from powerhouse.clock import NEW_YORK, add_trading_days, regular_hours
+from powerhouse.collectors import moomoo_lists
 from powerhouse.feeds import load_feeds
 from powerhouse.outcomes import quote
 
@@ -173,8 +174,9 @@ def check_plan(plan: dict, ctx: dict) -> list[dict]:
     days = int(rules.get("earnings_days", EARNINGS_DAYS))
     earnings, record = _earnings(data, plan["symbol"], today, days)
     if record:
-        inputs.append({"source": f"finnhub {record['feed']}", "fetched_at": record["received_ts"],
-                       "as_of": record["source_ts"], "payload": record["payload"],
+        inputs.append({"source": f"{record['source']} {record['feed']}",
+                       "fetched_at": record["received_ts"], "as_of": record["source_ts"],
+                       "payload": record["payload"],
                        "licence": {k: record[k] for k in ("no_train", "purge_on_cancel")}})
 
     gates = [discipline, drawdown, earnings]
@@ -305,15 +307,21 @@ def _taken(journal, since: date) -> list[dict]:
 
 
 def _earnings(data: Path, symbol: str, today: date, days: int) -> tuple[dict, dict | None]:
-    """The earnings gate, and the tape record it used."""
+    """The earnings gate, and the record it used: Finnhub's on the tape, else moomoo's calendar."""
     if _crypto(symbol):
         return _gate("earnings", True, "no earnings: crypto"), None
     rec = _next_earnings(data, symbol, today)
+    other = None if rec else _calendar(data, symbol, today)
+    if other and other["feed"] == "earnings":
+        rec = other
     if rec is None:
         window = _window(data, today)
-        if window and symbol in window["payload"].get("symbols", []):
+        if not window or symbol not in window["payload"].get("symbols", []):
+            window = other
+        if window:
             to = date.fromisoformat(window["payload"]["to"])
-            return _gate("earnings", True, f"no report before {to:%a %d %b}"), window
+            whose = " in moomoo's calendar" if window is other else ""
+            return _gate("earnings", True, f"no report before {to:%a %d %b}{whose}"), window
         return _gate("earnings", False, "earnings date unknown"), None
     day = date.fromisoformat(rec["payload"]["date"])
     n = next((k for k in range(days + 1) if add_trading_days(today, k) >= day), None)
@@ -368,3 +376,25 @@ def _window(data: Path, today: date) -> dict | None:
         if found:
             return found
     return None
+
+
+def _calendar(data: Path, symbol: str, today: date) -> dict | None:
+    """moomoo's answer for the symbol, shaped like the tape's records: an earnings record with
+    its date, or the earnings_window it has no report in. None when the calendar is over
+    WINDOW_DAYS old, wasn't read, may have been cut short, or lists the symbol without a day."""
+    try:
+        cal = json.loads((data / moomoo_lists.EARNINGS).read_bytes())[
+            "HK" if symbol.startswith("HK.") else "US"]
+        if date.fromisoformat(cal["from"]) < today - timedelta(days=WINDOW_DAYS):
+            return None
+        on, licence = cal["dates"].get(symbol), load_feeds()["moomoo"]["licence"]
+        known = on is not None and on >= today.isoformat()
+        if not known and (not cal["whole"] or symbol in cal["undated"]):
+            return None
+        return {"source": "moomoo", "feed": "earnings" if known else "earnings_window",
+                "received_ts": cal["ts"], "source_ts": None,
+                "payload": {"symbol": symbol, "date": on} if known else
+                {"from": cal["from"], "to": cal["to"], "symbols": [symbol]},
+                **{k: licence[k] for k in ("no_train", "purge_on_cancel")}}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None

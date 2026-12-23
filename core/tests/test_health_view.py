@@ -19,15 +19,18 @@ NOW = datetime(2026, 12, 1, 14, 42, 7, tzinfo=UTC)  # Tuesday 09:42 in New York
 CONTRACTS = Path(__file__).parents[2] / "app" / "src" / "contracts"
 BANNED = re.compile(r"(?i)buy|sell|trade|send|execute|place")
 APP = "tauri://localhost"
+FIX = "sign in to OpenD again"
 BARS = ["K_1M", "QUOTE", "TICKER"]
 
 
-def feeds(data: Path, **states) -> None:
+def feeds(data: Path, off=(), **states) -> None:
     """state/feeds.json as the watchdog writes it, 2 s ago. states: name=(age_s, limit_s, state)."""
     ts = NOW - timedelta(seconds=2)
-    doc = {"ts": ts.isoformat(), "session": "regular", "feeds": {
-        n: {"last_tick": (ts - timedelta(seconds=a)).isoformat(), "age_s": a, "limit_s": lim,
-            "blind": s == "blind", "idle": s == "idle"} for n, (a, lim, s) in states.items()}}
+    doc = {"ts": ts.isoformat(), "session": "regular", "off": list(off), "feeds": {
+        n: {"last_tick": None if s == "starting" else (ts - timedelta(seconds=a)).isoformat(),
+            "age_s": a, "limit_s": lim, "blind": s == "blind", "idle": s == "idle",
+            "starting": s == "starting", "fix": FIX if s == "blind" else None}
+        for n, (a, lim, s) in states.items()}}
     (data / "state").mkdir(parents=True, exist_ok=True)
     (data / "state" / "feeds.json").write_text(json.dumps(doc))
 
@@ -47,8 +50,9 @@ def quota(data: Path, at: datetime, opend="up", sub=(9, 291), hist=(2, 98), allo
 
 
 def cold(data: Path) -> Path:
-    """Keyless feeds only: no quota read and no quality report yet."""
-    feeds(data, coinbase=(3, 600, "ok"), kraken=(5, 600, "ok"), halts=(40, 180, "idle"))
+    """Keyless feeds only, one still starting: no quota read and no quality report yet."""
+    feeds(data, off=("edgar", "fred", "finnhub", "fmp"), coinbase=(3, 600, "ok"),
+          kraken=(5, 600, "starting"), halts=(40, 180, "idle"))
     return data
 
 
@@ -138,6 +142,14 @@ def test_what_each_scenario_says():
     assert len(s["quality"]["days"][0]["sources"][0]["quota_misses"]) == 4  # no repeats
     assert (o["quota"]["opend"], o["quota"]["allocation"]) == ("logged_out", [])
     assert o["quota"]["line"].startswith("Sign in to OpenD again · ")
+
+
+def test_a_feed_says_whether_it_is_starting_off_or_stopped_and_why():
+    state = {f["feed"]: (f["state"], f["note"]) for f in golden("cold")["feeds"]}
+    assert state["Kraken"] == ("starting", None) and state["Coinbase"] == ("ok", None)
+    assert state["Finnhub"] == state["FRED"] == ("off", "optional, not set up")
+    [moomoo] = [f for f in golden("loggedout")["feeds"] if f["feed"] == "moomoo"]
+    assert (moomoo["state"], moomoo["note"]) == ("blind", FIX)
 
 
 def test_each_opend_state_has_its_own_line(tmp_path):

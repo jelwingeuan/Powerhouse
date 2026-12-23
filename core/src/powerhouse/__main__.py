@@ -33,6 +33,7 @@ log = logging.getLogger("powerhouse")
 
 HEARTBEAT_S = 5
 HEALTH_S = 15
+ASLEEP_S = 60  # the clocks this far apart since the last tick: the computer slept
 ROUTE_S = 5
 WATCH_S = 60  # watchlist, plans, ATRs, the CIK map and quiet hours are re-read this often
 COMPACT_AFTER = (0, 30)  # UTC hour, minute: yesterday's tape file is closed by then
@@ -180,6 +181,18 @@ def _posture(data_dir: Path, now: datetime) -> None:
     _check_plans(data_dir, live, now)
 
 
+def _posture_more(data_dir: Path, now: datetime, halt) -> None:
+    """Once a minute, but not in FULL_STOP: today's posture at once when moomoo's bars just
+    filled an input the last call missed, else a few of the past sessions the band lacks."""
+    posture = importlib.import_module("powerhouse.posture")
+    with closing(Journal(data_dir)) as journal:
+        due = posture.again(data_dir, journal, now)
+        if not due:
+            posture.fill_past(data_dir, journal, data_dir / "skills", now, halt=halt)
+    if due:
+        _posture(data_dir, now)
+
+
 def _check_plans(data_dir: Path, plan_ids: list[str], now: datetime) -> None:
     """A rule check of each plan's latest version."""
     gates = importlib.import_module("powerhouse.gates")
@@ -237,23 +250,35 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
     log.info("collectors started: %s", ", ".join(feeds) or "none")
     background = set()
 
-    def spawn(job) -> None:
+    def spawn(job) -> asyncio.Task:
         task = asyncio.create_task(job)
         background.add(task)
         task.add_done_callback(background.discard)
+        return task
 
-    next_beat = next_check = next_route = next_watch = next_quality = 0.0
+    def postured_on() -> date | None:
+        """The New York day of the last posture call."""
+        (last,) = journal.db.execute(
+            "SELECT max(ts) FROM calls WHERE kind = 'posture'").fetchone()
+        return datetime.fromisoformat(last).astimezone(NEW_YORK).date() if last else None
+
+    next_beat = next_check = next_route = next_watch = next_quality = next_more = 0.0
     next_drift = loop.time() + DRIFT_S
     compacted = filled = barred = None
     armed = False  # a live plan has a trigger or a flat_by: nothing runs until one does
-    # One posture a New York trading day, at POSTURE_AT or the first start after it: a restart
-    # adds no second scored call.
-    (last,) = journal.db.execute("SELECT max(ts) FROM calls WHERE kind = 'posture'").fetchone()
-    postured = datetime.fromisoformat(last).astimezone(NEW_YORK).date() if last else None
+    # One posture a New York trading day, at POSTURE_AT or the first start after it, unless one
+    # was made that day already: a restart adds no second scored call. Between them, one more
+    # when moomoo's bars fill what the last one missed (_posture_more), one job at a time.
+    postured, posturing = None, None
+    ticked = datetime.now(UTC), loop.time()  # this loop's last tick, by both clocks
     try:
         while not stop.is_set():
             try:
                 now = datetime.now(UTC)
+                # On a Mac loop.time() stands still while the computer sleeps, the date doesn't.
+                if (now - ticked[0]).total_seconds() - (loop.time() - ticked[1]) > ASLEEP_S:
+                    health.slept()
+                ticked = now, loop.time()
                 if loop.time() >= next_beat:
                     next_beat = loop.time() + HEARTBEAT_S
                     _heartbeat(data_dir / "state")
@@ -296,10 +321,16 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
                     filled = now.date()
                     spawn(_job("outcomes", _outcomes, data_dir, now.date()))
                 ny = now.astimezone(NEW_YORK)
-                if (ny.hour, ny.minute) >= POSTURE_AT and postured != ny.date():
+                if posturing and not posturing.done():
+                    pass
+                elif (ny.hour, ny.minute) >= POSTURE_AT and postured != ny.date():
                     postured = ny.date()
-                    if _trading_day(ny.date()):
-                        spawn(_job("posture", _posture, data_dir, now))
+                    if _trading_day(ny.date()) and postured_on() != ny.date():
+                        posturing = spawn(_job("posture", _posture, data_dir, now))
+                elif loop.time() >= next_more and watch.on:
+                    next_more = loop.time() + WATCH_S
+                    posturing = spawn(_job("posture from moomoo", _posture_more, data_dir, now,
+                                           stop.is_set))
             except Exception:  # e.g. Windows briefly locking a file; the next tick retries
                 log.exception("core tick failed")
             await collectors.wait(stop, 1)

@@ -62,21 +62,56 @@
     {
       "feed": "Coinbase",
       "state": "ok",
+      "note": null,
       "age": "5s",
       "ring": 0.008,
       "src": "watchdog"
     },
     {
       "feed": "Kraken",
-      "state": "ok",
-      "age": "7s",
+      "state": "starting",
+      "note": null,
+      "age": "never",
       "ring": 0.012,
       "src": "watchdog"
     },
     {
       "feed": "Nasdaq halts",
       "state": "idle",
+      "note": null,
       "age": "42s",
+      "ring": 0.0,
+      "src": "watchdog"
+    },
+    {
+      "feed": "SEC EDGAR",
+      "state": "off",
+      "note": "optional, not set up",
+      "age": "",
+      "ring": 0.0,
+      "src": "watchdog"
+    },
+    {
+      "feed": "FRED",
+      "state": "off",
+      "note": "optional, not set up",
+      "age": "",
+      "ring": 0.0,
+      "src": "watchdog"
+    },
+    {
+      "feed": "Finnhub",
+      "state": "off",
+      "note": "optional, not set up",
+      "age": "",
+      "ring": 0.0,
+      "src": "watchdog"
+    },
+    {
+      "feed": "FMP",
+      "state": "off",
+      "note": "optional, not set up",
+      "age": "",
       "ring": 0.0,
       "src": "watchdog"
     }

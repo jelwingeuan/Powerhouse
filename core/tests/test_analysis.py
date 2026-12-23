@@ -1,4 +1,4 @@
-"""The /analysis posture view on synthetic journals; five goldens are the app's contract.
+"""The /analysis posture view on synthetic journals; six goldens are the app's contract.
 
 PH_WRITE_GOLDENS=1 rewrites app/src/contracts/analysis.posture.*.json from these scenarios.
 """
@@ -87,7 +87,26 @@ def cold(data: Path) -> Path:
     return calls(data, [(6, NOT_ENOUGH, None)])
 
 
-SCENARIOS = {"regular": regular, "quiet": quiet, "blind": blind, "stale": stale, "cold": cold}
+def past(data: Path) -> Path:
+    """Signed in to moomoo this morning after six calls without its prices: today's call has a
+    verdict, and the 89 sessions before it are worked out from past prices."""
+    cold(data)
+    calls(data, [(1, ALLOWED, 60)])
+    days = {}
+    for k in range(89, 0, -1):
+        day = add_trading_days(date(2026, 12, 1), -k)
+        before = datetime.combine(add_trading_days(day, -1), time(16), NEW_YORK)
+        composite, ceiling = (41.0, 37) if k > 50 else (57.0, 59)
+        days[day.isoformat()] = {"as_of": before.astimezone(UTC).isoformat(), "missing": [],
+                                 "symbols": 35, "tries": 1, "composite": composite, "top": 60,
+                                 "ceiling": ceiling}
+    (data / "state" / "posture_past.json").write_text(json.dumps(
+        {"ts": NOW.isoformat(), "days": days}))
+    return data
+
+
+SCENARIOS = {"regular": regular, "quiet": quiet, "blind": blind, "stale": stale, "cold": cold,
+             "past": past}
 
 
 def golden(name: str) -> dict:
@@ -160,6 +179,58 @@ def test_only_the_live_tail_is_stale_or_blind_and_cold_reads_not_enough_data():
         "empty", "Posture: not enough data on 6 of 6 sessions")
     assert set(cold_chart["series"][0]["v"]) == {None}
     assert set(cold_chart["series"][0]["flag"]) == {3}
+
+
+def test_sessions_before_the_first_live_verdict_are_worked_out_and_say_so(tmp_path):
+    model = golden("past")
+    chart = model["charts"][0]
+    s, verdict = chart["series"]
+    assert s["past"] == [True] * 89 + [False] and s["srcs"] == ["past"] * 89 + ["journal"]
+    assert s["v"] == [37] * 39 + [59] * 50 + [60] and s["flag"] is None
+    assert set(verdict["v"][:39]) == {CASH} and set(verdict["v"][39:]) == {ALLOWED}
+    assert chart["state_text"].endswith(
+        " · Before 1 Dec: worked out from past prices, not called live")
+    # n, the headline and the flips are the live calls' alone: 6 without a verdict, then 1.
+    assert (chart["n"], chart["markers"]) == (6, [])
+    assert chart["headline"] == "New entries allowed, up to 60% · no flips in 6 sessions"
+    assert model["sources"]["past"]["label"] == "worked out from past prices"
+    assert model["sources"]["past"]["licence"]["no_train"] is True
+    # The rule is the owner's as it stands now, on the stored scores.
+    past(tmp_path)
+    (tmp_path / "rules.yaml").write_text("posture: {min_composite: 60}\n")
+    again = analysis.posture(tmp_path, NOW)["charts"][0]["series"][1]
+    assert set(again["v"][:-1]) == {CASH} and again["v"][-1] == ALLOWED
+
+
+def test_a_call_that_missed_moomoo_prices_says_the_next_step(tmp_path):
+    cold(tmp_path)
+    said = "latest call: " + NO_KEYS + " · "
+    file = tmp_path / "state" / "moomoo_quota.json"
+
+    def text():
+        return analysis.posture(tmp_path, NOW)["charts"][0]["state_text"]
+
+    assert text() == said + "sign in to moomoo OpenD: the rest fills within minutes"
+    file.write_text(json.dumps({"opend": "up", "history": {"used": 9, "left": 91}}))
+    assert text() == said + ("daily prices are arriving from moomoo: a new call follows"
+                             " within minutes")
+    file.write_text(json.dumps({"opend": "up", "history": {"used": 100, "left": 0}}))
+    assert text() == said + ("moomoo's 7-day history quota is used up: the rest fills as it"
+                             " frees up")
+
+
+def test_a_call_on_moomoo_prices_is_not_blind_with_a_feed_it_did_not_use(tmp_path):
+    feeds(tmp_path, finnhub=(310, 300, "blind"), fmp=(200000, 108000, "blind"))
+    row = {"source": "moomoo daily bars", "payload": {}}
+    with contextlib.closing(Journal(tmp_path, now=lambda: NOW)) as j:
+        j.record_call("posture", "SPY", ALLOWED, "5 of 5 inputs · by your posture rule"
+                      " · ceiling 60% · band 60", [row], [], feed_flags={})
+        assert analysis.posture(tmp_path, NOW)["sources"]["journal"]["state"] == "ok"
+        j.record_call("posture", "SPY", ALLOWED, "5 of 5 inputs · by your posture rule"
+                      " · ceiling 60% · band 60", [row, {"source": "finnhub quote"}], [],
+                      feed_flags={})
+    assert analysis.posture(tmp_path, NOW)["sources"]["journal"]["note"] == (
+        "posture input blind: Finnhub")
 
 
 def test_the_ring_runs_on_the_trading_calendar(tmp_path):

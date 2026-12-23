@@ -3,6 +3,7 @@
 import json
 import sqlite3
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import yaml
 from test_moomoo import HK, US, Fake, poll
@@ -90,6 +91,7 @@ def test_the_collector_writes_the_file_atomically_once_per_five_minutes(tmp_path
     fake = Fake({"HK": (0, [HK]), "US": (0, [US])})
     poll(tmp_path, monkeypatch, fake, ["HK.00700", "AAPL", "BTC-USD"], calls=6)
     path = tmp_path / "state" / "moomoo_quota.json"
+    moves = [m for m in moves if Path(m[1]).name == path.name]
     assert moves == [(path.with_name("moomoo_quota.json.tmp"), path)]  # first pass only
     assert fake.quota_calls == ["query_subscription", "get_history_kl_quota"]
     doc = json.loads(path.read_text(encoding="utf-8"))
