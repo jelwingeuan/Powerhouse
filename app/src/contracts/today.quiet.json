@@ -18,6 +18,54 @@
     "caught_up": true
   },
   "closest": [],
+  "watch": [],
+  "setup": {
+    "done": false,
+    "steps": [
+      {
+        "id": "allowed",
+        "state": "todo",
+        "text": "Powerhouse isn't allowed to read moomoo quotes yet.",
+        "action": "Allow moomoo quotes."
+      },
+      {
+        "id": "opend",
+        "state": "todo",
+        "text": "OpenD brings moomoo's quotes.",
+        "action": "Open OpenD and sign in."
+      },
+      {
+        "id": "quotes",
+        "state": "todo",
+        "text": "Prices start once OpenD is signed in.",
+        "action": null
+      },
+      {
+        "id": "history",
+        "state": "todo",
+        "text": "Daily history loads once OpenD is signed in.",
+        "action": null
+      },
+      {
+        "id": "posture",
+        "state": "todo",
+        "text": "Market posture comes after the daily history.",
+        "action": null
+      },
+      {
+        "id": "watchlist",
+        "state": "todo",
+        "text": "Your watchlist is empty.",
+        "action": "Add stocks to it in moomoo."
+      },
+      {
+        "id": "plan",
+        "state": "todo",
+        "text": "No plan yet. Its levels are yours to write.",
+        "action": "Write your first plan."
+      }
+    ]
+  },
   "events": [],
   "feeds": [
     {

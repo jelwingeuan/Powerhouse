@@ -1,26 +1,56 @@
-/* The main window (UI v2): sidebar, content, inspector. Content and inspector are opaque,
+/* The main window (UI v3): sidebar, content, inspector, in two looks (look.ts). Content and inspector are opaque,
    because numbers sit on them. Keyboard moves are instant; a click between places
    crossfades in 200 ms (React <ViewTransition>, the "place" class). */
-.shell { display: grid; grid-template-columns: 188px minmax(0, 1fr) 280px; min-height: 100vh; }
-.sidebar { position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; padding: 12px 8px; background: var(--raised); border-right: 1px solid var(--hairline); }
-.sidebar .group { margin: 14px 8px 2px; font-size: var(--meta); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
-.sidebar > div:first-child .group { margin-top: 0; }
-.loc { display: flex; width: 100%; align-items: center; gap: 8px; min-height: var(--row); padding: 0 8px; border: 0; border-radius: 6px;
-  background: none; font: inherit; text-align: left; color: var(--ink); }
-.loc:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
-.loc[aria-current="page"] { background: color-mix(in srgb, var(--ink) 10%, transparent); font-weight: 600; }
+.shell { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; }
+.sidebar { position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; padding: 12px 8px; background: var(--side); }
+.sidebar > div { position: relative; } /* holds its group's sr-only heading */
+.loc { position: relative; display: flex; width: 100%; flex: none; align-items: center; padding: 0; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--ink); white-space: nowrap; }
 .loc:focus-visible, .content:focus-visible, [data-item]:focus-visible, .pill[data-focus-visible], .ticker.open[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 1px; }
-.loc .key { display: none; }
-.loc .kd { margin-left: auto; font-size: var(--meta); color: var(--ink-2); font-weight: 400; }
-.loc.keys { margin-top: 14px; color: var(--ink-2); }
+.loc:focus-visible { outline-offset: -2px; } /* the sidebar scrolls, so it would clip one outside */
+.loc .kd { font-size: var(--meta); font-weight: 400; color: var(--ink-2); }
+
+/* Gauge: 208 px, icon then label, with the count that needs you. */
+:root[data-look="gauge"] {
+  .shell { --side-w: 208px; }
+  .sidebar { padding: 16px 8px; border-right: 1px solid var(--hairline); }
+  .gap { margin-top: 24px; }
+  .loc { min-height: 32px; gap: 12px; padding: 0 12px; text-align: left; }
+  .loc .i { color: var(--ink-2); }
+  .loc:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  .loc[aria-current] { background: color-mix(in srgb, var(--ink) 9%, transparent); font-weight: 600; }
+  .loc[aria-current] .i { color: var(--ink); }
+  .loc .kd { margin-left: auto; font-size: var(--body); }
+  .side-foot { margin-top: auto; padding-top: 24px; }
+  .side-note { padding: 12px 12px 0; color: var(--ink-2); text-wrap: balance; }
+}
+/* Approach: 96 px, icon over a label that always shows, the running state on top. */
+:root[data-look="approach"] {
+  .shell { --side-w: 96px; }
+  .sidebar { gap: 2px; }
+  .gap { margin-top: 16px; }
+  .loc { flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; color: var(--ink-2); }
+  .loc:hover { background: var(--button); color: var(--ink); }
+  .loc[aria-current] { background: var(--button); color: var(--ink); font-weight: 600; }
+  .loc .i:has(~ .digit) { display: none; } /* the digit stands in for the icon, so nothing moves */
+  .loc .kd { order: -1; line-height: var(--icon); }
+  .running { display: grid; flex: none; place-content: center; justify-items: center; min-height: 48px; margin-bottom: 14px; white-space: nowrap; }
+  .running strong { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  @media (max-height: 800px) { .loc { min-height: 46px; } .gap { margin-top: 6px; } .running { margin-bottom: 4px; } }
+}
+.look-menu { min-width: 136px; padding: 4px; border-radius: 10px; background: var(--content); color: var(--ink); box-shadow: 0 0 0 1px var(--hairline), 0 8px 24px rgb(0 0 0 / 0.16); }
+.look-menu [role="menu"] { outline: none; }
+.look-menu [role="menuitemradio"] { display: flex; align-items: center; min-height: 28px; padding: 0 12px 0 8px; border-radius: 6px; outline: none; cursor: default; }
+.look-menu [role="menuitemradio"]::before { content: ""; width: 20px; }
+.look-menu [data-selected]::before { content: "✓" / ""; }
+.look-menu [data-focused] { background: var(--button); }
 .content { min-width: 0; outline: none; }
 .content .today { max-width: 80ch; }
-.content .today.plan { max-width: 1100px; }
-.inspector { position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; padding: 20px 16px; background: var(--content); border-left: 1px solid var(--hairline); }
-.inspector section > .label + * { margin-top: 6px; }
-.inspector .close { float: right; min-height: 0; padding: 0; font-size: var(--meta); }
-.inspector .label:not(:first-child) { margin-top: 16px; }
-.inspector > .meta { margin-top: 20px; }
+/* The inspector: nothing until something is selected; closing gives its width back. */
+.shell.inspecting { grid-template-columns: var(--side-w) minmax(0, 1fr) 280px; }
+.inspector { display: none; position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; padding: 16px; background: var(--content); border-left: 1px solid var(--hairline); }
+.inspecting .inspector { display: block; }
+.inspector header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.inspector h3 { margin: 24px 0 4px; font-size: var(--t-symbol); font-weight: 600; }
 .kv { margin: 0; font-size: var(--meta); }
 .kv div { display: grid; grid-template-columns: 9ch 1fr; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--hairline); }
 .kv dt { color: var(--ink-2); }
@@ -31,7 +61,7 @@
 [data-item] { outline: none; }
 
 /* The ? sheet: every key. Sheets arrive on the spring (React Aria's data-entering). */
-.sheet-under { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.28); transition: opacity 200ms ease-out; }
+.sheet-under { position: fixed; z-index: 4; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.28); transition: opacity 200ms ease-out; }
 .sheet { width: min(560px, 92vw); padding: 16px 18px 14px; border-radius: 12px; background: var(--raised); color: var(--ink);
   transition: transform var(--dur-spring) var(--ease-spring), opacity 200ms ease-out; }
 .sheet-under[data-entering] { opacity: 0; }
@@ -48,9 +78,9 @@
 .plan header { margin-top: 8px; }
 .plan header .label { border: 0; }
 .plan .kit-time { margin-top: 8px; }
+.plan-plot { margin-top: 36px; } /* two rows of words above the plot, half a line clear of a price on its top edge */
 .plan-marks { position: absolute; inset: 0; pointer-events: none; }
 .plan-ahead { position: absolute; top: 0; bottom: 0; right: 0; background: color-mix(in srgb, var(--raised) 70%, transparent); }
-.plan-ahead .meta { position: absolute; top: 2px; right: calc(100% + 4px); padding: 0 2px; white-space: nowrap; background: var(--content); }
 /* Your entry zone, hatched; the stop is ink until breached, the only red. */
 .plan-zone { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(45deg, var(--hatch) 0 1px, transparent 1px 4px), color-mix(in srgb, var(--ink) 6%, transparent); }
 .plan-lv { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--ink); }
@@ -58,8 +88,8 @@
 .plan-lv.invalidation { border-top: 1px dotted var(--ink-off); }
 .plan-lv.breached { border-top: 2px solid var(--critical); }
 .plan-rule { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--ink-off); }
-.plan-rule .meta { position: absolute; bottom: 2px; left: 4px; white-space: nowrap; }
-.plan-rail { position: absolute; top: 0; bottom: 0; left: calc(100% + 72px); width: 12px; pointer-events: none; }
+.plan-ahead .meta, .plan-rule .meta { position: absolute; white-space: nowrap; }
+.plan-rail { position: absolute; top: 0; bottom: 0; width: 12px; pointer-events: none; }
 .plan-rail .track { position: absolute; left: 5px; width: 2px; background: var(--hairline); }
 .plan-rail .cap { position: absolute; left: 0; width: 12px; height: 0; border-top: 1.5px solid var(--ink-2); }
 .plan-rail .cap.stop { border-top: 2.5px solid var(--ink); }
@@ -68,7 +98,7 @@
 .plan-rail .plan-zone { left: 1px; right: 1px; }
 .plan-rail .dot { position: absolute; left: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-sizing: border-box; border: 2px solid var(--content); transform: translateY(-50%);
   transition: top 300ms var(--ease-spring); } /* the dot glides; the price beside it snaps */
-.plan-labels { position: absolute; top: 0; bottom: 0; left: calc(100% + 92px); width: 156px; pointer-events: none; }
+.plan-labels { position: absolute; top: 0; bottom: 0; pointer-events: none; }
 .plan-labels p { position: absolute; left: 0; transform: translateY(-50%); white-space: nowrap; font-size: var(--meta); }
 .plan-labels .strong { font-weight: 600; color: var(--ink); }
 .plan-labels .critical { color: var(--critical); }
@@ -94,24 +124,26 @@
 /* Windows: Segoe sizes come from today.css; mono is Cascadia 13. */
 :root[data-os="windows"] .plantext { font-size: 13px; }
 
-/* Narrow: the inspector goes first, then the sidebar (Mac) or it folds to digits (Windows). */
-@media (max-width: 1040px) {
-  .shell { grid-template-columns: 188px minmax(0, 1fr); }
-  /* A selection brings it back over the content, on the right, until Close or Esc: it
-     slides in and out on the spring. */
-  .inspector { display: none; position: fixed; top: 0; right: 0; width: 280px; z-index: 2; box-shadow: -2px 0 8px rgba(0, 0, 0, 0.12);
+/* Narrow: the inspector lies over the content, sliding in and out on the spring; then the
+   sidebar folds to its icons, which keep their names. */
+@media (max-width: 1240px) {
+  .shell.inspecting { grid-template-columns: var(--side-w) minmax(0, 1fr); }
+  .inspector { position: fixed; right: 0; width: 280px; z-index: 2; box-shadow: -8px 0 24px rgb(0 0 0 / 0.16);
     transform: translateX(100%); opacity: 0;
     transition: transform var(--dur-spring) var(--ease-spring), opacity 200ms ease-out, display var(--dur-spring) allow-discrete; }
-  .shell.inspecting .inspector { display: block; transform: none; opacity: 1; }
-  @starting-style { .shell.inspecting .inspector { transform: translateX(100%); opacity: 0; } }
+  .inspecting .inspector { transform: none; opacity: 1; }
+  @starting-style { .inspecting .inspector { transform: translateX(100%); opacity: 0; } }
 }
+/* Gauge says it in the sidebar, so not twice. */
+@media (min-width: 701px) { :root[data-look="gauge"] .content .disclaimer { display: none; } }
 @media (max-width: 700px) {
-  .shell { grid-template-columns: minmax(0, 1fr); }
-  .sidebar { display: none; }
-  :root[data-os="windows"] .shell { grid-template-columns: 48px minmax(0, 1fr); }
-  :root[data-os="windows"] .sidebar { display: block; padding: 8px 4px; }
-  :root[data-os="windows"] .sidebar .group, :root[data-os="windows"] .loc .name, :root[data-os="windows"] .loc .kd { display: none; }
-  :root[data-os="windows"] .loc .key { display: inline; margin: 0 auto; }
+  :root[data-look] .shell { --side-w: 52px; }
+  :root[data-look] .running, .sidebar .kd:not(.digit), .side-note { display: none; }
+  :root[data-look] .sidebar { padding: 8px 4px; }
+  :root[data-look] .loc { justify-content: center; min-height: 40px; padding: 0; }
+  :root[data-look] .loc .i:has(~ .digit) { display: none; }
+  :root[data-look] .loc .digit { margin: 0; font-size: var(--meta); }
+  .loc .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (prefers-contrast: more) {
   .plan-rail .track { background: var(--ink-2); }
@@ -120,6 +152,7 @@
 @media (forced-colors: active) {
   .plan-zone, .plan-labels .blank { border: 1px solid CanvasText; }
   .plan-lv, .plan-rule { border-color: CanvasText; }
+  .loc[aria-current], .look-menu [data-focused] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
 /* Plan detail's actions and the owner's sheets: Took it, Skip, Edit, the end-of-day sheet. */
@@ -169,5 +202,5 @@
 /* The flyout's Popover or Acrylic shows between rows; every value row stays opaque. */
 :root[data-material] .flyout .row { background: var(--content); }
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-material] body, :root[data-material] .sidebar { background: var(--raised); }
+  :root[data-material] body, :root[data-material] .sidebar { background: var(--side); }
 }

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { coreGet } from "./core";
 import { inspector } from "./inspect";
+import { look } from "./look";
 import { PLACES, Shell } from "./Shell";
 import type { TodayModel } from "./useToday";
 import regular from "./contracts/today.regular.json";
@@ -20,13 +21,15 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   inspector.show(null);
+  look.set("approach");
+  localStorage.clear();
 });
 
 test("the sidebar lists the ten places in the spec's order, Today first", () => {
   render(<Shell model={model} />);
   const nav = screen.getByRole("navigation", { name: "Sidebar" });
   expect(PLACES.map((p) => p.name)).toEqual(["Today", "Your plans", "Ideas", "Holdings", "Events", "Journal", "Analysis", "Review", "Practice", "Health"]);
-  expect(within(nav).getAllByRole("button").map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual([...PLACES.map((_, i) => `Meta+${(i + 1) % 10}`), null]);
+  expect(within(nav).getAllByRole("button").map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual([...PLACES.map((_, i) => `Meta+${(i + 1) % 10}`), "Meta+,", null, null]); // then Settings, Look and Keys
   expect(current()).toContain("Today");
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(model.verdict.text); // Today, unchanged
 });
@@ -72,7 +75,7 @@ test("? opens the sheet with every key, in words with no banned verb", async () 
   press("?");
   const sheet = await screen.findByRole("dialog", undefined, { timeout: 5000 }); // a lazy chunk, slow under a full run
   const text = sheet.textContent!;
-  for (const k of ["⌘1–⌘9, ⌘0", "J K", "Hold ⌥", "Tab", "← →", "+ − 0", "Esc", "T", "?"]) expect(text).toContain(k);
+  for (const k of ["⌘1–⌘9, ⌘0", "⌘,", "J K", "Hold ⌥", "Tab", "← →", "+ − 0", "Esc", "T", "Look", "?"]) expect(text).toContain(k);
   for (const p of PLACES) expect(text).toContain(p.name);
   expect(text).not.toMatch(BANNED);
   fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
@@ -105,6 +108,65 @@ test("a selection marks the shell inspecting (the inspector's overlay when narro
   act(() => inspector.show({ title: "8-K item 2.02", rows: [] }));
   press("Escape");
   expect(shell.classList.contains("inspecting")).toBe(false);
+});
+
+test("closing the inspector from inside gives the focus back to the row that opened it, and it stays closed", () => {
+  const { container } = render(<Shell model={model} />);
+  const row = container.querySelector<HTMLElement>(".content [data-item]")!;
+  row.dataset.ref = "J-5";
+  act(() => row.focus());
+  const close = within(screen.getByLabelText("Inspector")).getByRole("button", { name: "Close", hidden: true });
+  close.focus();
+  fireEvent.click(close);
+  expect(document.activeElement).toBe(row);
+  expect(inspector.get()).toBeNull();
+});
+
+const pick = async (name: string) => {
+  fireEvent.click(screen.getByRole("button", { name: /^Look, / }));
+  fireEvent.click(await screen.findByRole("menuitemradio", { name }, { timeout: 5000 })); // a lazy chunk
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+};
+
+test("the look switches from the sidebar, at once, losing no state, and is remembered", async () => {
+  const { container } = render(<Shell model={model} />);
+  expect(document.documentElement.dataset.look).toBe("approach");
+  expect(container.querySelector(".running")!.textContent).toBe(`Running${model.feeds.length} of ${model.feeds.length} feeds`);
+  press("3", { metaKey: true });
+  const page = container.querySelector(".content main");
+
+  await pick("Gauge");
+  expect(document.documentElement.dataset.look).toBe("gauge");
+  expect(localStorage.getItem("powerhouse.look")).toBe("gauge");
+  expect(current()).toContain("Ideas");
+  expect(container.querySelector(".content main")).toBe(page); // the same page, not a new one
+  const today = screen.getByRole("button", { name: `Today, ${model.needs_you.length} need you` });
+  expect(today.getAttribute("aria-keyshortcuts")).toBe("Meta+1");
+  expect(container.querySelector(".running")).toBeNull();
+  expect(within(screen.getByRole("navigation")).getByText("Analysis and education, not financial advice.")).toBeTruthy();
+
+  await pick("Approach");
+  expect(localStorage.getItem("powerhouse.look")).toBe("approach");
+});
+
+test("another window's switch is followed, and an unknown look is the default", () => {
+  render(<Shell model={model} />);
+  const told = (v: string) =>
+    act(() => {
+      localStorage.setItem("powerhouse.look", v);
+      window.dispatchEvent(new StorageEvent("storage", { key: "powerhouse.look" }));
+    });
+  told("gauge");
+  expect(screen.getByRole("button", { name: "Look, Gauge" })).toBeTruthy();
+  told("other");
+  expect(screen.getByRole("button", { name: "Look, Approach" })).toBeTruthy();
+});
+
+test("a paused mode is one word in the sidebar, with the reason in its tooltip", () => {
+  const { container } = render(<Shell model={{ ...model, mode: { label: "PAUSE_ENTRIES", words: "Paused: new entries" } }} />);
+  const run = container.querySelector<HTMLElement>(".running")!;
+  expect(run.querySelector("strong")!.textContent).toBe("Paused");
+  expect(run.title).toContain("Paused: new entries\nCoinbase");
 });
 
 test("the shell says no banned verb and shows no green", () => {

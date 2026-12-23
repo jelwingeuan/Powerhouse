@@ -6,7 +6,7 @@ import { age, fmt, toSec, when } from "./kit/format";
 import { pointAge, pointSource, Value } from "./kit/Provenance";
 import { useRoving } from "./kit/roving";
 import { selection, type Selection } from "./kit/selection";
-import { TimeChart } from "./kit/TimeChart";
+import { TimeChart, yRoom } from "./kit/TimeChart";
 import type { Analysis, Chart, Series } from "./kit/types";
 
 /** One of your positions, from the me view's rows. Its source is the view's journal source. */
@@ -168,6 +168,7 @@ function Equity({ a, src, ps, filtered }: { a: Analysis; src: string; ps: Pos[];
     const lane = (s: Series) => ({ ...chart, id: `me.equity.${s.id}`, title: s.label, headline: null, series: [s] });
     return { chart, lanes: [lane(cumS), lane(ddS)], at: byT };
   }, [a, ps, filtered, J]);
+  const right = Math.max(...lanes.map((l) => yRoom(l))); // one time axis
   const open = (x: number) => {
     const here = at.get(x);
     if (here?.length === 1) openPos(a, src, here[0]);
@@ -177,11 +178,11 @@ function Equity({ a, src, ps, filtered }: { a: Analysis; src: string; ps: Pos[];
     <ChartFrame analysis={a} chart={chart} aside="closed positions, cumulative">
       <p className="meta">Drag across the curve to select a stretch; every chart below follows · double-click resets · Esc clears</p>
       <div className="me-lane">
-        <TimeChart analysis={a} chart={lanes[0]} height={180} xAxis={false} onPick={open} />
+        <TimeChart analysis={a} chart={lanes[0]} height={180} right={right} xAxis={false} onPick={open} />
       </div>
       <p className="meta me-lane-label">Drawdown from peak</p>
       <div className="me-lane">
-        <TimeChart analysis={a} chart={lanes[1]} height={72} onPick={open} />
+        <TimeChart analysis={a} chart={lanes[1]} height={72} right={right} onPick={open} />
       </div>
     </ChartFrame>
   );

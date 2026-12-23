@@ -102,6 +102,10 @@
       "stop": 137.8,
       "entry": 141.2,
       "target": 146.5,
+      "zone": {
+        "lo": 140.5,
+        "hi": 141.2
+      },
       "price": {
         "value": null,
         "text": "no price source",
@@ -118,6 +122,54 @@
       }
     }
   ],
+  "watch": [],
+  "setup": {
+    "done": false,
+    "steps": [
+      {
+        "id": "allowed",
+        "state": "todo",
+        "text": "Powerhouse isn't allowed to read moomoo quotes yet.",
+        "action": "Allow moomoo quotes."
+      },
+      {
+        "id": "opend",
+        "state": "todo",
+        "text": "OpenD brings moomoo's quotes.",
+        "action": "Open OpenD and sign in."
+      },
+      {
+        "id": "quotes",
+        "state": "todo",
+        "text": "Prices start once OpenD is signed in.",
+        "action": null
+      },
+      {
+        "id": "history",
+        "state": "todo",
+        "text": "Daily history loads once OpenD is signed in.",
+        "action": null
+      },
+      {
+        "id": "posture",
+        "state": "todo",
+        "text": "Market posture comes after the daily history.",
+        "action": null
+      },
+      {
+        "id": "watchlist",
+        "state": "todo",
+        "text": "Your watchlist is empty.",
+        "action": "Add stocks to it in moomoo."
+      },
+      {
+        "id": "plan",
+        "state": "done",
+        "text": "Your first plan is written.",
+        "action": null
+      }
+    ]
+  },
   "events": [],
   "feeds": [
     {
@@ -159,6 +211,10 @@
         "stop": 137.8,
         "entry": 141.2,
         "target": 146.5,
+        "zone": {
+          "lo": 140.5,
+          "hi": 141.2
+        },
         "price": {
           "value": null,
           "text": "no price source",

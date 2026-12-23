@@ -9,10 +9,10 @@ import type { TodayModel } from "./useToday";
  * refusal says why and keeps what was typed.
  */
 
-function Sheet({ title, aside, onClose, children }: { title: string; aside?: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, aside, wide, onClose, children }: { title: string; aside?: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
   return (
-    <ModalOverlay className="sheet-under" isOpen onOpenChange={(open) => !open && onClose()} isDismissable>
-      <Modal className="sheet">
+    <ModalOverlay className="sheet-under" isOpen onOpenChange={(open) => !open && onClose()} isDismissable={!wide /* a slip outside keeps what's typed */}>
+      <Modal className={`sheet${wide ? " wide" : ""}`}>
         <Dialog aria-label={title}>
           <Heading slot="title" className="label">
             {title} {aside && <span className="aside">{aside}</span>}
@@ -24,11 +24,12 @@ function Sheet({ title, aside, onClose, children }: { title: string; aside?: str
   );
 }
 
-/** Cancel and the one write; a failure under them, with the core's reason. */
-function Foot({ label, busy, why }: { label: string; busy: boolean; why: string | null }) {
+/** Cancel and the one write, after `children`; a failure under them, with its reason. */
+export function Foot({ label, busy, why, children }: { label: string; busy: boolean; why: string | null; children?: ReactNode }) {
   return (
     <>
       <div className="sheet-foot">
+        {children}
         <Button className="action" slot="close">
           Cancel
         </Button>
@@ -46,15 +47,16 @@ function Foot({ label, busy, why }: { label: string; busy: boolean; why: string 
 }
 
 /** One write from a sheet: busy while it runs, closes on success, a plain reason on failure. */
-function useWrite(onDone: (said: string) => void) {
+export function useWrite(onDone: (said: string) => void) {
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
-  const run = async (write: () => Promise<void>, said: string, failed: string) => {
+  /** said: what to say once it's written, or a function of what the write answered. */
+  const run = async <T,>(write: () => Promise<T>, said: string | ((answer: T) => string), failed: string) => {
     setBusy(true);
     setWhy(null);
     try {
-      await write();
-      onDone(said);
+      const answer = await write();
+      onDone(typeof said === "string" ? said : said(answer));
     } catch (e) {
       setWhy(`${failed}: ${e}`);
     } finally {
@@ -64,7 +66,8 @@ function useWrite(onDone: (said: string) => void) {
   return { busy, why, run };
 }
 
-export const number = (s: string) => (/^\s*\d[\d,]*(\.\d+)?\s*$|^\s*\.\d+\s*$/.test(s) ? Number(s.replace(/[,\s]/g, "")) : NaN);
+/** A typed number. A comma only groups thousands: "0,5" is refused, never read as 5. */
+export const number = (s: string) => (/^\s*(\d+|[1-9]\d{0,2}(,\d{3})+)?(\.\d+)?\s*$/.test(s) && /\d/.test(s) ? Number(s.replace(/[,\s]/g, "")) : NaN);
 const pad = (n: number) => String(n).padStart(2, "0");
 const localNow = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
@@ -80,11 +83,11 @@ export function fillTime(s: string, now = new Date()): string | null {
 
 type Field = { value: string; set: (v: string) => void; error?: string };
 
-export function Typed({ label, hint, f, area = false, autoFocus = false, isRequired = false }: { label: string; hint?: string; f: Field; area?: boolean; autoFocus?: boolean; isRequired?: boolean }) {
+export function Typed({ label, hint, f, area = false, date = false, autoFocus = false, isRequired = false }: { label: string; hint?: string; f: Field; area?: boolean; date?: boolean; autoFocus?: boolean; isRequired?: boolean }) {
   return (
     <TextField className="field" value={f.value} onChange={f.set} isInvalid={!!f.error} autoFocus={autoFocus} isRequired={isRequired}>
       <Label>{label}</Label>
-      {area ? <TextArea rows={2} /> : <Input inputMode="decimal" />}
+      {area ? <TextArea rows={2} /> : <Input inputMode="decimal" type={date ? "date" : "text"} />}
       {hint && (
         <Text slot="description" className="meta">
           {hint}
@@ -168,26 +171,6 @@ export function SkipSheet({ plan, symbol, onClose, onDone }: { plan: string; sym
         <Typed label="Why skip? (optional)" f={{ value: reason, set: setReason }} area autoFocus />
         <Foot label="Journal skip" busy={busy} why={why} />
       </Form>
-    </Sheet>
-  );
-}
-
-/** Edit…: plans are written in plans.yaml; the app has no plan editor yet. */
-export function EditSheet({ plan, onClose }: { plan: string; onClose: () => void }) {
-  const file =
-    document.documentElement.dataset.os === "windows"
-      ? "C:\\ProgramData\\Powerhouse\\plans.yaml"
-      : "/Library/Application Support/Powerhouse/plans.yaml";
-  return (
-    <Sheet title="Edit your plan" aside={plan} onClose={onClose}>
-      <p className="lead">
-        Edit {plan} in {file} in a text editor that writes the file directly, such as VS Code or nano, no admin password needed. A changed plan is journalled as a new version, and the earlier one stays as it was.
-      </p>
-      <div className="sheet-foot">
-        <Button className="action" slot="close" autoFocus>
-          Close
-        </Button>
-      </div>
     </Sheet>
   );
 }

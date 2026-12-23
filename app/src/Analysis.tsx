@@ -5,8 +5,8 @@ import { ChartFrame, MIN_N, signed, valueText } from "./kit/ChartFrame";
 import { fmt, toSec, when } from "./kit/format";
 import { pointAge, pointSource, Value } from "./kit/Provenance";
 import { useRoving } from "./kit/roving";
-import { selection } from "./kit/selection";
-import { TimeChart } from "./kit/TimeChart";
+import { selection, useSelection } from "./kit/selection";
+import { TimeChart, yRoom } from "./kit/TimeChart";
 import { FLAG, type Analysis as Model, type Chart, type Marker, type Series } from "./kit/types";
 import { Disclaimer } from "./Today";
 import { useAnalysis } from "./usePosture";
@@ -31,26 +31,34 @@ function sourceRows(a: Model, o: { src: string; srcs?: string[] | null; asof?: u
 const openMarker = (a: Model, m: Marker, kind?: string) =>
   inspector.show({ title: m.label, ref: m.ref, rows: [["When", when(m.t, kind, a.tz)], ["Kind", m.kind], ...sourceRows(a, m)] });
 
-/** The regime board: one lane per series, stacked on one shared day axis. The crosshair and
- *  the brush are the shared selection, so a drag in any lane zooms them all. */
+/** The regime board: one lane per series, stacked on one shared day axis, which starts where the
+ *  longest lane's data does; each lane says how far back it goes. The crosshair and the brush
+ *  are the shared selection, so a drag in any lane zooms them all. */
 function Board({ a, chart }: { a: Model; chart: Chart }) {
   const lanes = useMemo(
     () => chart.series.filter((s) => s.t?.length).map((s) => ({ s, chart: { ...chart, id: `${chart.id}.${s.id}`, title: s.label, headline: null, series: [s], markers: [] } })),
     [chart],
   );
-  const from = chart.x ? toSec(chart.x.from) : undefined;
   const to = chart.x ? toSec(chart.x.to) : undefined;
   const drawn = lanes.filter(({ s }) => s.mark !== "state"); // words (a regime) read as text, not a line
+  const days = [...new Set(drawn.flatMap(({ s }) => s.t!.map(toSec)))].sort((p, q) => p - q); // every lane's
+  const from = days[0];
+  const { range } = useSelection();
+  const [lo, hi] = range ?? [from, Math.max(days[days.length - 1], to ?? -Infinity)];
+  const right = Math.max(...drawn.map((l) => yRoom(l.chart)));
   return (
     <div className="mk-board">
       <p className="meta">Drag across any lane to zoom them all · double-click resets · Esc clears</p>
       {lanes.map(({ s, chart: lane }) => {
         const last = (s.v ?? []).length - 1;
+        const start = s.mark === "state" ? -1 : (s.v ?? []).findIndex((v) => v !== null);
+        const gap = start < 0 ? 0 : ((toSec(s.t![start]) - lo) / (hi - lo || 1)) * 100; // % of the axis before its data
         return (
           <div key={s.id} className="mk-lane" data-lane={s.id}>
             <h3 className="mk-lane-label">
               {s.label}{" "}
               {last >= 0 && <Value text={valueText(s, last)} src={pointSource(a, s, last)} age={pointAge(a, s, last)} className="strong" />}
+              {start >= 0 && ` · data from ${when(s.t![start], chart.x?.kind, a.tz)}`}
             </h3>
             {s.mark !== "state" && (
               <TimeChart
@@ -59,12 +67,19 @@ function Board({ a, chart }: { a: Model; chart: Chart }) {
                 height={LANE}
                 from={from}
                 to={to}
-                xAxis={s === drawn[drawn.length - 1]?.s}
+                right={right}
+                xAxis={s === drawn[drawn.length - 1]?.s && days}
                 onPick={(x) => {
                   const i = (s.t ?? []).findIndex((t) => toSec(t) === x);
                   if (i >= 0) inspector.show({ title: `${s.label} · ${when(x, chart.x?.kind, a.tz)}`, ref: s.refs?.[i], rows: [["Value", valueText(s, i)], ...sourceRows(a, s, i)] });
                 }}
-              />
+              >
+                {gap > 15 && (
+                  <span className="mk-gap meta" style={{ width: `${Math.min(100, gap)}%` }}>
+                    no data
+                  </span>
+                )}
+              </TimeChart>
             )}
           </div>
         );
@@ -72,7 +87,7 @@ function Board({ a, chart }: { a: Model; chart: Chart }) {
       {!!chart.markers?.length && (
         <ul className="mk-marks">
           {chart.markers.map((m) => (
-            <li key={m.ref + m.t} className="row" data-item tabIndex={-1}>
+            <li key={`${m.ref}${m.t}`} className="row" data-item tabIndex={-1}>
               <Button className="kit-link" onPress={() => openMarker(a, m, chart.x?.kind)} aria-label={`${m.label}, opens its record in the inspector`}>
                 {m.label}
               </Button>
@@ -268,7 +283,7 @@ function Events({ a, chart, onPlan }: { a: Model; chart: Chart; onPlan: (id: str
         const t = m.touches ?? { holdings: [], plans: [], watchlist: [] };
         const none = !t.holdings.length && !t.plans.length && !t.watchlist.length;
         return (
-          <li key={m.ref + m.t} className="row mk-ev" data-item tabIndex={-1} data-ref={m.ref} data-title={m.label}>
+          <li key={m.t + m.label} className="row mk-ev" data-item tabIndex={-1} data-ref={m.ref ?? undefined} data-title={m.label}>
             <span className="mk-when meta">{when(m.t, chart.x?.kind, a.tz)}</span>
             <span className="mk-what">
               <Button className="kit-link" onPress={() => openMarker(a, m, chart.x?.kind)} aria-label={`${m.label}, opens its record in the inspector`}>

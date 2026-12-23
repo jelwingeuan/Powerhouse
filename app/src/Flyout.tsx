@@ -2,15 +2,15 @@ import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Button } from "react-aria-components";
 import { openMain, quit, safer } from "./core";
-import { AlertRow, BlindBanner, PlanRow } from "./Today";
-import type { TodayModel } from "./useToday";
+import { AlertRow, PlanRow, ServiceLine } from "./Today";
+import { linkOf, type Link, type TodayModel } from "./useToday";
 
 /**
  * The menu-bar panel (Mac) and tray flyout (Windows): the core's flyout rows, then Open,
  * Full Stop and Quit. Status only, so no disclaimer. Full Stop is one action; leaving it
  * happens only in the re-arm sheet.
  */
-export function Flyout({ model }: { model: TodayModel | null }) {
+export function Flyout({ model, link = linkOf(model) }: { model: TodayModel | null; link?: Link }) {
   const [why, setWhy] = useState<string | null>(null);
   const f = model?.flyout;
   useEffect(() => {
@@ -26,8 +26,8 @@ export function Flyout({ model }: { model: TodayModel | null }) {
     safer("FULL_STOP").catch((e) => setWhy(`Full Stop failed: ${e}`));
   };
   return (
-    <main className="flyout">
-      <BlindBanner model={model} install={false} />
+    <main className={`flyout${link.state === "held" ? " held" : ""}`}>
+      <ServiceLine model={model} link={link} main={false} />
       {f && (
         <>
           <header>

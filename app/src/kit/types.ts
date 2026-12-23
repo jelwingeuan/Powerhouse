@@ -48,9 +48,11 @@ export type Series = {
   asof?: When[] | null;
   /** Each point's source key, when the points mix sources. */
   srcs?: string[] | null;
-  /** Each point's record, for GET /record/<ref>. */
-  refs?: string[] | null;
+  /** Each point's record, for GET /record/<ref>; null for a bar of moomoo's daily history, which has none. */
+  refs?: (string | null)[] | null;
   flag?: number[] | null;
+  /** True where the point was worked out from past prices, never called live (the posture view). */
+  past?: boolean[] | null;
   /** A histogram's bin width, with its low edges in x. */
   w?: number;
   /** The setup scorecard's 95% bootstrap interval on mean R, per point; null under n 30. */
@@ -69,7 +71,8 @@ export type Marker = {
   to?: string;
   src: string;
   asof: When;
-  ref: string;
+  /** null: from moomoo's calendar, which has no record of its own to open. */
+  ref: string | null;
   symbols: string[];
   /** An event's reach into your names (the market view's timeline). Plans are plan ids. */
   touches?: { holdings: string[]; plans: string[]; watchlist: string[] };

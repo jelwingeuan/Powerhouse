@@ -1,19 +1,11 @@
-/* Quiet Tape tokens (prompts/powerhouse-ui-spec.md, Visual system). Red only for P0, a failed gate or a stop breach. */
+/* Today, the flyout and what every place shares. The colours and type are kit/kit.css's tokens; these are the rest.
+   Red only for P0, a failed gate or a stop breach. */
 :root {
-  --content: #ffffff;
-  --raised: #f5f5f7;
-  --ink: #1d1d1f;
-  --ink-2: #6e6e73;
-  --ink-off: #aeaeb2;
-  --hairline: #d2d2d7;
-  --accent: #007aff;
-  --critical: #d70015;
   --caution: #c93400;
   --paused: #5856d6;
   --hatch: color-mix(in srgb, var(--ink-2) 18%, transparent);
-  /* Charts (UI v2): text links (accent alone is 4.0:1 on white), the blind live tail, and a
-     grey ramp for signed values, which are always printed and signed as well. */
-  --link-ink: color-mix(in srgb, var(--accent) 82%, var(--ink));
+  /* Charts (UI v2): the blind live tail, and a grey ramp for signed values, which are always
+     printed and signed as well. */
   --fog: color-mix(in srgb, var(--ink-2) 14%, transparent);
   --ramp-1: color-mix(in srgb, var(--ink) 8%, var(--content));
   --ramp-2: color-mix(in srgb, var(--ink) 22%, var(--content));
@@ -32,14 +24,6 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --content: #1c1c1e;
-    --raised: #2c2c2e;
-    --ink: #f5f5f7;
-    --ink-2: #a1a1a6;
-    --ink-off: #636366;
-    --hairline: #38383a;
-    --accent: #0a84ff;
-    --critical: #ff6961;
     --caution: #ffb340;
     --paused: #7d7aff;
   }
@@ -57,7 +41,8 @@ body {
   font: var(--body) / 1.4 system-ui, "Segoe UI Variable Text", sans-serif;
   font-variant-numeric: tabular-nums;
 }
-.today { max-width: 72ch; padding: 0 20px 20px; }
+/* --pad is the page's side margin: the mode line and the banners reach over it to the edges. */
+.today { --pad: 20px; max-width: 72ch; padding: 0 var(--pad) 20px; }
 .verdict { padding-top: 20px; }
 ul { list-style: none; margin: 0; padding: 0; }
 p { margin: 0; }
@@ -66,6 +51,16 @@ p { margin: 0; }
 :root[data-os="windows"] .verdict h1 { font-family: "Segoe UI Variable Display", system-ui, sans-serif; letter-spacing: 0; }
 
 section { margin-top: 24px; }
+/* Today's parts (today/parts.tsx), bare; gauge.css and approach.css arrange them. */
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.change b { font-weight: inherit; }
+.mark.critical, .blocked { color: var(--critical); }
+.blocked { display: inline-flex; align-items: center; gap: 6px; }
+.src { white-space: nowrap; }
+.no-plans { display: flex; align-items: center; justify-content: space-between; gap: 8px 24px; margin-top: 24px; }
+.slot { display: contents; } /* around the Connect moomoo card, or Setup (Today.tsx) */
+/* The record's id: read aloud always, seen while Option is held. */
+:root:not(.prov) .src .rec { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .label {
   display: flex; justify-content: space-between; gap: 8px;
   margin: 0; padding-bottom: 4px; border-bottom: 1px solid var(--hairline);
@@ -78,15 +73,23 @@ section { margin-top: 24px; }
 .ticker { font-weight: 600; letter-spacing: 0.04em; min-width: 9ch; }
 .side { min-width: 6ch; }
 .time { min-width: 5ch; }
+/* One width for every leading mark, so the words after it start on one line. */
+.glyph, .unread { flex: 0 0 14px; text-align: center; }
 .glyph.critical { color: var(--critical); }
 .quiet, .disclaimer { margin-top: 24px; }
 /* The quiet-day drawing sits beside the line, never behind it. */
 .quiet { display: flex; align-items: center; gap: 16px; }
 .calm { flex: none; width: 160px; height: 32px; color: var(--ink); }
-.mode { margin: 0 -20px; padding: 4px 20px; background: var(--paused); color: var(--content); }
+.mode { margin: 0 calc(0px - var(--pad)); padding: 4px var(--pad); background: var(--paused); color: var(--content); }
 
-.rail { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--ink-2); white-space: pre; }
-.rail .dot { color: var(--accent); }
+/* The plans share one set of columns, so every rail has the same two ends. */
+.plans { display: grid; grid-template-columns: max-content max-content minmax(0, 208px) minmax(max-content, 1fr); column-gap: 12px; }
+.plans .row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+/* The rail: a line with an end at the stop and one at the target. */
+.rail { position: relative; box-sizing: border-box; height: 12px; border: solid var(--ink-2); border-width: 0 1px;
+  background: linear-gradient(var(--ink-2), var(--ink-2)) center / 100% 1px no-repeat; }
+.rail .band { position: absolute; top: 1px; bottom: 1px; min-width: 2px; background: color-mix(in srgb, var(--ink-2) 55%, var(--content)); }
+.rail .dot { position: absolute; top: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); transform: translateX(-50%); }
 .quote { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .num { min-width: 9ch; text-align: right; }
 .age { min-width: 3ch; }
@@ -99,17 +102,32 @@ section { margin-top: 24px; }
 .ring.ageing .fill { stroke: var(--caution); }
 .ring.dashed .track { stroke: var(--ink-2); stroke-dasharray: 1.6 1.6; }
 
-/* Stale and blind: a hatched blank, never a frozen number. */
-.hatch, .num.blank {
+/* Stale and blind: a hatched blank, never a frozen number. While the core is away (.held), the
+   last numbers are hatched too: they are not live. */
+.hatch, .num.blank, .held :is(.watch .price, .quote .num, .price-rail .flag b, .plan-labels .last .pv) {
   background: repeating-linear-gradient(45deg, var(--hatch) 0 1px, transparent 1px 4px);
 }
-.banner { margin: 0 -20px; padding: 4px 20px; }
+.banner { margin: 0 calc(0px - var(--pad, 20px)); padding: 4px var(--pad, 20px); }
+.content > div > .banner { margin: 0; } /* over a place, not in its padding */
 .banner p { margin: 0; }
 .banner .action { margin: 4px 0; }
+.held :is(.rail, .plan-rail) .dot { background: var(--mark); }
+.held .watch .move { color: var(--ink-2); }
+/* It lies over the page's empty top, so a drop of a second or two moves nothing. */
+.reconnecting { position: fixed; z-index: 3; top: 6px; left: calc(50% + var(--side-w, 0px) / 2); transform: translateX(-50%); padding: 2px 12px; border-radius: 12px; background: var(--content); box-shadow: 0 0 0 1px var(--hairline), 0 4px 16px rgb(0 0 0 / 0.12); font-weight: 500; white-space: nowrap; }
+.starting { padding: 24px var(--pad, 20px); }
+.today .starting { padding-inline: 0; }
+.starting .big { font-size: var(--t-verdict); line-height: 48px; font-weight: 600; letter-spacing: -0.025em; color: var(--ink-2); }
+.outage [role="alert"] { font-size: var(--t-title); line-height: 28px; font-weight: 600; letter-spacing: -0.012em; }
+:is(.content > div, .flyout) > .outage > p { width: fit-content; background: var(--content); } /* its words stand off the hatch */
 .banner code { -webkit-user-select: text; user-select: text; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (forced-colors: active) {
-  .hatch, .num.blank { border: 1px solid CanvasText; }
+  .mode { color: CanvasText; border: 1px solid CanvasText; } /* --content is a system colour there, so it isn't forced */
+  .hatch, .num.blank, .held :is(.watch .price, .quote .num, .price-rail .flag b, .plan-labels .last .pv) { border: 1px solid CanvasText; }
+  .rail { border-color: CanvasText; background: linear-gradient(CanvasText, CanvasText) center / 100% 1px no-repeat; }
+  .rail .band { border: 1px solid CanvasText; background: Canvas; }
+  .rail .dot { background: Highlight; forced-color-adjust: none; }
 }
 
 /* Acknowledge, and a write the core refused: said in words, never silent. */
@@ -122,19 +140,46 @@ section { margin-top: 24px; }
 .why { flex-basis: 100%; padding-bottom: 4px; color: var(--ink); font-weight: 600; }
 .notice { margin: 0; padding: 4px 20px; font-weight: 600; border-bottom: 1px solid var(--hairline); }
 
+/* Your watchlist: today/gauge.css and approach.css put it in columns. A change has its printed sign first, then its colour. */
+.watch .ticker { min-width: 0; }
+.watch .who p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.watch .price { font-weight: 600; white-space: nowrap; }
+.watch .price.none { font-weight: 400; color: var(--ink-2); }
+.watch .move { white-space: nowrap; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+.watch .from { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+
+/* What is still being set up (Setup.tsx): a part each, in the order they are done. */
+.setup .parts { display: flex; gap: 4px; }
+.setup .parts i { flex: 1; height: 6px; border-radius: 3px; background: var(--channel); }
+.setup .parts .done { background: var(--ink); }
+.setup .parts .working { background: repeating-linear-gradient(90deg, var(--mark) 0 4px, transparent 4px 7px); }
+.setup .next span { color: var(--ink-2); }
+.setup .kit-link { min-height: 0; padding: 0; font-size: inherit; }
+@media (forced-colors: active) {
+  .setup .parts i { border: 1px solid CanvasText; }
+  .setup .parts .done { background: Highlight; forced-color-adjust: none; }
+}
+
 /* The menu-bar panel and tray flyout: 320 wide, rows like a menu. The window is a fixed
    size, so the actions stay in view and only the status block scrolls. */
 .flyout { box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; padding: 8px 12px; }
 .flyout > * + * { border-top: 1px solid var(--hairline); }
 .flyout h1 { font-size: var(--body); font-weight: 600; margin: 0; }
 .flyout .banner { margin: 0 -12px; padding: 4px 12px; }
+.flyout .reconnecting { position: static; transform: none; padding: 4px 0; border-radius: 0; box-shadow: none; }
+.flyout .starting { padding: 8px 0; }
+.flyout > :is(.banner, .starting) { flex: none; }
+.flyout .starting .big, .flyout .outage [role="alert"] { font-size: var(--t-symbol); line-height: 22px; letter-spacing: 0; }
 .flyout .row.alert, .flyout .row.plan { flex-wrap: wrap; gap: 0 6px; }
 /* The P0: its words on one line, then source, age and row beside Acknowledge. */
 .flyout .row.alert .text { flex-basis: calc(100% - 2em); }
 .flyout .row.alert .meta { margin-left: 1.5em; margin-right: auto; }
 .flyout .side, .flyout .quote .meta:not(.age) { display: none; }
-.flyout .ticker { min-width: 0; }
-.flyout .rail { font-size: var(--meta); }
+/* The ticker takes what the rail leaves, so both rails share their ends; the quote wraps under. */
+.flyout .ticker { min-width: calc(100% - 182px); }
+.flyout .rail { width: 176px; }
 .flyout > * { flex: none; padding: 4px 0; }
 .flyout > div { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .flyout nav { display: flex; flex-direction: column; }

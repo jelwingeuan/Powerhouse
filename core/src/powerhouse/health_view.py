@@ -1,7 +1,7 @@
 """The Health screen's render model, served by GET /health.
 
 It reads the watchdog's state/feeds.json (each feed's state, age and ring, as /today shows
-them), the moomoo collector's state/moomoo_quota.json (OpenD up, logged out or down,
+them, with a note: what to do about a blind one, and the optional feeds that are off), the moomoo collector's state/moomoo_quota.json (OpenD up, logged out or down,
 subscription and history quota used and left, who holds the push quota and who missed it;
 stale once older than QUOTA_STALE) and state/quality.json (quality.py: the last DAYS New York
 days). As in the analysis views, a block's numbers name their source in "src", and sources{}
@@ -43,8 +43,11 @@ def _feeds(data: Path, now: datetime) -> tuple[list, dict]:
         ring = 1.0 if f["blind"] else 0.0 if f["idle"] or not f["limit_s"] else min(
             1.0, a / f["limit_s"])
         rows.append({"feed": render.LABEL.get(name, name),
-                     "state": "blind" if f["blind"] else "idle" if f["idle"] else "ok",
+                     "state": render.feed_state(f), "note": f.get("fix"),
                      "age": render._last_tick(f, lag), "ring": round(ring, 3), "src": "watchdog"})
+    for name in (_read(data / "state" / "feeds.json") or {}).get("off") or []:
+        rows.append({"feed": render.LABEL.get(name, name), "state": "off",
+                     "note": "optional, not set up", "age": "", "ring": 0.0, "src": "watchdog"})
     as_of = (now - timedelta(seconds=lag)).isoformat() if lag is not None else None
     return rows, analysis.source("Watchdog", "watchdog", as_of, now,
                                  limit=age(WATCHDOG_STALE.total_seconds()),

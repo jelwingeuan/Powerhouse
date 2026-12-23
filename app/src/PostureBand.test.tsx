@@ -15,7 +15,7 @@ const golden = (name: string) => goldens[`./contracts/analysis.posture.${name}.j
 const BANNED = /buy|sell|trade|send|execute|place/i;
 const model = today as unknown as TodayModel;
 
-beforeEach(() => vi.mocked(coreGet).mockReset());
+beforeEach(() => void vi.mocked(coreGet).mockReset()); // void: a returned function runs after the test
 afterEach(() => {
   cleanup();
   selection.clear();
@@ -31,8 +31,8 @@ async function band(a: Analysis) {
 /** The right-most x the marks reach, in % of the width. */
 const reach = (el: Element) => Math.max(...[...(el.querySelector(".kit-line")!.getAttribute("d") ?? "").matchAll(/[MH]([\d.]+)/g)].map((m) => Number(m[1])));
 
-test("the goldens cover cold, quiet, regular, stale and blind", () => {
-  expect(Object.keys(goldens).map((p) => p.split(".").slice(-2)[0]).sort()).toEqual(["blind", "cold", "quiet", "regular", "stale"]);
+test("the goldens cover cold, quiet, regular, past, stale and blind", () => {
+  expect(Object.keys(goldens).map((p) => p.split(".").slice(-2)[0]).sort()).toEqual(["blind", "cold", "past", "quiet", "regular", "stale"]);
 });
 
 describe.each(Object.keys(goldens))("%s", (path) => {
@@ -71,7 +71,7 @@ test("cold reads not enough data, with no marks", async () => {
   const el = await band(golden("cold"));
   expect(el.textContent).toContain("not enough data");
   expect(el.querySelector("svg")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Show as table" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Show as table/ })).toBeNull();
 });
 
 test("a regular band draws every day, carries the ring on its latest value, and names its flips", async () => {
@@ -86,6 +86,21 @@ test("a regular band draws every day, carries the ring on its latest value, and 
   const flips = a.charts![0].markers!.filter((m) => m.kind === "flip");
   expect(el.querySelectorAll(".kit-flips .pv")).toHaveLength(flips.length);
   expect(el.querySelector(".kit-flips")!.textContent).toContain(flips[0].label);
+});
+
+test("sessions worked out from past prices are drawn apart from live calls, with the core's sentence", async () => {
+  const el = await band(golden("past"));
+  const [past, live] = [".past", ".live"].map((c) => el.querySelector(`.kit-line${c}`)!.getAttribute("d")!);
+  expect(live).toMatch(/^M[\d.]+ [\d.]+V[\d.]+H100$/); // one session, from the level before it
+  expect(past.endsWith(`H${/^M([\d.]+)/.exec(live)![1]}`)).toBe(true);
+  expect(el.querySelector(".kit-area.past")).toBeTruthy();
+  expect(screen.getByText("Before 1 Dec: worked out from past prices, not called live")).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole("group"), { key: "Home" });
+  expect(el.querySelector(".kit-tip")!.textContent).toContain("37% · worked out from past prices · ");
+  cleanup();
+  const called = await band(golden("regular"));
+  expect(called.querySelector(".past")).toBeNull();
+  expect(called.textContent).not.toContain("worked out");
 });
 
 test.each([
@@ -148,7 +163,7 @@ test("focus starts on the newest day and reads it; Shift moves five, Home and En
   expect(el.querySelector(".kit-tip [aria-live]")).toBeNull();
   fireEvent.keyDown(plot, { key: "t" });
   expect(screen.getByRole("table")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Show as chart" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Show as chart/ }));
   fireEvent.blur(screen.getByRole("group"));
   expect(el.querySelector(".kit-tip")).toBeNull();
 });
@@ -187,5 +202,27 @@ test("the view is read again when the verdict or as_of changes, at most once a m
   await act(async () => vi.advanceTimersByTimeAsync(600_000)); // nothing changed: no reads
   expect(coreGet).toHaveBeenCalledTimes(3);
   expect(store).not.toHaveBeenCalled();
+  vi.useRealTimers();
+});
+
+test("a failed read is tried again in seconds, and the chart read before stays meanwhile", async () => {
+  vi.useFakeTimers();
+  const read = vi.mocked(coreGet);
+  read.mockReset().mockRejectedValue("core not reachable");
+  const { rerender } = render(<PostureBand today={{ ...model, as_of: "2026-12-01T14:42:00+00:00" }} />);
+  await act(() => vi.advanceTimersByTimeAsync(10));
+  expect(screen.getByText("Waiting for the background service…")).toBeTruthy();
+  read.mockResolvedValue(golden("regular"));
+  // The core is back and says a new as_of at once: still seconds, not the rest of the minute.
+  rerender(<PostureBand today={{ ...model, as_of: "2026-12-01T14:43:00+00:00" }} />);
+  await act(() => vi.advanceTimersByTimeAsync(3100));
+  expect(screen.queryByText("Waiting for the background service…")).toBeNull();
+  expect(read).toHaveBeenCalledTimes(2);
+
+  read.mockRejectedValue("core not reachable");
+  rerender(<PostureBand today={{ ...model, as_of: "2026-12-01T14:44:00+00:00" }} />);
+  await act(() => vi.advanceTimersByTimeAsync(61_000));
+  expect(read.mock.calls.length).toBeGreaterThan(2);
+  expect(screen.queryByText("Waiting for the background service…")).toBeNull();
   vi.useRealTimers();
 });

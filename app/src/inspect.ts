@@ -5,16 +5,24 @@ import { useSyncExternalStore } from "react";
  * already knows (value, source, as of, licence); ref, when there is one, is read in full
  * through GET /record/<ref>.
  */
-export type Inspected = { title: string; rows: [string, string][]; ref?: string } | null;
+export type Inspected = { title: string; rows: [string, string][]; ref?: string | null } | null;
 
 let state: Inspected = null;
+let from: HTMLElement | null = null; // what opened it: closing gives the focus back
+const panel = () => document.querySelector(".inspector");
 const listeners = new Set<() => void>();
 
 export const inspector = {
   get: () => state,
   show(next: Inspected) {
+    if (document.activeElement instanceof HTMLElement && !panel()?.contains(document.activeElement)) from = document.activeElement;
     state = next;
     listeners.forEach((f) => f());
+  },
+  close() {
+    // First the focus: a row that names a record shows it on focus.
+    if (panel()?.contains(document.activeElement)) from?.focus({ preventScroll: true });
+    inspector.show(null);
   },
   subscribe(f: () => void) {
     listeners.add(f);

@@ -1,0 +1,219 @@
+{
+  "as_of": "2026-12-01T14:42:00+00:00",
+  "mode": {
+    "label": "RUN",
+    "words": "Running"
+  },
+  "verdict": {
+    "text": "New entries allowed.",
+    "rule": "by your posture rule",
+    "record": "too few calls yet",
+    "change": "Net exposure up to 60%",
+    "inputs": "5 of 5 inputs",
+    "age": "2m"
+  },
+  "needs_you": [],
+  "since": {
+    "items": [],
+    "caught_up": true
+  },
+  "closest": [],
+  "watch": [
+    {
+      "symbol": "HK.00700",
+      "name": "TENCENT",
+      "price": {
+        "value": 612.5,
+        "text": "612.50",
+        "source": "moomoo",
+        "age": "close · Tue",
+        "ring": 0.0,
+        "stale": false,
+        "blind": false
+      },
+      "change": {
+        "value": 1.24,
+        "text": "+1.24%",
+        "of": "previous close"
+      }
+    },
+    {
+      "symbol": "AAPL",
+      "name": "Apple",
+      "price": {
+        "value": 278.43,
+        "text": "278.43",
+        "source": "moomoo",
+        "age": "15s",
+        "ring": 0.233,
+        "stale": false,
+        "blind": false
+      },
+      "change": {
+        "value": -0.99,
+        "text": "−0.99%",
+        "of": "previous close"
+      }
+    },
+    {
+      "symbol": "NVDA",
+      "name": "NVIDIA",
+      "price": {
+        "value": 182.9,
+        "text": "182.90",
+        "source": "moomoo",
+        "age": "15s",
+        "ring": 0.233,
+        "stale": false,
+        "blind": false
+      },
+      "change": {
+        "value": 1.3,
+        "text": "+1.30%",
+        "of": "previous close"
+      }
+    },
+    {
+      "symbol": "HK.09988",
+      "name": "BABA-W",
+      "price": {
+        "value": 158.3,
+        "text": "158.30",
+        "source": "moomoo",
+        "age": "close · Tue",
+        "ring": 0.0,
+        "stale": false,
+        "blind": false
+      },
+      "change": null
+    },
+    {
+      "symbol": "VOO",
+      "name": "Vanguard S&P 500 ETF",
+      "price": {
+        "value": 631.12,
+        "text": "631.12",
+        "source": "moomoo",
+        "age": "15s",
+        "ring": 0.233,
+        "stale": false,
+        "blind": false
+      },
+      "change": {
+        "value": 0.43,
+        "text": "+0.43%",
+        "of": "previous close"
+      }
+    },
+    {
+      "symbol": "MSFT",
+      "name": "Microsoft",
+      "price": {
+        "value": 502.77,
+        "text": "502.77",
+        "source": "moomoo",
+        "age": "15s",
+        "ring": 0.233,
+        "stale": false,
+        "blind": false
+      },
+      "change": {
+        "value": 0.76,
+        "text": "+0.76%",
+        "of": "previous close"
+      }
+    }
+  ],
+  "setup": {
+    "done": false,
+    "steps": [
+      {
+        "id": "allowed",
+        "state": "done",
+        "text": "Powerhouse may read moomoo quotes.",
+        "action": null
+      },
+      {
+        "id": "opend",
+        "state": "done",
+        "text": "OpenD is open and signed in.",
+        "action": null
+      },
+      {
+        "id": "quotes",
+        "state": "done",
+        "text": "moomoo prices are coming in.",
+        "action": null
+      },
+      {
+        "id": "history",
+        "state": "done",
+        "text": "Daily history loaded: 15 of 15 market funds.",
+        "action": null
+      },
+      {
+        "id": "posture",
+        "state": "done",
+        "text": "Market posture is ready.",
+        "action": null
+      },
+      {
+        "id": "watchlist",
+        "state": "done",
+        "text": "Following 6 names from your moomoo watchlist.",
+        "action": null
+      },
+      {
+        "id": "plan",
+        "state": "todo",
+        "text": "No plan yet. Its levels are yours to write.",
+        "action": "Write your first plan."
+      }
+    ]
+  },
+  "events": [],
+  "feeds": [
+    {
+      "feed": "Coinbase",
+      "state": "ok",
+      "age": "5s",
+      "ring": 0.008
+    },
+    {
+      "feed": "Kraken",
+      "state": "ok",
+      "age": "7s",
+      "ring": 0.012
+    },
+    {
+      "feed": "Nasdaq halts",
+      "state": "ok",
+      "age": "42s",
+      "ring": 0.233
+    },
+    {
+      "feed": "moomoo",
+      "state": "ok",
+      "age": "14s",
+      "ring": 0.023
+    }
+  ],
+  "blind": [],
+  "banner": null,
+  "quiet_line": "Nothing needs you · all feeds checked 2s ago",
+  "tray": {
+    "state": "calm",
+    "title": null,
+    "tooltip": "Nothing needs you"
+  },
+  "flyout": {
+    "verdict": "New entries allowed.",
+    "p0": null,
+    "since": 0,
+    "closest": [],
+    "next_event": null,
+    "mode": "Running",
+    "ai": "AI off"
+  },
+  "disclaimer": "Analysis and education, not financial advice."
+}

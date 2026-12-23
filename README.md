@@ -143,14 +143,34 @@ the service, and the new version sets it up fresh; the data is kept either way.
 non-zero with the reason. If `ph install` itself is killed halfway, the next run
 refuses until `<data folder>/rollback` is moved back or deleted.
 
-**Your plans and watchlist.** You write them in `plans.yaml` and `watchlist.yaml` in the
-data folder: `/Library/Application Support/Powerhouse/` on Mac,
+**Your plans, watchlist and rules.** They are three files in the data folder, `plans.yaml`,
+`watchlist.yaml` and `rules.yaml`: `/Library/Application Support/Powerhouse/` on Mac,
 `%ProgramData%\Powerhouse\` (usually `C:\ProgramData\Powerhouse\`) on Windows. The core
-only reads them. From v1.1.1, every `ph install` creates them if missing, with a short
-commented example, and hands them to you, so an editor that saves in place (VS Code, nano, vim) saves
+only reads them. **Write a plan** on Today (beside each name on your watchlist) or in Your
+plans adds one to `plans.yaml`; **Edit…** on a plan changes or removes it. You type every
+level; the app only draws them and says what one share risks. It writes when you save and at
+no other time: it cuts in just that plan's change, leaves your other plans and comments as they
+are, and first keeps the text as it was in the app's own data folder
+(`~/Library/Application Support/app.powerhouse.personal/plans/` on Mac,
+`%APPDATA%\app.powerhouse.personal\plans\` on Windows). Removing a plan takes its own lines,
+comments on them included; your journal keeps its history. A file that isn't a valid list, or a
+link in its place, is left alone and the sheet says why. You can still edit each file by hand.
+
+**Settings** (⌘, on Mac, Ctrl+, on Windows, and at the foot of the sidebar) holds the two numbers
+the sizing rule needs: your account size in US dollars and your risk per idea in percent. Until
+both are set, a plan stays blocked with "Set 1R in Settings". The app writes them to `rules.yaml`
+the same careful way, and your rules check every live plan again within a minute. A Hong Kong
+plan is sized in Hong Kong dollars, at 7.75 to the US dollar: the strong end of the official
+band, so never more shares than your risk allows. Sizes are single shares, not board lots. The
+optional `desk:` limits in `rules.yaml` are still read as if a Hong Kong plan were priced in US
+dollars, so there they are stricter than you set. After a stock split, edit your plan's prices:
+they still mean the old shares.
+
+From v1.1.1, every `ph install` creates them if missing, with a short commented example, and
+hands them to you, so the app, and an editor that saves in place (VS Code, nano, vim), can save
 them without sudo or admin rights. On Mac the folder itself stays root's, so an editor that
 saves by replacing the file can't. On Mac they belong to the logged-in user, group admin, mode 664; on Windows
-the installing user gets Modify on just those two files and the service reads them only.
+the installing user gets Modify on just those files and the service reads them only.
 A link in their place is left as it is, with a warning. If you delete `plans.yaml`, the
 next `ph install` puts back the empty example, which closes any plans still open.
 
@@ -172,8 +192,9 @@ the data and the secrets.
 
 ### moomoo quotes
 
-Optional. HK and US quotes can come from your own moomoo OpenD, moomoo's local quote
-gateway. Powerhouse walks you through it on Today:
+Signing in to moomoo is enough: no data key to get and no file to fill in. HK and US quotes
+come from your own moomoo OpenD, moomoo's local quote gateway. Powerhouse walks you through
+it on Today:
 
 1. Open Powerhouse. The **Connect moomoo** card shows on Today until quotes are live.
 2. **Get OpenD.** Powerhouse downloads OpenD from moomoo's own download link (HTTPS,
@@ -190,6 +211,36 @@ gateway. Powerhouse walks you through it on Today:
    quota. If you pressed Allow in this step, Powerhouse also turns on **Open OpenD at
    login** (a per-user login item, no admin); the switch on the card turns it off.
 
+**What fills in by itself**, within about two minutes of signing in:
+
+- Prices, asked every 30 seconds, for your plans' symbols, SPY and QQQ, and your watchlist:
+  the first 30 names of your moomoo lists, unless `watchlist.yaml` has entries. Today's setup
+  steps say which lists those are. Powerhouse only reads your lists.
+- Market posture, from about 2½ years of daily bars of 35 US funds plus Monty's public
+  breadth CSVs, which need no key. SPY and QQQ stand in for the S&P 500 and the Nasdaq.
+  moomoo gives no VIX or Treasury yields, so the parts of a score that need them are left out
+  or use the skill's own fallback, never a made-up number.
+- The last 90 sessions of the posture band, worked out by your posture rule from past prices
+  over the first half hour. They are marked as worked out, and count in no record or hit rate.
+- Earnings dates for the rule check and Market's next 2 weeks, from moomoo's calendar.
+- Daily history of your plans' symbols and the first 30 watchlist names, for each plan's chart and
+  the correlation of your names. Each new name uses one of the 100 history names moomoo allows in
+  7 days; the 35 market funds use 35 of them.
+
+Your plans and rules stay yours to write.
+
+**What each optional key still adds.** None is needed. How to get one:
+`prompts/powerhouse-api-keys.md`.
+
+| Key | What it adds to moomoo |
+|---|---|
+| Finnhub | Every US trade print as it happens, with its size, for up to 50 names; the price Today shows when moomoo's is over a minute behind; its earnings dates come first |
+| FMP | Daily bars of your own names, so "near your entry" follows each one's usual range, not a flat 1%; a second way to run the posture skills when moomoo's bars are missing |
+| SEC contact (`SEC_USER_AGENT`) | Alerts on 8-K filings and share offerings of your names |
+| FRED | US macro series kept as first published; no screen shows them yet |
+| Telegram, Pushover | Alerts on your phone |
+| Healthchecks.io | A message when this computer itself stops |
+
 **What stays local.** OpenD runs on your computer and Powerhouse talks to it only at
 `127.0.0.1:11111`. Quote calls only: there is no order code in Powerhouse, and CI
 fails the build if any appears. moomoo data never leaves your device.
@@ -205,7 +256,9 @@ site refuses the download, the card opens moomoo's download page instead.
 
 **When OpenD stops.** Health says "OpenD is closed" or "Sign in to OpenD again". If
 that lasts 2 minutes while the HK or US regular session is open, one P2 alert (in the
-hourly digest) says so; it clears when quotes are back.
+hourly digest) says so. About 3 minutes after the last price, at any hour, the banner says
+moomoo stopped and what to do. Both clear within a minute or so of signing in again, and
+what was missed is read by itself.
 
 **By hand.** Install OpenD from moomoo's OpenAPI page yourself (the card finds it in
 `/Applications` or `~/Applications` on Mac, or under `%LOCALAPPDATA%\Programs` or Program
@@ -222,12 +275,13 @@ Files on Windows, and opens it only after the same signature check) and run
 - [ ] On the Connect moomoo card: **Get OpenD** (download, verify, install, then a
       version), **Open OpenD** and sign in in OpenD's window, **Allow…** and approve
       the one admin prompt.
-- [ ] Add `HK.00700` and `AAPL` to `watchlist.yaml`.
+- [ ] In moomoo, have `HK.00700` and `AAPL` in your watchlist. Edit no file.
 - [ ] Expected: the card shows the green check; Health shows "OpenD up", push and
-      history quota used and left, and both symbols live; Today shows HK.00700 and AAPL
-      prices during their sessions.
-- [ ] Quit OpenD: within two minutes Health shows "OpenD is closed". Open it again
-      and Health is back to "OpenD up".
+      history quota used and left, and both symbols live; within about two minutes Today
+      shows both prices and a posture verdict from 5 of 5 inputs, and every setup step but
+      the plan is done.
+- [ ] Quit OpenD: within two minutes Health shows "OpenD is closed", and within four the
+      banner says moomoo stopped. Open it again and both clear.
 
 ## Security
 

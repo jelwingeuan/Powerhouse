@@ -4,6 +4,14 @@ Checked on the official sites on 2026-11-29, with a second pass on the facts tha
 
 You create every account and copy every key yourself. Never paste a key into a chat (this one included), a file you sync, or a screenshot. How to store them safely is near the end of Part A.
 
+**Signing in to moomoo is enough to start.** With OpenD signed in and allowed (Step 3, "Turning on moomoo"), Powerhouse fills in prices, your moomoo watchlist, market posture and earnings dates with no key at all. Every data key below is optional:
+
+- **Finnhub** adds every US trade print as it happens, with its size, for up to 50 names. Its price shows when moomoo's is over a minute behind, and its earnings dates come first.
+- **FMP** adds daily bars of your own names, so "near your entry" follows each one's usual daily range instead of a flat 1%, and a second way to run the posture skills when moomoo's bars are missing. moomoo's bars come first while they are up to date.
+- **SEC EDGAR** (a contact line, not a key) adds alerts on 8-K filings and share offerings of your names.
+- **FRED** adds US macro series kept as first published. No screen shows them yet.
+- **Telegram, Pushover and Healthchecks** add alerts on your phone, and one when the host itself stops.
+
 This guide has two parts:
 
 - **Part A, the personal edition:** just you, on your own Mac or Windows PC. Everything "free" or "allowed" in Part A holds only while Powerhouse serves you alone.
@@ -93,15 +101,26 @@ Only once US and crypto work. Each source is for your own use on your own host, 
    default. Powerhouse never edits OpenD's settings and never stores your moomoo password.
 3. **Allow Powerhouse to read moomoo quotes.** One admin prompt runs
    `ph exception grant moomoo`; the core restarts with the feed on.
-4. Add symbols to your watchlist: `HK.00700` for Hong Kong, a plain ticker such as
-   `AAPL` for the US. Powerhouse polls OpenD's snapshots every 30 s, so the 100-symbol
-   subscription quota doesn't apply. Finnhub stays first for US prices; moomoo fills
-   in where it has none. If your account has no OpenAPI quote right for a market, that
-   market is skipped and logged, and the other keeps working.
+4. Nothing more to do. Within about two minutes Powerhouse reads, and only reads:
+   - your moomoo lists: it follows the first 30 names, unless `watchlist.yaml` has entries
+     (`HK.00700` for Hong Kong, a plain ticker such as `AAPL` for the US), which then win;
+   - prices of those names, your plans' symbols, SPY and QQQ, as snapshots every 30 s, so
+     the 100-symbol subscription quota doesn't apply. A US price is moomoo's while it is
+     fresh, and Finnhub's, with a key, once moomoo's is over a minute behind;
+   - about 2½ years of daily bars of 35 US funds, for market posture and its last 90
+     sessions. They use 35 of the 100 symbols OpenD allows every 7 days, and asking again
+     for the same ones is free. SPY and QQQ stand in for the S&P 500 and the Nasdaq, as
+     OpenD gives no US index history, and there is no VIX and no Treasury yields: the parts
+     of a score that need them are left out or use the skill's own fallback;
+   - the next 30 days of earnings dates, for the rule check.
+
+   If your account has no OpenAPI quote right for a market, that market is skipped and
+   logged, and the other keeps working.
 
 Health shows OpenD's state: "OpenD up", "OpenD is closed" or "Sign in to OpenD again". If
 OpenD is closed or signed out for 2 minutes while the HK or US regular session is open,
-one P2 alert goes to the hourly digest; it clears when OpenD is back.
+one P2 alert goes to the hourly digest. About 3 minutes after the last price, at any hour,
+the feed is blind and the banner says what to do. All of it clears when OpenD is back.
 
 **By hand (fallback).** Install OpenD from moomoo's OpenAPI page, sign in and leave it
 running. The card finds it in `/Applications` or `~/Applications` (Mac), or under
@@ -162,12 +181,12 @@ Neither leaves the key in a plain file you could sync or commit. `phd` can't rea
 
 ### Suggested order
 
-1. Step 0: nothing to do.
-2. FMP, Finnhub, FRED and Healthchecks: 15 minutes, all free.
+1. moomoo OpenD, if you have a moomoo ID: sign in and allow it (Step 3). Step 0 needs nothing.
+2. Optional: Finnhub, FMP, FRED and Healthchecks: 15 minutes, all free.
 3. Telegram bot and Pushover: 10 minutes.
 4. Claude API key with $10-20 of credit and a monthly limit, or claim Max-plan credit if you have it.
 5. After you press Turn on: the Healthchecks schedules (end of Step 1), 5 minutes.
-6. Later, for v1.x: J-Quants Free and an EODHD free key. IBKR and Futu only after you grant the named exception.
+6. Later, for v1.x: J-Quants Free and an EODHD free key. IBKR, like moomoo, only after you grant the named exception.
 
 That's a working Powerhouse for **$0/mo in data**, $4.99 once for Pushover after its trial, and only the AI usage you cap.
 

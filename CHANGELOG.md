@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-23
+
+### Added
+
+- **Sign in to moomoo OpenD and Today fills itself**, with no other key: the market verdict and its
+  last 90 sessions, your moomoo watchlist with prices, and earnings dates for the rule check.
+- **Two looks** for the app, under **Look** in the sidebar: Approach, the new default, and Gauge.
+  Both show the same data, words and keys. Today is redesigned in both; the other screens follow.
+- **Write a plan** in the app: from a name on your watchlist, from Your plans or from an empty
+  Today. You type every level; the plan draws itself as you type, with its side, the risk per
+  share and the reward to risk. Edit… opens the same sheet, where Remove… asks once. The app
+  changes only that plan in `plans.yaml`, keeps your comments and other plans as they are, and
+  keeps the earlier text in its own data folder.
+- **Settings** (⌘, or Ctrl+,): your account size and risk per idea, which the sizing rule needs. A
+  plan blocked for want of them has an **Open Settings** button. Before, they could only be set in
+  a `rules.yaml` made by hand with admin rights. A change checks every live plan again within a
+  minute. `ph install` creates the file and hands it to you.
+- **Your watchlist** on Today: each name's last price, its change from the previous close, source
+  and age. With no plans yet it fills the place of Closest to trigger.
+- Once moomoo is allowed, Today shows how far the setup is and the one next step, in place of the
+  Connect moomoo card, until only your first plan is left.
+
+### Changed
+
+- A dropped connection no longer blanks Today: the last numbers stay for up to a minute, hatched
+  and ageing, under "Reconnecting…", and a start says "Starting…" for up to 20 seconds. Only then
+  does Today say what stopped, with the button for it. The tray and its flyout do the same.
+- A moomoo feed that stopped has an **Open OpenD** button beside its line.
+- The posture band draws sessions worked out from past prices lighter and dashed, and says which
+  they are.
+- A plan's chart has a year of daily history as soon as you write the plan, from your moomoo.
+  Before, it only had the days since Powerhouse was installed. Each new name uses one of the 100
+  history names moomoo allows in 7 days.
+- **Market fills in from moomoo**: the correlation of your names from their daily history, and
+  the next 2 weeks of earnings dates from moomoo's calendar. Neither needs a Finnhub key or 30 days
+  of recording any more. The follow-through line, which was never built, is gone.
+
+### Fixed
+
+- A Hong Kong plan was sized as if its prices were US dollars, about 8 times too few shares. It is
+  now sized in Hong Kong dollars.
+- A comma typed as a decimal point was dropped, so a fill of "0,5" was logged as 5. It is now
+  refused, and a comma only groups thousands.
+
 ## [1.2.5] - 2026-12-19
 
 ### Fixed
@@ -133,7 +177,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back if the new version fails its heartbeat.
 - Mac DMGs (ad hoc signed) and a Windows NSIS installer, built by local scripts.
 
-[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.5...HEAD
+[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.5...v1.3.0
 [1.2.5]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.2...v1.2.3

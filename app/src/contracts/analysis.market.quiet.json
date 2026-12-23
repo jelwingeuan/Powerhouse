@@ -89,24 +89,6 @@
       "expires": null,
       "note": "BTC's close against its 50-day mean, and its 20-day realised volatility a year against 60%"
     },
-    "ftd": {
-      "label": "follow-through state",
-      "feed": "not built",
-      "as_of": null,
-      "received": null,
-      "age": null,
-      "limit": null,
-      "ring": 1.0,
-      "state": "no data",
-      "since": null,
-      "licence": {
-        "personal_ok": true,
-        "no_train": false,
-        "purge_on_cancel": false
-      },
-      "expires": null,
-      "note": "not built: needs your OK to compute in the core"
-    },
     "tape_closes": {
       "label": "Coinbase and Finnhub closes",
       "feed": "your tape, last print per session (crypto: per UTC day)",
@@ -155,8 +137,8 @@
         "from": "2025-12-01",
         "to": "2026-12-01"
       },
-      "state": "partial",
-      "state_text": "Follow-through state: not built: needs your OK to compute in the core",
+      "state": "ok",
+      "state_text": null,
       "n": 80,
       "series": [
         {
@@ -766,18 +748,6 @@
           "srcs": null,
           "flag": null,
           "note": null
-        },
-        {
-          "id": "ftd",
-          "label": "Follow-through state",
-          "mark": "state",
-          "src": "ftd",
-          "t": [],
-          "v": [],
-          "asof": [],
-          "srcs": null,
-          "flag": null,
-          "note": "not built: needs your OK to compute in the core"
         },
         {
           "id": "crypto_regime",
@@ -2150,15 +2120,15 @@
     {
       "id": "market.events",
       "title": "Next 2 weeks",
-      "headline": "No earnings dates for your names in the next 2 weeks · macro calendar not connected yet",
+      "headline": "No earnings dates for your names in the next 2 weeks",
       "kind": "timeline",
       "x": {
         "kind": "day",
         "from": "2026-12-01",
         "to": "2026-12-15"
       },
-      "state": "partial",
-      "state_text": "macro calendar not connected yet",
+      "state": "ok",
+      "state_text": "your names' earnings dates; economic releases aren't in it",
       "n": 0,
       "series": [],
       "markers": [],

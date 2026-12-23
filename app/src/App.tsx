@@ -3,13 +3,14 @@ import { listen } from "@tauri-apps/api/event";
 import { Flyout } from "./Flyout";
 import { Shell } from "./Shell";
 import { useToday } from "./useToday";
+import "./kit/kit.css";
 import "./today.css";
 
 /** The tray flyout is the same app at ?view=flyout, in its own window (flyout.rs). */
 const FLYOUT = new URLSearchParams(location.search).get("view") === "flyout";
 
 function App() {
-  const model = useToday();
+  const { model, link } = useToday();
   // A tray-menu Full Stop that failed opens this window and says why, until Full Stop holds.
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
@@ -20,7 +21,7 @@ function App() {
   useEffect(() => {
     if (stopped) setNotice(null);
   }, [stopped]);
-  if (FLYOUT) return <Flyout model={model} />;
+  if (FLYOUT) return <Flyout model={model} link={link} />;
   return (
     <>
       {notice && (
@@ -28,7 +29,7 @@ function App() {
           {notice}
         </p>
       )}
-      <Shell model={model} />
+      <Shell model={model} link={link} />
     </>
   );
 }

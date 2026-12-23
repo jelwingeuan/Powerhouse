@@ -102,10 +102,10 @@ jobs:
         run: |
           # grep: 0 found, 1 none found, anything else (a missing path) is an error.
           set +e
-          grep -rnE 'TradeContext|unlock_trade|place_order|login_pwd' core/src phd/src app/src app/src-tauri/src
+          grep -rnE 'TradeContext|unlock_trade|place_order|login_pwd|modify_user_security|set_price_reminder|set_option_event_alert' core/src phd/src app/src app/src-tauri/src
           rc=$?
           if [ "$rc" -eq 0 ]; then
-            echo "::error::order code or an OpenD password key found (TradeContext, unlock_trade, place_order or login_pwd); Powerhouse is quote-only and never writes OpenD's login"
+            echo "::error::order code, an OpenD password key or a call that writes to the moomoo account found (TradeContext, unlock_trade, place_order, login_pwd, modify_user_security, set_price_reminder or set_option_event_alert); Powerhouse is quote-only and never writes OpenD's login or the account"
           fi
           [ "$rc" -eq 1 ]
       - name: No Yahoo hosts

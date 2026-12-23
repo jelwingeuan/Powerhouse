@@ -5,22 +5,28 @@ their latest rule checks), the outbox (needs you: unacked P0, P1 for as long as 
 may still send it, and failed gates; a watchdog blind P0 only logs its episode, as the blind
 banner and tray say it while it lasts), the watchdog's state/feeds.json, MODE and each plan
 symbol's last price. A price past its stale limit becomes "stale 41s" with no value, never
-a frozen number, and a blind feed blanks its plans' prices. Closest to trigger is sorted by
-distance to the entry zone, never by confidence. Vendor and rules.yaml names are mapped to
+a frozen number, and a blind feed blanks its plans' prices while their market is open; once
+it's shut, the last price shows with its time ("close · Fri"). Closest to trigger is sorted by
+distance to the entry zone, never by confidence. "watch" holds up to WATCH names of the
+watchlist not already there, with the change from the previous close; "setup" what is set up
+and the next step, read from state files only. Vendor and rules.yaml names are mapped to
 labels, rule wording like "trades" becomes "entries", and upstream text with a banned
 word left is withheld. From 16:15 ET (13:15 on half days) the end-of-day sheet is a needs
-you row, with the sheet's questions, until it is answered in the app (entries.py). "flyout" holds the menu-bar panel's and tray flyout's rows.
+you row, with the sheet's questions, until it is answered in the app (entries.py). "flyout"
+holds the menu-bar panel's and tray flyout's rows.
 """
 
 import json
 import re
 import sqlite3
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from functools import lru_cache
 from pathlib import Path
 
-from powerhouse import entries
+from powerhouse import collectors, entries
 from powerhouse.bars import _session_day
-from powerhouse.clock import HONG_KONG, NEW_YORK, session_state
+from powerhouse.clock import HONG_KONG, MARKET, NEW_YORK, regular_hours, session_state
+from powerhouse.collectors.moomoo_history import DAILY, NEEDS
 from powerhouse.feeds import load_feeds
 from powerhouse.mode import read_mode
 from powerhouse.outcomes import NO_PRICE, QUOTE_DAYS, _closes, _norm
@@ -32,6 +38,11 @@ from powerhouse.watchers import EQUITY, PRICE
 NOT_ADVICE = "Analysis and education, not financial advice."
 LABEL = {**FEED_LABEL, "fred": "FRED", "fmp": "FMP", "monty": "Monty CSVs"}
 CRYPTO = ("coinbase", "kraken")
+LIVE = ("moomoo", "finnhub")  # a US price: moomoo while it's fresh, Finnhub as the backup
+WATCH = 12
+CONFIRMED_S = 900  # OpenD's word that a last trade still stands counts this long after it
+AT_CLOSE = timedelta(minutes=5)  # a last trade this near the close is the close
+OPEND_FRESH = timedelta(minutes=15)  # an older state/moomoo_quota.json says nothing
 STALE_S = {"us": 60, "crypto": 30}  # a price's limit (UI spec): US regular hours, crypto
 SINCE = timedelta(hours=24)
 MIN_N = 30  # scored posture calls at a level before its hold rate shows
@@ -42,7 +53,9 @@ PAUSE = {"PAUSE_ALERTS": "alerts", "PAUSE_LLM": "AI"}
 UNKNOWN = "earnings date unknown"
 GATES = ("sizing", "drawdown", "earnings", "discipline")  # the first failure shown
 REASON = {"set account_size and risk_pct in rules.yaml": "set 1R in Settings",
-          "set account_size in rules.yaml": "set account size in Settings"}
+          "set account_size in rules.yaml": "set account size in Settings",
+          "market_regime recommendation is CASH_PRIORITY": "the market check says cash priority",
+          "market_regime artifact not provided": "today's market check isn't in yet"}
 BANNED = re.compile(r"(?i)buy|sell|trade|send|execute|place")
 WORDING = ((re.compile(r"(?i)\bpre-trade[- ]"), ""), (re.compile(r"(?i)\btrades\b"), "entries"),
            (re.compile(r"(?i)\btrade\b"), "entry"))  # mapped first, then withheld if still banned
@@ -77,11 +90,22 @@ def _rows(path: Path, sql: str, args=()) -> list:
         db.close()
 
 
+def _prefer(old, new) -> bool:
+    """Whether the tick `new` replaces `old`: the one place the live price order is decided.
+    Between the two US sources moomoo wins until its price is STALE_S older than Finnhub's,
+    and again as soon as it isn't. Otherwise the newer tick wins."""
+    if old is None:
+        return True
+    gap = (_ts(new[1]) - _ts(old[1])).total_seconds()
+    if {old[2], new[2]} == set(LIVE):
+        return gap > STALE_S["us"] if old[2] == LIVE[0] else gap >= -STALE_S["us"]
+    return gap >= 0
+
+
 class Prices(dict):
     """A tape listener: {SYMBOL: (price, source_ts, source)} of each last tick, so Today
     never rescans the tape. Equities count their market's regular session only, as quotes
-    do, and within a session day a moomoo snapshot never replaces a Finnhub price: Finnhub
-    stays first, as in bars."""
+    do, in _prefer's order."""
 
     def __call__(self, rec: dict) -> None:
         source = rec["source"]
@@ -89,19 +113,24 @@ class Prices(dict):
         if not field or not rec["symbol"] or not ts:
             return
         symbol = _norm(rec["symbol"])
-        if source in EQUITY:
-            old = self.get(symbol)
-            day = _session_day(symbol, _ts(ts).astimezone(UTC))
-            if day is None or (
-                    old and old[2] in EQUITY and EQUITY.index(old[2]) < EQUITY.index(source)
-                    and _session_day(symbol, _ts(old[1]).astimezone(UTC)) == day):
-                return
-        self[symbol] = (float(rec["payload"][field]), ts, source)
+        tick = (float(rec["payload"][field]), ts, source)
+        if source in EQUITY and (_session_day(symbol, _ts(ts).astimezone(UTC)) is None
+                                 or not _prefer(self.get(symbol), tick)):
+            return
+        self[symbol] = tick
+
+
+def _snapshots(data: Path) -> dict:
+    """The moomoo collector's cache/moomoo/last.json: {refused, rows}."""
+    try:
+        doc = json.loads((data / "cache" / "moomoo" / "last.json").read_bytes())
+        return {"refused": list(doc["refused"]), "rows": dict(doc["rows"])}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"refused": [], "rows": {}}
 
 
 def _tick(data: Path, symbol: str, now: datetime, prices: dict | None):
-    """The symbol's last tick from `prices`, else the tape (once): the newest across crypto
-    sources, an equity's from the first source in PRICE order (Finnhub before moomoo)."""
+    """The symbol's last tick from `prices`, else the tape (once), in _prefer's order."""
     if prices is not None and symbol in prices:
         return prices[symbol]
     best = None
@@ -111,9 +140,8 @@ def _tick(data: Path, symbol: str, now: datetime, prices: dict | None):
             path = data / "tape" / source / f"{day - timedelta(days=back)}.jsonl"
             hit = _closes(path, feed, field, source in EQUITY,
                           (symbol, symbol.replace("-", "/"))).get(symbol)
-            if hit and hit[1] and (best is None or source not in EQUITY
-                                   and _ts(hit[1]) > _ts(best[1])):
-                best = (hit[0], hit[1], source)
+            if hit and hit[1] and _prefer(best, (*hit, source)):
+                best = (*hit, source)
         if best:
             break
     if prices is not None:
@@ -121,29 +149,68 @@ def _tick(data: Path, symbol: str, now: datetime, prices: dict | None):
     return best
 
 
+def _latest(tick, row: dict | None):
+    """The tick, or moomoo's last snapshot of the symbol when _prefer takes that: (price, ts,
+    source, seen). seen is when OpenD last gave it, changed or not; it comes at any hour."""
+    snap = row and (row["price"], row["ts"], "moomoo", row["seen"])
+    return snap if snap and _prefer(tick, snap) else tick
+
+
 def _px(v: float) -> str:
     return f"{v:,.2f}" if abs(v) >= 1 else f"{v:.6f}".rstrip("0")
+
+
+def _session(asset: str, ts: datetime) -> tuple[date, datetime]:
+    """(day, close) of the regular session an equity price at ts belongs to: the last one that
+    had opened. Before the open and after the close, a last price is that session's."""
+    market = MARKET[asset]
+    day = ts.astimezone(HONG_KONG if asset == "hk_equity" else NEW_YORK).date()
+    hours = regular_hours(day, market)
+    while not hours or ts < hours[0]:
+        day -= timedelta(days=1)
+        hours = regular_hours(day, market)
+    return day, hours[1]
 
 
 def _price(tick, feeds: tuple, status: dict, asset: str, now: datetime) -> dict:
     """asset: "crypto", "us_equity" or "hk_equity", whose session the price follows."""
     watched = [f for f in feeds if f in status]
-    blind = bool(watched) and all(status[f]["blind"] for f in watched)
-    out = {"value": None, "text": "feed blind" if blind else NO_PRICE,
-           "source": LABEL[tick[2] if tick else feeds[0]], "age": "" if blind else "never",
-           "ring": 1.0, "stale": False, "blind": blind}
+    shut = asset != "crypto" and session_state(asset, now) != "regular"
+    blind = bool(watched) and all(status[f]["blind"] for f in watched) and not (shut and tick)
+    none = "no price yet" if any(status[f].get("starting") for f in watched) else NO_PRICE
+    out = {"value": None, "text": "feed blind" if blind else none,
+           "source": LABEL[tick[2] if tick else (watched or feeds)[0]],
+           "age": "" if blind else "never", "ring": 1.0, "stale": False, "blind": blind}
     if tick is None or blind:  # blind: the timing fields go blank
         return out
-    value, ts, _ = tick
-    age_s = (now - _ts(ts)).total_seconds()
+    value, ts = tick[0], _ts(tick[1])
+    seen = _ts(tick[3]) if len(tick) > 3 else ts
+    age_s = (now - ts).total_seconds()
     out["age"] = age(age_s)
-    if asset != "crypto" and session_state(asset, now) != "regular":
-        day = _ts(ts).astimezone(HONG_KONG if asset == "hk_equity" else NEW_YORK)
-        return {**out, "value": value, "text": _px(value), "age": f"close · {day:%a}", "ring": 0.0}
+    if shut:
+        day, close = _session(asset, ts)
+        said = f"{day:%a}" if (now.date() - day).days < 7 else f"{day.day} {day:%b}"
+        at = ts.astimezone(HONG_KONG if asset == "hk_equity" else NEW_YORK)
+        when = "close" if max(ts, seen) >= close - AT_CLOSE else f"last {at:%H:%M}"
+        return {**out, "value": value, "text": _px(value), "age": f"{when} · {said}", "ring": 0.0}
     limit = STALE_S["crypto" if asset == "crypto" else "us"]
-    if age_s > limit:
+    waited = (now - seen).total_seconds()
+    if waited > limit or age_s > max(limit, CONFIRMED_S if seen > ts else 0):
         return {**out, "text": f"stale {age(age_s)}", "stale": True}
-    return {**out, "value": value, "text": _px(value), "ring": round(max(0.0, age_s) / limit, 3)}
+    return {**out, "value": value, "text": _px(value), "ring": round(max(0.0, waited) / limit, 3)}
+
+
+def _change(tick, row: dict | None, price: dict, asset: str, now: datetime) -> dict | None:
+    """The price against moomoo's previous close, or None when that isn't known for the
+    price's own session, or may already be the price itself (before the open)."""
+    prev, value = (row or {}).get("prev_close"), price["value"]
+    if value is None or asset == "crypto" or not isinstance(prev, (int, float)) or prev <= 0 or (
+            _session(asset, _ts(tick[1])) != _session(asset, _ts(row["ts"]))) or (
+            value == prev and session_state(asset, now) != "regular"):
+        return None
+    pct = round((value / prev - 1) * 100, 2) + 0.0
+    return {"value": pct, "text": f"{pct:+.2f}%".replace("-", "−") if pct else "0.00%",
+            "of": "previous close"}
 
 
 def _rail(side: str, stop: float, lo: float, hi: float, target: float | None,
@@ -187,7 +254,8 @@ def _verdict(journal: Path, now: datetime) -> dict:
         else:
             was = f"{pceiling}%" if pverdict == verdict else (
                 pverdict if pverdict in VERDICT else "not enough data")
-            change += f" · was {was} {_ts(pts).astimezone(NEW_YORK):%a}"
+            d = _ts(pts).astimezone(NEW_YORK)
+            change += f" · was {was} until {d:%a} {d.day} {d:%b}"
     return {**out, "text": VERDICT[verdict], "rule": "by your posture rule",
             "record": _record(journal, verdict, band), "change": change}
 
@@ -276,25 +344,133 @@ def _gates(journal: Path, plans: list[dict], now: datetime) -> list[dict]:
     return out
 
 
-def _closest(data: Path, plans: list[dict], status: dict, now: datetime, prices) -> list:
+@lru_cache
+def _pairs() -> frozenset:
     feeds = load_feeds()
-    pairs = {s.replace("/", "-") for n in CRYPTO for s in feeds[n].get("symbols") or []}
+    return frozenset(s.replace("/", "-") for n in CRYPTO for s in feeds[n].get("symbols") or [])
+
+
+def _asset(symbol: str) -> tuple[str, tuple]:
+    """(asset class, its price sources): HK names are moomoo only, on the HKEX session."""
+    if symbol in _pairs():
+        return "crypto", CRYPTO
+    return ("hk_equity", LIVE[:1]) if symbol.startswith("HK.") else ("us_equity", LIVE)
+
+
+def _closest(data: Path, plans: list[dict], status: dict, now: datetime, prices,
+             kept: dict) -> list:
     rows = []
     for p in plans:
         symbol = _norm(p["symbol"])
-        asset = "crypto" if symbol in pairs else (  # HK names: moomoo only, HKEX session
-            "hk_equity" if symbol.startswith("HK.") else "us_equity")
-        sources = {"crypto": CRYPTO, "hk_equity": ("moomoo",), "us_equity": EQUITY}[asset]
-        tick = _tick(data, symbol, now, prices)
+        asset, sources = _asset(symbol)
+        tick = _latest(_tick(data, symbol, now, prices), kept.get(symbol))
         price = _price(tick, sources, status, asset, now)
         v, lo, hi = price["value"], p["entry_lo"], p["entry_hi"]
         gap = max(lo - v, v - hi, 0.0) / v if v else None
         rows.append(((gap is None, gap or 0.0, p["id"]), {
             "plan_id": p["id"], "symbol": p["symbol"], "side": p["side"], "stop": p["stop"],
-            "entry": hi if p["side"] == "LONG" else lo, "target": p["target"], "price": price,
+            "entry": hi if p["side"] == "LONG" else lo, "target": p["target"],
+            "zone": {"lo": lo, "hi": hi}, "price": price,
             "rail": _rail(p["side"], p["stop"], lo, hi, p["target"], v),
         }))
     return [row for _, row in sorted(rows, key=lambda r: r[0])]
+
+
+def _watch(names: list[str], closest: list, status: dict, now: datetime, prices,
+           kept: dict) -> list:
+    """The first WATCH watchlist names not in closest, in the list's order. Never from the
+    tape: a scan for each name would take too long."""
+    near = {_norm(c["symbol"]) for c in closest}
+    out = []
+    for symbol in [s for s in names if s not in near][:WATCH]:
+        asset, sources = _asset(symbol)
+        row = kept.get(symbol)
+        tick = _latest((prices or {}).get(symbol), row)
+        price = _price(tick, sources, status, asset, now)
+        name = (row or {}).get("name") or ""
+        out.append({"symbol": symbol, "name": "" if BANNED.search(name) else name,
+                    "price": price, "change": _change(tick, row, price, asset, now)})
+    return out
+
+
+def _lists(data: Path, names: list[str]) -> str:
+    """Which of the owner's moomoo lists the followed names come from."""
+    groups = collectors.moomoo_list(data, "groups") or []
+    if len(groups) < 2:  # moomoo's own list of everything, or the only one
+        return "your moomoo watchlist."
+    used = [g["name"] for g in groups
+            if {r["symbol"] for r in g["symbols"] or []} & set(names)]
+    said = [n for n in used if not BANNED.search(n)][:3]
+    rest, unread = len(used) - len(said), sum(g["symbols"] is None for g in groups)
+    return (f"your moomoo lists {', '.join(said)}{f' and {rest} more' * (rest > 0)}." if said
+            else f"{len(used)} of your moomoo lists.") + f" {unread} not read yet." * (unread > 0)
+
+
+def _setup(data: Path, journal: Path, status: dict, ready: bool, names: list[str],
+           whose: str | None, refused: list[str], now: datetime) -> dict:
+    """What is set up and the one thing to do for each part that isn't, from what the core's
+    own files say (whether the service runs is the app's to know)."""
+    feed, opend, spent = status.get("moomoo"), None, False
+    try:
+        doc = json.loads((data / "state" / "moomoo_quota.json").read_bytes())
+        if feed and now - _ts(doc["ts"]) <= OPEND_FRESH:
+            opend, spent = doc["opend"], (doc.get("history") or {}).get("left") == 0
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    steps = []
+
+    def step(name: str, state: str, text: str, action: str | None = None) -> None:
+        steps.append({"id": name, "state": state, "text": text, "action": action})
+
+    if feed:
+        step("allowed", "done", "Powerhouse may read moomoo quotes.")
+    else:
+        step("allowed", "todo", "Powerhouse isn't allowed to read moomoo quotes yet.",
+             "Allow moomoo quotes.")
+    if opend == "up":
+        step("opend", "done", "OpenD is open and signed in.")
+    elif opend == "logged_out":
+        step("opend", "todo", "OpenD is open but signed out.", "Sign in to OpenD.")
+    elif feed and not opend:
+        step("opend", "working", "Looking for OpenD.")
+    else:
+        step("opend", "todo", "OpenD isn't open." if feed else "OpenD brings moomoo's quotes.",
+             "Open OpenD and sign in.")
+    up = opend == "up"
+    if up and feed["last_tick"] and not feed["blind"] and not feed.get("starting"):
+        step("quotes", "done", "moomoo prices are coming in." + (
+            f" This account has no {' or '.join(refused)} prices." if refused else ""))
+    elif up and feed["blind"]:
+        fix = feed.get("fix") or "open OpenD and sign in"
+        step("quotes", "todo", "moomoo prices stopped.", f"{fix[0].upper()}{fix[1:]}.")
+    else:
+        step("quotes", "working" if up else "todo", "Waiting for the first prices." if up else
+             "Prices start once OpenD is signed in.")
+    funds = {s for need in NEEDS.values() for s in need}
+    n, m = sum((data / DAILY / f"{s}.json").exists() for s in funds), len(funds)
+    step("history", "done" if n == m else "working" if up else "todo",
+         f"Daily history loaded: {n} of {m} market funds." + (
+             " OpenD's 7-day history allowance is used up, so the rest come as it frees up."
+             if spent and n < m else "") if n or up else
+         "Daily history loads once OpenD is signed in.")
+    step("posture", "done" if ready else "working" if up else "todo",
+         "Market posture is ready." if ready else "Market posture comes after the daily history.")
+    if names:
+        mine = whose == collectors.OWN
+        total = len(names) if mine else len(collectors.moomoo_list(data) or names)
+        some = f"the first {len(names)} of {total}" if total > len(names) else str(total)
+        step("watchlist", "done", f"Following {some} name{'s' * (total != 1)} from "
+             + ("watchlist.yaml." if mine else _lists(data, names)))
+    elif up and collectors.moomoo_list(data) is None:
+        step("watchlist", "working", "Reading your moomoo watchlist.")
+    else:
+        step("watchlist", "todo", "Your watchlist is empty.", "Add stocks to it in moomoo.")
+    if _rows(journal, "SELECT 1 FROM plans LIMIT 1"):
+        step("plan", "done", "Your first plan is written.")
+    else:
+        step("plan", "todo", "No plan yet. Its levels are yours to write.",
+             "Write your first plan.")
+    return {"done": all(s["state"] == "done" for s in steps), "steps": steps}
 
 
 def _feeds(data: Path, now: datetime) -> tuple[dict, float | None]:
@@ -312,11 +488,24 @@ def _last_tick(f: dict, lag: float | None) -> str:
 
 
 def _banner(status: dict, lag: float | None) -> str | None:
-    """One line for the banner and the tray, the same on every surface. Coarse ages (5m,
-    not 5m 12s), so neither the banner's live region nor the tray changes every second."""
-    said = [f"{LABEL.get(n, n)} · last tick {_last_tick(f, lag)}"
-            for n, f in status.items() if f["blind"]]
-    return "Blind · " + " · ".join(said) + " · timing calls off" if said else None
+    """One line for the banner and the tray, the same on every surface: what stopped and what
+    to do about it, or since when. Coarse ages (5m, not 5m 12s), so neither the banner's live
+    region nor the tray changes every second."""
+    fixes: dict[str, list[str]] = {}
+    said = []
+    for n, f in status.items():
+        if f["blind"] and f.get("fix"):
+            fixes.setdefault(f["fix"], []).append(LABEL.get(n, n))
+        elif f["blind"]:
+            said.append(f"{LABEL.get(n, n)} · last tick {_last_tick(f, lag)}")
+    said = [f"{', '.join(names)} stopped: {fix}" for fix, names in fixes.items()] + (
+        ["Blind · " + " · ".join(said)] if said else [])
+    return " · ".join(said) + " · timing calls off" if said else None
+
+
+def feed_state(f: dict) -> str:
+    return "blind" if f["blind"] else "idle" if f["idle"] else (
+        "starting" if f.get("starting") else "ok")
 
 
 def _mode(data: Path) -> dict:
@@ -368,16 +557,20 @@ def today(data_dir: Path, now: datetime, prices: dict | None = None) -> dict:
         ring = 1.0 if f["blind"] else 0.0 if f["idle"] or not f["limit_s"] else min(
             1.0, a / f["limit_s"])
         feeds.append({"feed": LABEL.get(name, name),
-                      "state": "blind" if f["blind"] else "idle" if f["idle"] else "ok",
+                      "state": feed_state(f),
                       "age": _last_tick(f, lag), "ring": round(ring, 3)})
     banner = _banner(status, lag)
     quiet = None
     if not needs and not blind:
-        quiet = "Nothing needs you" + (f" · all feeds checked {age(lag)} ago" if lag is not None
+        new = [f["feed"] for f in feeds if f["state"] == "starting"]
+        quiet = "Nothing needs you" + (f" · starting: {', '.join(new)}" if new else
+                                       f" · all feeds checked {age(lag)} ago" if lag is not None
                                        else "")
     mode = _mode(data)
     verdict, events = _verdict(journal, now), []
-    closest = _closest(data, plans, status, now, prices)
+    kept = _snapshots(data)
+    closest = _closest(data, plans, status, now, prices, kept["rows"])
+    names, whose = collectors.watched(data)
     return {
         "as_of": now.astimezone(UTC).isoformat(timespec="seconds"),
         "mode": mode,
@@ -385,6 +578,9 @@ def today(data_dir: Path, now: datetime, prices: dict | None = None) -> dict:
         "needs_you": needs,
         "since": {"items": since, "caught_up": True},  # no fold yet: the list holds all of it
         "closest": closest,
+        "watch": _watch(names, closest, status, now, prices, kept["rows"]),
+        "setup": _setup(data, journal, status, verdict["rule"] is not None, names, whose,
+                        kept["refused"], now),
         "events": events,  # no event calendar in the core yet
         "feeds": feeds,
         "blind": blind,

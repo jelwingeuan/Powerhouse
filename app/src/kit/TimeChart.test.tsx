@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { textWidth } from "./labels";
 import { selection } from "./selection";
 import { TimeChart } from "./TimeChart";
 import type { Analysis } from "./types";
@@ -160,4 +161,45 @@ test("a blind live tail is fogged; the points before it stay", async () => {
   expect(container.querySelector(".kit-tail.fog")!.textContent).toBe("blind");
   expect(container.querySelector<HTMLElement>(".kit-tail")!.style.left).toMatch(/12px\)$/); // at least 12 px wide
   expect(made[0].data[1]).toEqual([0.5, 0.52, 0.55, null, 0.58, 0.6, null]);
+});
+
+/** The chart with one value everywhere, on the first n days. */
+const priced = (n: number, v: number, over = {}) => ({ ...chart, series: [{ ...chart.series[0], unit: "", t: days.slice(0, n), v: days.slice(0, n).map((_, i) => v + i), flag: null, ...over }] });
+const room = (k: number) => (made[k] as unknown as { opts: { padding: number[] } }).opts.padding[1];
+
+test("the first date starts inside the plot, and no date is centred by CSS", async () => {
+  const { container } = render(<TimeChart analysis={a} chart={chart} />);
+  await waitFor(() => expect(made).toHaveLength(1));
+  expect(container.querySelector<HTMLElement>(".kit-xtick")!.style.left).toBe("0px");
+  const css = (await import("./kit.css?raw")).default;
+  expect(css.match(/\.kit-xtick \{[^}]*\}/)![0]).not.toContain("transform");
+});
+
+test("the right margin grows to hold a long price, and stays as it is for a short one", async () => {
+  render(<TimeChart analysis={a} chart={priced(7, 1_234_567.89)} />);
+  render(<TimeChart analysis={a} chart={priced(7, 61)} />);
+  await waitFor(() => expect(made).toHaveLength(2));
+  expect(room(0)).toBeGreaterThanOrEqual(6 + textWidth("1,234,567.89"));
+  expect(room(1)).toBe(56);
+});
+
+test("one single day has its place, date and value", async () => {
+  const { container } = render(<TimeChart analysis={a} chart={priced(1, 1_234_567.89)} />);
+  await waitFor(() => expect(made).toHaveLength(1));
+  const at = Date.UTC(2026, 10, 23) / 1000;
+  await waitFor(() => expect(made[0].setScale).toHaveBeenCalled());
+  const { min, max } = made[0].scales.x;
+  expect(min).toBeLessThan(at);
+  expect(max).toBeGreaterThan(at);
+  const dates = [...container.querySelectorAll<HTMLElement>(".kit-xtick")];
+  expect(dates.map((d) => d.textContent)).toEqual(["Mon 23 Nov"]);
+  expect(parseFloat(dates[0].style.left)).toBeGreaterThanOrEqual(0);
+});
+
+test("a count's labels are whole and none repeats", async () => {
+  const { container } = render(<TimeChart analysis={a} chart={priced(7, 7, { unit: "count", precision: 0, v: [7, 8, 7, 7, 8, 7, 7] })} height={96} />);
+  await waitFor(() => expect(made).toHaveLength(1));
+  made[0].scales.y = { min: 6.9, max: 8.1 };
+  fireEvent.focus(container.querySelector(".kit-time")!); // draw again
+  expect([...container.querySelectorAll(".kit-ytick")].map((t) => t.textContent)).toEqual(["7", "8"]);
 });

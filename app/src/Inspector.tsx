@@ -49,9 +49,9 @@ function Rows({ rows }: { rows: [string, string][] }) {
 }
 
 /**
- * The persistent inspector: the full record of whatever is selected (a marker, a point, an
- * alert row), with its source, as of, received, licence and record id. Opaque, because
- * numbers sit on it.
+ * The inspector: the full record of whatever is selected (a marker, a point, an alert row),
+ * with its source, as of, received, licence and record id. Closed until something is (shell.css).
+ * Opaque, because numbers sit on it.
  */
 export function Inspector() {
   const item = useInspected();
@@ -67,19 +67,20 @@ export function Inspector() {
     );
     return () => void (alive = false);
   }, [ref]);
-  const mod = document.documentElement.dataset.os === "windows" ? "Alt" : "⌥";
   return (
-    <aside className="inspector" role="complementary" aria-label="Inspector">
-      {item ? (
-        <section aria-live="polite">
-          <button type="button" className="kit-link close" onClick={() => inspector.show(null)}>
-            Close
-          </button>
-          <h2 className="label">{item.title}</h2>
+    <aside className="inspector" role="complementary" aria-label="Inspector" aria-live="polite">
+      {item && (
+        <>
+          <header>
+            <h2 className="section-title">{item.title}</h2>
+            <button type="button" className="kit-link" onClick={inspector.close}>
+              Close
+            </button>
+          </header>
           <Rows rows={item.rows} />
           {ref && (
             <>
-              <h2 className="label">Record</h2>
+              <h3>Record</h3>
               {rec?.rows ? (
                 <>
                   <Rows rows={rec.rows} />
@@ -88,11 +89,8 @@ export function Inspector() {
               ) : <p className="meta">{rec?.error ? `Record ${ref} not read: ${rec.error}` : `Reading ${ref}…`}</p>}
             </>
           )}
-        </section>
-      ) : (
-        <p className="meta">Select a marker, a point or a row to see its full record: source, as of, received and licence.</p>
+        </>
       )}
-      <p className="meta">Hold {mod} to show source and age beside every number.</p>
     </aside>
   );
 }

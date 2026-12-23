@@ -9,7 +9,7 @@ symbol, its reasoning the JSON {"plan", "version", "gates"}, with the symbol's q
 tape as its price input. A missing, failing or slow skill is a red gate with a plain reason,
 logged. Nothing here proposes an entry, exit or size of its own.
 
-rules.yaml: account_size and risk_pct (no default), earnings_days (5), and for the breaker
+rules.yaml: account_size in US dollars and risk_pct (no default), earnings_days (5), and for the breaker
 daily_loss_r (3) and cooldown_min (60). The breaker's weekly and monthly drawdown limits
 are its own defaults: which window the -4R drawdown limit means is not settled.
 
@@ -17,7 +17,7 @@ The desk's risk checks, opt-in: only when rules.yaml has a "desk:" block, each o
 gates (so the verdict counts them), ported from day-trader-skill's trader-risk. Units are
 exits.units() at the plan's worst entry edge (entry_hi for a long, entry_lo for a short). A
 rule left out of the block is not checked. A stop at or past the entry is one red units row.
-They run when the rule check does (08:30 New York and when plans.yaml changes), so daily
+They run when the rule check does (08:30 New York and when plans.yaml or rules.yaml changes), so daily
 loss, entries a day and pdt are as of that check, and say when.
   max loss        max_loss_usd: units x risk a unit at the stop; red when one unit risks more
   daily loss      max_daily_loss_usd: the at-stop losses of other plans' Took It entries
@@ -40,6 +40,7 @@ from pathlib import Path
 
 from powerhouse import entries, exits, skills
 from powerhouse.clock import NEW_YORK, add_trading_days, regular_hours
+from powerhouse.collectors import moomoo_lists
 from powerhouse.feeds import load_feeds
 from powerhouse.outcomes import quote
 
@@ -50,6 +51,9 @@ EARNINGS_LOOKBACK = 31  # tape days searched: the collector asks 30 days ahead
 THESES = Path("state") / "theses"  # trader-memory-core theses, which both skills read
 REGIME = {"new entries allowed": "NEW_ENTRY_ALLOWED", "cash priority": "CASH_PRIORITY"}
 CRYPTO = ("coinbase", "kraken")
+# account_size is US dollars, a Hong Kong plan's prices are HK dollars. The strong side of the
+# HKMA's 7.75 to 7.85 band: at most 1.3% fewer shares than the day's rate, never more.
+HKD_PER_USD = 7.75
 WINDOW_DAYS = 2  # an earnings_window record older than this covers nothing
 
 
@@ -94,13 +98,15 @@ def check_plan(plan: dict, ctx: dict) -> list[dict]:
     if not (account and risk_pct):
         sizing = _gate("sizing", False, "set account_size and risk_pct in rules.yaml")
     else:
-        one_r = float(account) * float(risk_pct) / 100
+        hk = plan["symbol"].startswith("HK.")
+        size = float(account) * HKD_PER_USD if hk else account
+        one_r = float(size) * float(risk_pct) / 100
         # The zone edge farthest from the stop: the larger worst case. position-sizer takes
         # long plans only, so a short goes in mirrored (its stop as the entry): same shares
         # and the same worst case.
         long = plan["side"] == "LONG"
         entry, stop = (plan["entry_hi"], plan["stop"]) if long else (plan["stop"], plan["entry_lo"])
-        r = skill("position-sizer", ["--account-size", str(account), "--entry", str(entry),
+        r = skill("position-sizer", ["--account-size", str(size), "--entry", str(entry),
                                      "--stop", str(stop), "--risk-pct", str(risk_pct)]
                   + (["--fractional", "--share-precision", "8"] if crypto else []))
         if not r["ok"]:
@@ -110,7 +116,8 @@ def check_plan(plan: dict, ctx: dict) -> list[dict]:
         else:
             shares, worst = r["data"]["final_recommended_shares"], r["data"]["final_risk_dollars"]
             sizing = _gate("sizing", True,
-                           f"{shares:g} sh · worst case {worst:,.2f} · {worst / one_r:.2f}R")
+                           f"{shares:g} sh · worst case {'HK$' if hk else ''}{worst:,.2f}"
+                           f" · {worst / one_r:.2f}R")
 
     breaker = None
     if not account:
@@ -173,8 +180,9 @@ def check_plan(plan: dict, ctx: dict) -> list[dict]:
     days = int(rules.get("earnings_days", EARNINGS_DAYS))
     earnings, record = _earnings(data, plan["symbol"], today, days)
     if record:
-        inputs.append({"source": f"finnhub {record['feed']}", "fetched_at": record["received_ts"],
-                       "as_of": record["source_ts"], "payload": record["payload"],
+        inputs.append({"source": f"{record['source']} {record['feed']}",
+                       "fetched_at": record["received_ts"], "as_of": record["source_ts"],
+                       "payload": record["payload"],
                        "licence": {k: record[k] for k in ("no_train", "purge_on_cancel")}})
 
     gates = [discipline, drawdown, earnings]
@@ -305,15 +313,21 @@ def _taken(journal, since: date) -> list[dict]:
 
 
 def _earnings(data: Path, symbol: str, today: date, days: int) -> tuple[dict, dict | None]:
-    """The earnings gate, and the tape record it used."""
+    """The earnings gate, and the record it used: Finnhub's on the tape, else moomoo's calendar."""
     if _crypto(symbol):
         return _gate("earnings", True, "no earnings: crypto"), None
     rec = _next_earnings(data, symbol, today)
+    other = None if rec else _calendar(data, symbol, today)
+    if other and other["feed"] == "earnings":
+        rec = other
     if rec is None:
         window = _window(data, today)
-        if window and symbol in window["payload"].get("symbols", []):
+        if not window or symbol not in window["payload"].get("symbols", []):
+            window = other
+        if window:
             to = date.fromisoformat(window["payload"]["to"])
-            return _gate("earnings", True, f"no report before {to:%a %d %b}"), window
+            whose = " in moomoo's calendar" if window is other else ""
+            return _gate("earnings", True, f"no report before {to:%a %d %b}{whose}"), window
         return _gate("earnings", False, "earnings date unknown"), None
     day = date.fromisoformat(rec["payload"]["date"])
     n = next((k for k in range(days + 1) if add_trading_days(today, k) >= day), None)
@@ -368,3 +382,25 @@ def _window(data: Path, today: date) -> dict | None:
         if found:
             return found
     return None
+
+
+def _calendar(data: Path, symbol: str, today: date) -> dict | None:
+    """moomoo's answer for the symbol, shaped like the tape's records: an earnings record with
+    its date, or the earnings_window it has no report in. None when the calendar is over
+    WINDOW_DAYS old, wasn't read, may have been cut short, or lists the symbol without a day."""
+    try:
+        cal = json.loads((data / moomoo_lists.EARNINGS).read_bytes())[
+            "HK" if symbol.startswith("HK.") else "US"]
+        if date.fromisoformat(cal["from"]) < today - timedelta(days=WINDOW_DAYS):
+            return None
+        on, licence = cal["dates"].get(symbol), load_feeds()["moomoo"]["licence"]
+        known = on is not None and on >= today.isoformat()
+        if not known and (not cal["whole"] or symbol in cal["undated"]):
+            return None
+        return {"source": "moomoo", "feed": "earnings" if known else "earnings_window",
+                "received_ts": cal["ts"], "source_ts": None,
+                "payload": {"symbol": symbol, "date": on} if known else
+                {"from": cal["from"], "to": cal["to"], "symbols": [symbol]},
+                **{k: licence[k] for k in ("no_train", "purge_on_cancel")}}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None

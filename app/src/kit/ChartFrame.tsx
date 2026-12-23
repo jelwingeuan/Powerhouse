@@ -167,7 +167,7 @@ export function ChartFrame({
         {!blank && caption}
         <span className="kit-acts">
           {!blank && (
-            <Button className="kit-link" onPress={() => setAsTable(!asTable)}>
+            <Button className="kit-link" aria-label={`${asTable ? "Show as chart" : "Show as table"}, ${chart.title}`} onPress={() => setAsTable(!asTable)}>
               {asTable ? "Show as chart" : "Show as table"}
             </Button>
           )}

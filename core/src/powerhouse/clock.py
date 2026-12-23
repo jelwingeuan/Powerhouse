@@ -107,6 +107,18 @@ def regular_hours(day: date, market: str = "XNYS") -> tuple[datetime, datetime] 
     return None
 
 
+def closes(frm: date, to: date, market: str = "XNYS") -> dict[date, datetime]:
+    """regular_hours()'s close of each session from frm to to, the calendar read once."""
+    schedule = _calendar(market).schedule(frm, to)
+    out = {label.date(): ts.to_pydatetime() for label, ts in schedule["market_close"].items()}
+    for day, override in _overrides(market).items():
+        if override == "closed":
+            out.pop(day, None)
+        elif day in out and "market_close" in override:
+            out[day] = datetime.combine(day, override["market_close"], _calendar(market).tz)
+    return out
+
+
 def end_of_day(day: date, market: str = "XNYS") -> datetime | None:
     """When day's end-of-day sheet is due: 15 minutes after its close (16:15 ET, 13:15 ET on
     a half day, or overrides.yaml's close); None when the market is closed that day."""

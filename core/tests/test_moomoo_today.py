@@ -1,11 +1,12 @@
-"""moomoo prices on Today, quotes and intraday bars: HK names by the HKEX session, US names
-with Finnhub first."""
+"""moomoo prices on Today, quotes and intraday bars: HK names by the HKEX session, a live US
+price from moomoo first, a US day's bars from Finnhub first."""
 
 import contextlib
 import json
 from datetime import UTC, datetime, timedelta
 
-from powerhouse import intraday, render
+from powerhouse import collectors, intraday, render
+from powerhouse.collectors import moomoo
 from powerhouse.journal import Journal
 from powerhouse.outcomes import quote
 from powerhouse.tape import Tape
@@ -58,7 +59,7 @@ def test_an_hk_plan_reads_moomoo_on_the_hkex_session_while_finnhub_is_blind(tmp_
         402.4, "402.40", "moomoo", False, False)
     assert p["ring"] == 0.1  # the session is open: the age counts
     lunch = price(tmp_path, HK_LUNCH)
-    assert (lunch["value"], lunch["age"], lunch["ring"]) == (402.4, "close · Tue", 0.0)
+    assert (lunch["value"], lunch["age"], lunch["ring"]) == (402.4, "last 09:59 · Tue", 0.0)
     feeds(tmp_path, HK_OPEN, finnhub=False, moomoo=True)
     assert price(tmp_path, HK_OPEN)["text"] == "feed blind"
 
@@ -81,39 +82,117 @@ def rec(source: str, symbol: str, at: datetime, price: float) -> dict:
             "payload": {field: price}}
 
 
-def test_the_listener_keeps_finnhub_first_and_each_market_s_session():
+def test_the_listener_keeps_each_market_s_session():
     prices = render.Prices()
     prices(rec("moomoo", "AAPL", US_OPEN - timedelta(hours=2), 9.0))  # pre-market: dropped
     assert "AAPL" not in prices
-    prices(rec("moomoo", "AAPL", US_OPEN, 10.0))  # none stored: it fills
-    prices(rec("finnhub", "AAPL", US_OPEN + timedelta(seconds=1), 11.0))
-    prices(rec("moomoo", "AAPL", US_OPEN + timedelta(seconds=2), 12.0))  # never over Finnhub
-    assert prices["AAPL"][::2] == (11.0, "finnhub")
     prices(rec("moomoo", "HK.00700", HK_OPEN, 400.0))
     prices(rec("moomoo", "HK.00700", HK_LUNCH, 401.0))  # the lunch break: dropped
     prices(rec("moomoo", "HK.00700", HK_OPEN + timedelta(seconds=30), 402.0))
     assert prices["HK.00700"][::2] == (402.0, "moomoo")
 
 
-def test_a_newer_day_of_moomoo_replaces_an_old_finnhub_price():
+def test_a_us_price_is_moomoos_while_fresh_and_finnhubs_while_it_is_not():
     prices = render.Prices()
-    prices(rec("finnhub", "AAPL", US_OPEN - timedelta(days=1), 11.0))  # Finnhub went quiet
-    prices(rec("moomoo", "AAPL", US_OPEN, 12.0))
-    assert prices["AAPL"][::2] == (12.0, "moomoo")
+
+    def after(source: str, seconds: int, price: float) -> tuple:
+        prices(rec(source, "AAPL", US_OPEN + timedelta(seconds=seconds), price))
+        return prices["AAPL"][::2]
+
+    assert after("finnhub", 0, 10.0) == (10.0, "finnhub")  # nothing from moomoo yet
+    assert after("moomoo", 1, 11.0) == (11.0, "moomoo")
+    assert after("finnhub", 40, 12.0) == (11.0, "moomoo")  # moomoo is still fresh
+    assert after("finnhub", 61, 12.0) == (11.0, "moomoo")
+    assert after("finnhub", 62, 13.0) == (13.0, "finnhub")  # OpenD went quiet: the backup
+    assert after("finnhub", 90, 14.0) == (14.0, "finnhub")
+    assert after("moomoo", 29, 11.5) == (14.0, "finnhub")  # an old one doesn't win it back
+    assert after("moomoo", 91, 15.0) == (15.0, "moomoo")  # OpenD is back
 
 
-def test_tape_reads_take_finnhub_first_and_session_filter_moomoo(tmp_path):
+def test_the_tape_is_read_in_the_same_order(tmp_path):
     tape = Tape(tmp_path)
-    trade(tape, "AAPL", US_OPEN - timedelta(seconds=10), 11.0)
-    snap(tape, "AAPL", US_OPEN - timedelta(seconds=5), 12.0)  # newer, but Finnhub first
+    snap(tape, "AAPL", US_OPEN - timedelta(seconds=40), 11.0)
+    trade(tape, "AAPL", US_OPEN - timedelta(seconds=5), 12.0)
+    snap(tape, "MSFT", US_OPEN - timedelta(seconds=90), 21.0)
+    trade(tape, "MSFT", US_OPEN - timedelta(seconds=5), 22.0)
     snap(tape, "HK.00700", HK_OPEN, 400.0)
     snap(tape, "HK.00700", HK_LUNCH, 401.0)  # the lunch break: not a session price
     tape.close()
-    tick = render._tick(tmp_path, "AAPL", US_OPEN, None)
-    assert (tick[0], tick[2]) == (11.0, "finnhub")
-    assert quote(tmp_path, "AAPL", US_OPEN)["payload"]["price"] == 11.0
-    assert quote(tmp_path, "HK.00700", US_OPEN)["payload"]["price"] == 400.0
+    assert render._tick(tmp_path, "AAPL", US_OPEN, None)[::2] == (11.0, "moomoo")
+    assert render._tick(tmp_path, "MSFT", US_OPEN, None)[::2] == (22.0, "finnhub")
     assert render._tick(tmp_path, "HK.00700", US_OPEN, None)[0] == 400.0
+    assert quote(tmp_path, "HK.00700", US_OPEN)["payload"]["price"] == 400.0
+
+
+def kept(data, now: datetime, refused=(), **rows) -> None:
+    """cache/moomoo/last.json; rows: SYMBOL=(price, prev_close, its last trade's time)."""
+    collectors.write_json(data / moomoo.LAST, {
+        "ts": now.isoformat(), "refused": list(refused), "rows": {
+            s.replace("_", "."): {"price": p, "prev_close": prev, "ts": ts.isoformat(),
+                                  "seen": now.isoformat(), "name": f"{s} Inc"}
+            for s, (p, prev, ts) in rows.items()}})
+
+
+def watch(data, now, *names) -> list:
+    (data / "watchlist.yaml").write_text(json.dumps(names))
+    return render.today(data, now)["watch"]
+
+
+def test_with_the_markets_shut_the_last_price_shows_with_its_time(tmp_path):
+    saturday = datetime(2026, 12, 5, 15, tzinfo=UTC)
+    # Prints after each close: HK's closing auction, New York's late prints. OpenD is shut now.
+    kept(tmp_path, datetime(2026, 12, 4, 22, tzinfo=UTC),
+         HK_00700=(402.4, 400.0, datetime(2026, 12, 4, 8, 8, tzinfo=UTC)),
+         AAPL=(250.0, 255.0, datetime(2026, 12, 4, 21, 0, 2, tzinfo=UTC)))
+    feeds(tmp_path, saturday, moomoo=True)
+    plan(tmp_path, "HK.00700")
+    p = price(tmp_path, saturday)
+    assert (p["value"], p["text"], p["age"], p["blind"]) == (402.4, "402.40", "close · Fri", False)
+    (us,) = watch(tmp_path, saturday, "AAPL", "HK.00700")  # HK.00700 is in closest
+    assert (us["symbol"], us["name"], us["price"]["text"], us["price"]["age"]) == (
+        "AAPL", "AAPL Inc", "250.00", "close · Fri")
+    assert us["change"] == {"value": -1.96, "text": "−1.96%", "of": "previous close"}
+
+
+def test_a_shut_market_says_when_a_price_is_not_the_close(tmp_path):
+    morning = datetime(2026, 12, 7, 12, tzinfo=UTC)  # Monday 07:00 in New York
+    ten = datetime(2026, 12, 4, 15, 2, tzinfo=UTC)
+    kept(tmp_path, ten, AAPL=(250.0, 255.0, ten),  # OpenD was closed at 10:02 on Friday
+         OLD=(3.0, 2.0, datetime(2026, 11, 20, 20, tzinfo=UTC)))
+    assert [w["price"]["age"] for w in watch(tmp_path, morning, "AAPL", "OLD")] == [
+        "last 10:02 · Fri", "close · 20 Nov"]
+    kept(tmp_path, morning, AAPL=(250.0, 255.0, morning - timedelta(minutes=1)),
+         NEXT=(250.0, 250.0, morning - timedelta(minutes=1)))
+    a, b = watch(tmp_path, morning, "AAPL", "NEXT")
+    assert a["price"]["age"] == "close · Fri"  # a pre-market poll still gives Friday's close
+    assert a["change"]["text"] == "−1.96%"
+    assert b["change"] is None  # the previous close moved on already: nothing to compare
+
+
+def test_a_quiet_name_opend_keeps_confirming_is_not_stale(tmp_path):
+    def at(trade_age: int, seen_age: int) -> dict:
+        kept(tmp_path, US_OPEN - timedelta(seconds=seen_age),
+             AAPL=(250.0, 249.0, US_OPEN - timedelta(seconds=trade_age)))
+        (row,) = watch(tmp_path, US_OPEN, "AAPL")
+        return row
+
+    row = at(300, 15)
+    assert (row["price"]["value"], row["price"]["age"], row["price"]["ring"]) == (250.0, "5m", 0.25)
+    assert row["change"]["text"] == "+0.40%"
+    for row in (at(300, 61), at(901, 15)):  # OpenD stopped confirming, or it's too old anyway
+        assert (row["price"]["value"], row["price"]["stale"], row["change"]) == (None, True, None)
+
+
+def test_watch_holds_twelve_names_and_no_banned_word(tmp_path):
+    names = [f"A{k}" for k in range(14)]
+    kept(tmp_path, US_OPEN, A0=(5.0, 5.0, US_OPEN), A1=(5.0, None, US_OPEN))
+    doc = json.loads((tmp_path / moomoo.LAST).read_bytes())
+    doc["rows"]["A0"]["name"] = "The Trade Desk"
+    collectors.write_json(tmp_path / moomoo.LAST, doc)
+    rows = watch(tmp_path, US_OPEN, *names)
+    assert [r["symbol"] for r in rows] == names[:render.WATCH]
+    assert (rows[0]["name"], rows[0]["change"]["text"], rows[1]["change"]) == ("", "0.00%", None)
+    assert rows[2]["price"]["text"] == "no price source" and rows[2]["change"] is None
 
 
 def test_hk_five_minute_bars_skip_the_lunch_break_and_split_by_hong_kong_day(tmp_path):

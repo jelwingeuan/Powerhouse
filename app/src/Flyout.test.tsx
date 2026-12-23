@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ack, openMain, quit, safer } from "./core";
 import { Flyout } from "./Flyout";
@@ -62,9 +62,16 @@ test("the P0's Acknowledge, Open, Full Stop and Quit each take one press", async
 test("with no core it still offers Full Stop, and says why it failed", async () => {
   vi.mocked(safer).mockRejectedValue("core not reachable");
   render(<Flyout model={null} />);
-  expect(screen.getByRole("status").textContent).toBe("◌ Blind · core not reachable");
+  expect(screen.getByRole("alert").textContent).toContain("isn't answering");
   fireEvent.click(screen.getByRole("button", { name: "Full Stop" }));
-  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Full Stop failed: core not reachable"));
+  expect(await screen.findByText("Full Stop failed: core not reachable")).toBeTruthy();
+});
+
+test("a stopped moomoo feed is said in the core's words, with no button: OpenD opens from the main window", () => {
+  const banner = "moomoo stopped: sign in to OpenD again · timing calls off";
+  render(<Flyout model={{ ...goldens["./contracts/today.quiet.json"], banner }} />);
+  expect(screen.getByRole("status").textContent).toBe(`◌ ${banner}`);
+  expect(screen.queryByRole("button", { name: "Open OpenD" })).toBeNull();
 });
 
 test("Escape closes it, like a menu", () => {

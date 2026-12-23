@@ -1,0 +1,80 @@
+/* The rail (kit/Rail.tsx), on the tokens in kit.css. A row that changes its ground on hover sets
+   --content too: the marker's ring, the hollow zone and the words sit on it. */
+.price-rail { position: relative; display: block; width: 100%; min-width: 0; font-size: var(--body); line-height: 20px; color: var(--ink-2); }
+.price-rail svg.dial, .price-rail .hand { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.price-rail b { color: var(--ink); }
+.price-rail .open { mask: linear-gradient(90deg, #000 56%, transparent); }
+
+.price-rail .bed { fill: var(--bed); stroke: var(--hairline); }
+.price-rail .run, .price-rail .mark { stroke: var(--mark); }
+.price-rail.plan .run { stroke: none; }
+.price-rail .mark { fill: none; }
+.price-rail.approach:not(.s) .fog { filter: blur(3px); }
+.price-rail .gone { stroke: var(--content); }
+.price-rail .zone { fill: var(--zone); }
+.price-rail .edge { stroke: var(--zone-edge); stroke-width: 1.5; }
+.price-rail .zone.off { fill: var(--content); stroke: var(--mark); stroke-width: 1.5; } /* blocked, past an end, or no price to light it */
+.price-rail.approach .zone.off { fill: var(--zone); stroke: none; } /* a white box would look like the thumb of a slider: only its edges go grey */
+.price-rail .edge.off { stroke: var(--mark); }
+.price-rail .near { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+.price-rail .stop { stroke: var(--post); stroke-width: 3; }
+.price-rail .target { stroke: var(--post-2); stroke-width: 1.5; }
+.price-rail.approach .stop { stroke-width: 5; stroke-linecap: round; }
+.price-rail.approach .target { stroke-width: 2; stroke-linecap: round; }
+.price-rail.approach.s .stop, .price-rail.upright .stop { stroke-width: 4; }
+.price-rail .still { fill: var(--lit); }
+
+/* The marker: as long as the rail, so only a transform moves it, and only it moves. It is drawn at the
+   end of its box, which starts a whole length before the rail: so the box never ends past the rail's
+   end, where it would make the page scroll sideways. */
+.price-rail .hand { left: -100%; pointer-events: none; }
+.price-rail.upright .hand { left: 0; top: -100%; }
+.price-rail .stem { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.price-rail .disc { fill: var(--accent); stroke: var(--content); stroke-width: 2; }
+.price-rail .halo { fill: var(--halo); }
+.price-rail .jewel { fill: #fff; }
+.price-rail .breach .stem { stroke: var(--critical); }
+.price-rail .breach .disc { fill: var(--critical); }
+.price-rail .done .stem, .price-rail .record .stem { stroke: var(--ink); }
+.price-rail .done .disc { fill: var(--ink); }
+.price-rail .past .jewel { fill: var(--content); }
+.price-rail .record .disc { fill: var(--content); stroke: var(--ink); stroke-width: 2.5; }
+/* The core is away, so no price is live: nothing blue on the rail. */
+.held .price-rail { --accent: var(--mark); --lit: var(--mark); --zone-edge: var(--mark); --halo: transparent; --bloom: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  .price-rail .hand { transition: transform 300ms var(--ease-spring); }
+}
+
+.price-rail .flag, .price-rail .lab { position: absolute; display: flex; white-space: nowrap; background: var(--content); }
+.price-rail .flag { align-items: baseline; gap: 8px; top: 0; }
+.price-rail .flag.flip { flex-direction: row-reverse; }
+.price-rail .flag b { font-size: 15px; font-weight: 600; letter-spacing: -0.005em; }
+.price-rail .flag.big { align-items: center; gap: 12px; }
+.price-rail .flag.big b { font-size: var(--t-price); line-height: 32px; letter-spacing: -0.02em; }
+.price-rail.plan.m .flag.none b { font-size: inherit; font-weight: 400; }
+.price-rail.l .flag { top: 8px; }
+.price-rail .from { display: inline-flex; align-items: center; gap: 5px; font-size: var(--meta); line-height: 16px; }
+.price-rail .flag .breach { color: var(--critical); }
+.price-rail .lab { gap: 4px; }
+.price-rail .lab b { font-weight: 500; }
+.price-rail.plan .lab { flex-direction: row-reverse; justify-content: flex-end; }
+.price-rail.plan .lab.target { justify-content: flex-start; }
+.price-rail.plan .lab.entry { justify-content: center; }
+.price-rail.approach .lab { flex-direction: column; gap: 0; line-height: 18px; }
+.price-rail.approach .lab.end { align-items: end; }
+.price-rail.approach .lab.target:not(.end) { align-items: center; }
+
+.price-scale { position: relative; display: block; height: 20px; font-size: var(--body); line-height: 20px; color: var(--ink-2); }
+.price-scale > * { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.price-scale b { font-weight: 600; color: var(--ink); }
+
+/* Contrast themes: the tokens are the system's already; a lit zone still has to look lit. */
+@media (forced-colors: active) {
+  .price-rail.plan .run { stroke: CanvasText; }
+  .price-rail .zone:not(.off) { fill: Highlight; }
+  .price-rail.approach .zone.off { stroke: CanvasText; } /* it has no blue there */
+  .price-rail .jewel { fill: Canvas; }
+}
+@media (prefers-contrast: more) {
+  .price-rail.plan .run { stroke: var(--mark); }
+}

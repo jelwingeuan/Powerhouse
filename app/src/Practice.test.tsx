@@ -89,7 +89,7 @@ test("a resumed session replays from its last fill; Next bar and Next 5 bars onl
 
 test("the chart shows as a table with Source and Age per bar, and nothing past the clock", async () => {
   await resume();
-  fireEvent.click(screen.getByRole("button", { name: "Show as table" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Show as table/ }));
   const table = screen.getByRole("table");
   const head = within(table).getAllByRole("columnheader").map((h) => h.textContent);
   expect(head).toEqual(["When", "Series", "Value", "Source", "Age"]);

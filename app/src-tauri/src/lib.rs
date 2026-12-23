@@ -1,6 +1,8 @@
 mod chrome;
 mod flyout;
 mod opend;
+mod plans;
+mod risk;
 mod tray;
 
 use std::io::{Read, Write};
@@ -669,6 +671,11 @@ pub fn run() {
             opend::opend_open,
             opend::opend_autostart,
             opend::opend_download_page,
+            plans::plan_read,
+            plans::plan_save,
+            plans::plan_remove,
+            risk::risk_read,
+            risk::risk_save,
             open_main,
             quit,
             tray::tray_update

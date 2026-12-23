@@ -47,7 +47,7 @@ function asTable(a: Analysis, chart: Chart) {
       <svg />
     </ChartFrame>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Show as table" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Show as table/ }));
   return screen.getByRole("table");
 }
 

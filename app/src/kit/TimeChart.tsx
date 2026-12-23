@@ -1,19 +1,34 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type uPlot from "uplot";
-import { ticks } from "d3-array";
 import { MIN_N, valueText } from "./ChartFrame";
 import { fmt, ringFill, toSec, when } from "./format";
-import { tailEnd, tailOf, TailOverlay } from "./overlays";
+import { textWidth, xLabels, yTicks } from "./labels";
+import { barOf, tailEnd, tailOf, TailOverlay } from "./overlays";
 import { pointAge, pointSource, said, Tip, type TipRow } from "./Provenance";
 import { Ring } from "./Ring";
-import { linear } from "./scale";
 import { selection, useSelection, type Selection } from "./selection";
 import { onTokens, tokens } from "./tokens";
 import { FLAG, type Analysis, type Chart } from "./types";
 import "./kit.css";
 
 export const PAD = { top: 10, right: 56, bottom: 22 }; // y labels on the right, x labels below
+
+/** The room right of the plot that y labels need: the widest value, in the series or at an end
+ *  of a fixed y domain. Charts stacked on one time axis pass the widest of theirs as `right`. */
+export function yRoom(chart: Chart, y: number[] = []): number {
+  const s = chart.series[0];
+  const w = (vs: unknown[]) => Math.max(0, ...vs.map((v) => (typeof v === "number" ? textWidth(fmt(v, s.unit, s.precision)) : 0)));
+  return Math.max(PAD.right, 6 + Math.max(w(y), ...chart.series.map((q) => w([...(q.c ?? q.v ?? []), ...(q.h ?? []), ...(q.l ?? [])]))));
+}
+
+/** The whole x span: the data, out to `from` and `to`; one lone point gets a bar's width, so it has a place. */
+export function spanOf(chart: Chart, xs: number[], from?: number, to?: number): [number, number] {
+  const lo = Math.min(xs[0], from ?? Infinity);
+  const hi = Math.max(xs[xs.length - 1], to ?? -Infinity);
+  const half = lo === hi ? (barOf(chart) || 86400) / 2 : 0;
+  return [lo - half, hi + half];
+}
 
 /** The series on one x (epoch seconds): each value where the point is ok and its group n 30 or more, else a gap. */
 function align(chart: Chart) {
@@ -54,7 +69,7 @@ const nearest = (xs: number[], v: number) => {
  * leaving clears. Only keyboard moves are read aloud. A click without a drag picks the
  * nearest point (onPick). Optional: a fixed y domain, an x start or end past the data (`from`,
  * `to`: a plan's expiry, or lanes on one shared axis), a wider right margin, no x labels
- * (`xAxis`, for all but the bottom lane), DOM children drawn over the plot area, and `alone`:
+ * or the days to label when they aren't its own (`xAxis`, for lanes), DOM children drawn over the plot area, and `alone`:
  * a cursor and zoom of its own, for a chart on another clock (a replay's minutes beside daily bars).
  */
 export function TimeChart({
@@ -65,7 +80,7 @@ export function TimeChart({
   from,
   to,
   xAxis = true,
-  right = PAD.right,
+  right: room = PAD.right,
   onPick,
   alone = false,
   children,
@@ -76,7 +91,7 @@ export function TimeChart({
   y?: [number, number];
   from?: number;
   to?: number;
-  xAxis?: boolean;
+  xAxis?: boolean | number[];
   right?: number;
   onPick?: (x: number) => void;
   alone?: boolean;
@@ -93,6 +108,7 @@ export function TimeChart({
   const put = (p: Partial<Selection>) => (alone ? setOwn((o) => ({ ...o, ...p })) : selection.set(p));
   const { series, xs, ys, index, ranges } = useMemo(() => align(chart), [chart]);
   const tail = tailOf(chart);
+  const right = useMemo(() => Math.max(room, yRoom(chart, yDomain)), [chart, room, yDomain?.[0], yDomain?.[1]]);
 
   useEffect(() => {
     let dead = false;
@@ -158,7 +174,7 @@ export function TimeChart({
     };
   }, [series, xs, ys, ranges, height, right, yDomain?.[0], yDomain?.[1]]);
 
-  const full: [number, number] = [Math.min(xs[0], from ?? Infinity), Math.max(xs[xs.length - 1], to ?? -Infinity)];
+  const full = spanOf(chart, xs, from, to);
   // The shared range is the zoom.
   useEffect(() => {
     if (u && xs.length) u.setScale("x", range ? { min: range[0], max: range[1] } : { min: full[0], max: full[1] });
@@ -166,9 +182,10 @@ export function TimeChart({
 
   const [lo, hi] = range ?? full;
   const visible = xs.map((_, i) => i).filter((i) => xs[i] >= lo && xs[i] <= hi);
+  const dated = Array.isArray(xAxis) ? xAxis.filter((x) => x >= lo && x <= hi) : visible.map((k) => xs[k]);
   const i = cursor === null || !xs.length ? -1 : nearest(xs, cursor);
-  const width = u ? u.over.clientWidth || 1 : 1;
   const px = (v: number) => (u ? u.valToPos(v, "x") : 0);
+  const width = u?.over.clientWidth || px(hi) || 1;
   const pick = (clientX: number, el: HTMLElement) => u!.posToVal(clientX - el.getBoundingClientRect().left, "x");
 
   const setRange = (a: number, b: number) => {
@@ -220,7 +237,6 @@ export function TimeChart({
     setDrag(null);
   };
 
-  const y = u ? linear([u.scales.y.min ?? 0, u.scales.y.max ?? 1], [0, 1]) : null;
   const first = series[0];
   let lastOk = first ? xs.length - 1 : -1; // the latest value carries the ring
   while (lastOk >= 0 && ys[0][lastOk] === null) lastOk--;
@@ -255,17 +271,15 @@ export function TimeChart({
             onDoubleClick={() => put({ range: null })}
           >
             {/* a short lane gets fewer labels, so none collide */}
-            {y?.ticks(Math.max(2, Math.min(4, Math.floor(height / 40)))).map((v) => (
+            {yTicks([u.scales.y.min ?? 0, u.scales.y.max ?? 1], height, first?.precision).map((v) => (
               <span key={v} className="kit-ytick meta" style={{ top: u.valToPos(v, "y") }}>
                 {fmt(v, first?.unit, first?.precision)}
               </span>
             ))}
-            {(xAxis && visible.length ? ticks(0, visible.length - 1, 5) : [])
-              .filter(Number.isInteger)
-              .map((k) => xs[visible[k]])
-              .map((x) => (
-                <span key={x} className="kit-xtick meta" style={{ left: px(x) }}>
-                  {when(x, chart.x?.kind, analysis.tz)}
+            {xAxis &&
+              xLabels(dated.length, (k) => ({ x: px(dated[k]), text: when(dated[k], chart.x?.kind, analysis.tz) }), [0, width + right]).map((l) => (
+                <span key={l.key} className="kit-xtick meta" style={{ left: l.left }}>
+                  {l.text}
                 </span>
               ))}
             {tail && (

@@ -9,6 +9,7 @@
 .mk-lane { margin-top: 10px; }
 .mk-lane-label { font-size: var(--meta); font-weight: 400; color: var(--ink-2); margin: 0 0 2px; }
 .mk-lane-label .strong { font-weight: 600; color: var(--ink); }
+.mk-gap { position: absolute; left: 0; top: 50%; transform: translateY(-50%); text-align: center; pointer-events: none; }
 .mk-marks { margin-top: 26px; }
 
 .mk-scroll { overflow-x: auto; margin-top: 8px; }

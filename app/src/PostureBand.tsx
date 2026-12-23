@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import { ChartFrame } from "./kit/ChartFrame";
 import { dir, fmt, ringFill, toSec, when } from "./kit/format";
-import { tailOf, TailOverlay } from "./kit/overlays";
+import { pastSaid, tailOf, TailOverlay } from "./kit/overlays";
 import { pointAge, pointSource, said, Tip, Value, type TipRow } from "./kit/Provenance";
 import { Ring } from "./kit/Ring";
 import { linear } from "./kit/scale";
@@ -15,6 +15,15 @@ const TOP = 20;
 const BASE = H - 1;
 const DAY = 86400;
 const LABEL = "Posture";
+
+/** The band's words, as both looks show them: the verdict is the headline, so it repeats no finding. What it says is
+ *  which sessions were worked out from past prices, or its state when it's partial, stale or blind. */
+export function framed(chart: Chart): Chart {
+  if (chart.state === "empty") return chart;
+  const past = pastSaid(chart);
+  if (past && chart.state === "partial") return { ...chart, headline: null, state: "ok", state_text: past };
+  return { ...chart, headline: null, state_text: chart.state === "ok" ? null : chart.state_text };
+}
 
 /** The last index whose time is at or before `v`, or −1. */
 const atOrBefore = (t: number[], v: number) => {
@@ -32,9 +41,8 @@ export function PostureBand({ today }: { today: TodayModel }) {
   const got = usePosture(today);
   const chart = got && "data" in got ? got.data.charts?.find((c) => c.id === "posture.ceiling") : undefined;
   if (got && "data" in got && chart) {
-    const framed = chart.state === "empty" ? chart : { ...chart, headline: null, state_text: chart.state === "ok" ? null : chart.state_text };
     return (
-      <ChartFrame analysis={got.data} chart={framed} caption={<Flips a={got.data} chart={chart} />} explain={false}>
+      <ChartFrame analysis={got.data} chart={framed(chart)} caption={<Flips a={got.data} chart={chart} />} explain={false}>
         <Band a={got.data} chart={chart} />
       </ChartFrame>
     );
@@ -42,7 +50,7 @@ export function PostureBand({ today }: { today: TodayModel }) {
   return (
     <section className="kit-frame">
       <h2 className="label">{LABEL}</h2>
-      <p className="kit-blank">{got ? `not shown · ${"error" in got ? got.error : "no posture chart"}` : ""}</p>
+      <p className="kit-blank">{!got ? "" : "error" in got && got.error === "core not reachable" ? "Waiting for the background service…" : `not shown · ${"error" in got ? got.error : "no posture chart"}`}</p>
     </section>
   );
 }
@@ -63,14 +71,16 @@ function Band({ a, chart }: { a: Analysis; chart: Chart }) {
   const value = (i: number) => s.v?.[i];
   const shown = (i: number) => i < before && (s.flag?.[i] ?? FLAG.ok) === FLAG.ok && typeof value(i) === "number";
 
-  // Each value holds until the next point, the tail or the right edge.
-  let line = "";
-  let area = "";
+  // Each value holds until the next point, the tail or the right edge. What was worked out from
+  // past prices has marks of its own, which the live calls carry on from.
+  const [past, live] = [{ line: "", area: "" }, { line: "", area: "" }];
   for (let i = 0; i < before; i++) {
     if (!shown(i)) continue;
     const [x0, x1, yy] = [x(t[i]), x(Math.min(t[i + 1] ?? end, end)), y(value(i) as number)];
-    line += i > 0 && shown(i - 1) ? `V${yy}H${x1}` : `M${x0} ${yy}H${x1}`;
-    area += `M${x0} ${BASE}V${yy}H${x1}V${BASE}Z`;
+    const marks = s.past?.[i] ? past : live;
+    const from = i > 0 && shown(i - 1) ? (value(i - 1) as number) : null;
+    marks.line += from === null ? `M${x0} ${yy}H${x1}` : `${!!s.past?.[i - 1] === !!s.past?.[i] ? "" : `M${x0} ${y(from)}`}V${yy}H${x1}`;
+    marks.area += `M${x0} ${BASE}V${yy}H${x1}V${BASE}Z`;
   }
   const latest = before - 1;
   const src = a.sources[s?.src ?? ""];
@@ -128,12 +138,14 @@ function Band({ a, chart }: { a: Analysis; chart: Chart }) {
           {heard}
         </p>
         <svg viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" aria-hidden="true">
-          <path className="kit-area" d={area} />
+          {past.area && <path className="kit-area past" d={past.area} />}
+          <path className="kit-area" d={live.area} />
           {flips.map((m) => (
             <line key={m.ref} className="kit-rule" x1={x(toSec(m.t))} x2={x(toSec(m.t))} y1={TOP - 4} y2={BASE} />
           ))}
           <line className="kit-base" x1={0} x2={100} y1={BASE} y2={BASE} />
-          <path className="kit-line" d={line} />
+          {past.line && <path className="kit-line past" d={past.line} />}
+          <path className="kit-line live" d={live.line} />
           {index >= 0 && <line className="kit-cursor" x1={x(t[index])} x2={x(t[index])} y1={TOP - 4} y2={BASE} />}
         </svg>
         {segments.map(({ at, w, i }) => (

@@ -15,7 +15,7 @@ import pytest
 
 from powerhouse import analysis
 from powerhouse.clock import NEW_YORK, add_trading_days
-from powerhouse.collectors import monty
+from powerhouse.collectors import monty, moomoo_history, moomoo_lists
 from powerhouse.feeds import load_feeds
 from powerhouse.health import Health
 from powerhouse.journal import Journal
@@ -254,8 +254,7 @@ def test_regular_states_its_findings():
     board, sectors, corr, events = m["charts"]
     assert board["headline"].startswith("Breadth index ")
     assert "distribution day" in board["headline"] and "BTC " in board["headline"]
-    assert board["state"] == "partial"
-    assert board["state_text"] == "Follow-through state: " + analysis.FTD_OFF
+    assert board["state"] == "ok" and board["state_text"] is None
     assert m["sources"]["breadth_csv"]["licence"] == {
         "personal_ok": True, "no_train": True, "purge_on_cancel": False}
     assert m["sources"]["crypto_regime"]["label"] == "computed by Powerhouse from your tape"
@@ -274,7 +273,8 @@ def test_regular_states_its_findings():
         "NVDA earnings, after the close"]
     assert events["markers"][2]["touches"] == {"holdings": [], "plans": ["P-0301"],
                                                "watchlist": ["NVDA"]}
-    assert events["headline"].endswith(analysis.MACRO_OFF)
+    assert events["headline"] == "3 earnings dates in the next 2 weeks, 1 touching your plans"
+    assert events["state"] == "ok" and events["state_text"] == analysis.ONLY_EARNINGS
 
 
 def test_only_the_live_tail_is_flagged_blind_or_stale():
@@ -294,21 +294,43 @@ def test_cold_is_honest():
     m = golden("cold")
     board, sectors, corr, events = m["charts"]
     assert board["state"] == "empty" and board["headline"] == (
-        "Not enough market data yet · breadth CSVs not fetched · crypto regime: too little"
-        " history: 5 of 50 days")
+        "Not enough market data yet · breadth CSVs not fetched · Bitcoin's regime starts after"
+        " 50 days of recording, 5 so far")
     assert m["sources"]["breadth_csv"]["note"] == analysis.NO_CSV
     assert sectors["state"] == "empty" and sectors["headline"].startswith("Sectors: no uptrend")
     assert corr["state"] == "empty" and corr["headline"].startswith("Correlation: fewer than 2")
     assert events["state"] == "empty" and events["headline"] == (
-        "Next 2 weeks: Finnhub is off: no key · " + analysis.MACRO_OFF)
-    assert m["sources"]["fmp_eod"]["note"] == "no SPY or QQQ end-of-day bars: FMP is off, no key"
+        "Next 2 weeks: earnings dates come once moomoo OpenD is signed in")
+    assert m["sources"]["fmp_eod"]["note"] == (
+        "no SPY or QQQ end-of-day bars: they come once moomoo OpenD is signed in")
+
+
+def test_distribution_days_come_from_moomoos_bars_without_an_fmp_key(tmp_path):
+    def lanes(data: Path) -> tuple:
+        m = analysis.market(data, NOW)
+        return [s["v"] for s in chart(m, "market.breadth")["series"]
+                if s["id"].startswith("dist_days")], m["sources"]["fmp_eod"]
+
+    fmp(tmp_path / "f", LAST)
+    want, src = lanes(tmp_path / "f")
+    assert src["label"] == "FMP" and src["expires"]
+    for sym in ("SPY", "QQQ"):  # the same bars, as moomoo_history stores them
+        bars = json.loads((tmp_path / "f" / "cache" / "fmp" / f"{sym}.json").read_text())["bars"]
+        path = tmp_path / "m" / "cache" / "moomoo" / "daily" / f"{sym}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"symbol": sym, "ts": "2026-11-30T22:01:00+00:00",
+                                    "bars": bars[::-1]}))
+    got, src = lanes(tmp_path / "m")
+    assert got == want and all(got)
+    assert (src["label"], src["state"], src["expires"], src["note"]) == ("moomoo", "ok", None, None)
+    assert src["licence"]["purge_on_cancel"] is True
 
 
 def test_crypto_regime_rule(tmp_path):
     btc(tmp_path, 49 + 1)  # 49 whole days before today: too little
     s = {x["id"]: x for x in chart(analysis.market(tmp_path, NOW), "market.breadth")["series"]}
     assert s["crypto_regime"]["v"] == [] and s["crypto_regime"]["note"] == (
-        "too little history: 49 of 50 days")
+        "starts after 50 days of recording, 49 so far")
     btc(tmp_path / "b", 60)
     s = {x["id"]: x for x in chart(analysis.market(tmp_path / "b", NOW),
                                    "market.breadth")["series"]}
@@ -336,7 +358,7 @@ def test_crypto_regime_needs_consecutive_days(tmp_path):
     s = {x["id"]: x for x in chart(analysis.market(tmp_path / "a", NOW),
                                    "market.breadth")["series"]}
     assert s["crypto_regime"]["v"] == [] and s["crypto_regime"]["note"] == (
-        "gap in your tape: needs 50 consecutive days")
+        "waits for 50 days in a row, your tape has a gap")
     s = {x["id"]: x for x in chart(analysis.market(tmp_path / "b", NOW),
                                    "market.breadth")["series"]}
     first = date(2026, 12, 1) - timedelta(days=80 - 1 - 62)  # the 50th day after the hole
@@ -365,6 +387,99 @@ def test_correlation_needs_30_shared_sessions(tmp_path):
     got = {(a, b): (v, n) for a, b, v, n in zip(s["a"], s["b"], s["v"], s["n"])}
     assert got["AAA", "BBB"][1] == 30 and got["AAA", "BBB"][0] is not None
     assert got["AAA", "CCC"] == (None, 29) and got["BBB", "CCC"] == (None, 29)
+
+
+def test_moomoo_alone_fills_correlation_and_the_next_two_weeks(tmp_path):
+    """The owner's first day: signed in to moomoo, nothing on the tape, no key."""
+    feeds(tmp_path, moomoo=(3, 600, "ok"))
+    names(tmp_path, ["AAA", "BBB", "HK.00700"], None)
+    first = chart(analysis.market(tmp_path, NOW), "market.events")
+    assert first["headline"] == "Next 2 weeks: the earnings calendar isn't in yet"
+    cal = {"ts": "2026-12-01T09:00:00+00:00", "from": "2026-12-01", "to": "2026-12-31",
+           "whole": True, "undated": []}
+    folder = tmp_path / moomoo_history.DAILY
+    folder.mkdir(parents=True)
+    (tmp_path / moomoo_lists.EARNINGS).write_text(json.dumps({
+        "US": cal | {"dates": {"AAA": "2026-12-09", "BBB": "2026-12-28", "ZZZ": "2026-12-02"}},
+        "HK": cal | {"dates": {"HK.00700": "2026-12-03"}}}))
+    for j, s in enumerate(("AAA", "BBB", "HK.00700")):
+        (folder / f"{s}.json").write_text(json.dumps({"symbol": s, "ts": NOW.isoformat(), "bars": [
+            {"date": d.isoformat(), "open": 9, "high": 12, "low": 8, "volume": 1,
+             "close": round(10 + math.sin(k / 3 + j), 2)} for k, d in enumerate(sessions(70, LAST))
+        ]}))
+    m = analysis.market(tmp_path, NOW)
+    events, corr = chart(m, "market.events"), chart(m, "market.correlation")
+    assert [(e["t"], e["label"], e["ref"]) for e in events["markers"]] == [
+        ("2026-12-03", "HK.00700 earnings", None), ("2026-12-09", "AAA earnings", None)]
+    assert events["markers"][1]["touches"]["watchlist"] == ["AAA"] and events["state"] == "ok"
+    assert m["sources"]["moomoo_cal"]["state"] == "ok" and "finnhub_cal" not in m["sources"]
+    assert corr["state"] == "ok" and min(corr["series"][0]["n"]) >= 55  # Hong Kong's own holidays
+    assert m["sources"]["tape_closes"]["feed"].startswith(analysis.ADJUSTED)
+    board = chart(m, "market.breadth")  # no day of Bitcoin yet: said once, no empty lanes
+    assert "crypto_regime" not in m["sources"]
+    assert board["state_text"].count("50 days of recording") == 1
+
+
+def test_earnings_come_from_each_calendar_that_has_the_name(tmp_path):
+    feeds(tmp_path, moomoo=(3, 600, "ok"))
+    names(tmp_path, ["AAA", "HK.00700", "BTC-USD"], None)
+    path = tmp_path / moomoo_lists.EARNINGS
+    path.parent.mkdir(parents=True)
+    cal = {"ts": "2026-12-01T09:00:00+00:00", "from": "2026-12-01", "to": "2026-12-31",
+           "whole": True, "undated": []}
+    us, hk = cal | {"dates": {"AAA": "2026-12-09"}}, cal | {"dates": {"HK.00700": "2026-12-03"}}
+    said = lambda: chart(analysis.market(tmp_path, NOW), "market.events")  # noqa: E731
+    for broken in ({}, {"HK": None}, {"HK": cal | {"dates": {"HK.00700": "soon"}}}):
+        path.write_text(json.dumps({"US": us} | broken))  # one market's answer never hides another's
+        assert [e["label"] for e in said()["markers"]] == ["AAA earnings"]
+        assert said()["state"] == "partial" and said()["headline"].endswith(
+            " · HK dates aren't in yet")
+    path.write_text(json.dumps({"US": us, "HK": hk}))
+    earnings(tmp_path, [("AAA", "2026-12-08", "amc")], ["AAA"])  # Finnhub has no Hong Kong names
+    m = analysis.market(tmp_path, NOW)
+    assert [(e["label"], e["src"]) for e in chart(m, "market.events")["markers"]] == [
+        ("HK.00700 earnings", "moomoo_cal"), ("AAA earnings, after the close", "finnhub_cal")]
+    assert chart(m, "market.events")["state"] == "ok"
+    assert {"moomoo_cal", "finnhub_cal"} <= m["sources"].keys()
+
+
+def test_with_only_crypto_names_a_calendar_that_is_in_says_so(tmp_path):
+    feeds(tmp_path, moomoo=(3, 600, "ok"))
+    names(tmp_path, ["BTC-USD"], None)
+    path = tmp_path / moomoo_lists.EARNINGS
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"US": {"ts": NOW.isoformat(), "whole": True, "dates": {}}}))
+    c = chart(analysis.market(tmp_path, NOW), "market.events")
+    assert c["headline"] == "No earnings dates for your names in the next 2 weeks"
+
+
+def test_one_date_a_name_when_finnhub_no_longer_asks_for_it(tmp_path):
+    feeds(tmp_path, moomoo=(3, 600, "ok"))
+    names(tmp_path, ["BBB"], "AAA")  # AAA left the watchlist, its plan is still open
+    earnings(tmp_path, [("AAA", "2026-12-08", "amc"), ("BBB", "2026-12-09", "")], ["BBB"])
+    path = tmp_path / moomoo_lists.EARNINGS
+    path.parent.mkdir(parents=True)
+
+    def said(now: datetime, dates: dict, came: datetime | None = None) -> tuple:
+        path.write_text(json.dumps({"US": {"ts": (came or now - timedelta(hours=1)).isoformat(),
+                                           "whole": True, "dates": dates}}))
+        m = analysis.market(tmp_path, now)
+        c = chart(m, "market.events")
+        return ([(e["label"], e["t"], e["src"]) for e in c["markers"]],
+                sorted(k for k in m["sources"] if k.endswith("_cal")), c["headline"][:5])
+
+    moved, bbb = ("AAA earnings", "2026-12-07", "moomoo_cal"), "BBB earnings"
+    kept = [("AAA earnings, after the close", "2026-12-08", "finnhub_cal"),
+            (bbb, "2026-12-09", "finnhub_cal")]
+    assert said(NOW, {"AAA": "2026-12-07", "BBB": "2026-12-10"}) == (kept, ["finnhub_cal"], "2 ear")
+    later = NOW + timedelta(days=4)
+    for dates in ({}, {"AAA": "2026-11-10", "BBB": "2026-11-11"}):  # moomoo's is older than that
+        assert said(later, dates, came=NOW - timedelta(days=20)) == (kept, ["finnhub_cal"], "Stale")
+    # Finnhub went quiet and moomoo answered since: its answer stands for both.
+    assert said(later, {"AAA": "2026-12-07", "BBB": "2026-12-10"}) == (
+        [moved, (bbb, "2026-12-10", "moomoo_cal")], ["moomoo_cal"], "2 ear")
+    assert said(later, {"AAA": "2026-12-07"}) == (  # and what only Finnhub had is shown as old
+        [moved, (bbb, "2026-12-09", "finnhub_cal")], ["finnhub_cal", "moomoo_cal"], "Stale")
 
 
 # ---------------------------------------------------------------- the adapter

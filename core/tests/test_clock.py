@@ -1,6 +1,7 @@
 import logging
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
+from powerhouse import clock
 from powerhouse.clock import add_trading_days, check_drift, session_state
 
 
@@ -60,6 +61,17 @@ def test_add_trading_days_across_holidays():
     assert add_trading_days(date(2026, 12, 24), 1) == date(2026, 12, 28)
     assert add_trading_days(date(2026, 11, 27), -1) == date(2026, 11, 25)
     assert add_trading_days(date(2026, 11, 26), 0) == date(2026, 11, 26)
+
+
+def test_closes_are_each_sessions_own_with_one_read_of_the_calendar(tmp_path, monkeypatch):
+    (tmp_path / "overrides.yaml").write_text(
+        'XNYS:\n  "2026-12-22": closed\n  "2026-12-23": {close: "12:00"}\n')
+    monkeypatch.setenv("PH_DATA_DIR", str(tmp_path))
+    frm = date(2026, 12, 18)
+    for market in ("XNYS", "XHKG"):  # Christmas, a half day on the 24th, the owner's overrides
+        days = [frm + timedelta(days=k) for k in range(14)]
+        want = {d: hours[1] for d in days if (hours := clock.regular_hours(d, market))}
+        assert clock.closes(frm, days[-1], market) == want and len(want) > 5
 
 
 def test_overrides_file(tmp_path, monkeypatch):

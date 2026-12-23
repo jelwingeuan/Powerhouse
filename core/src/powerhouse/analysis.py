@@ -8,8 +8,11 @@ market()), and posture: up to 90 New York trading
 days of posture calls from the journal, the session's last call each day, as the exposure
 ceiling (a step series) and the verdict (a state series), with each flip of the verdict as a
 marker. A call with too few inputs has no ceiling and
-reads "no data". Only the live tail is flagged: stale when the last call is past its limit,
-blind while a posture input's feed is blind; the points before it keep theirs. Every string
+reads "no data". Sessions before the first live verdict show what the rule would have said
+(posture.fill_past): each such point is true in the series' "past", names its own source, and
+counts in no n, flip or hit rate. Only the live tail is flagged: stale when the last call is
+past its limit, blind while a feed the last call used is blind; the points before it keep
+theirs. Every string
 passes render's guard (a banned word is withheld), with raw skill IDs as display labels.
 """
 
@@ -27,11 +30,11 @@ from pathlib import Path
 
 from powerhouse import bars, collectors, desk, entries, intraday, practice, render, triggers
 from powerhouse import timemachine as timemachine_mod
-from powerhouse.clock import HONG_KONG, NEW_YORK, add_trading_days
-from powerhouse.collectors import monty
+from powerhouse.clock import HONG_KONG, NEW_YORK, add_trading_days, closes
+from powerhouse.collectors import monty, moomoo_history, moomoo_lists
 from powerhouse.feeds import load_feeds
 from powerhouse.outcomes import NO_PRICE
-from powerhouse.posture import INPUTS, NOT_ENOUGH
+from powerhouse.posture import INPUTS, NOT_ENOUGH, missed, past_days
 from powerhouse.router import age
 from powerhouse.skills import VENDOR
 from powerhouse.watchers import EQUITY, ITEM, wilder_atr
@@ -41,7 +44,10 @@ FLAGS = ["ok", "stale", "blind", "no data", "expired"]
 STALE, BLIND, NO_DATA = 1, 2, 3
 SESSIONS = 90
 FILES = ("state/journal.db", "state/journal.db-wal", "state/feeds.json", "state/state.db",
-         "state/state.db-wal", "state/moomoo_quota.json", "state/quality.json")  # what views read
+         "state/state.db-wal", "state/moomoo_quota.json", "state/quality.json",
+         "state/posture_past.json", "rules.yaml", "watchlist.yaml",
+         "state/moomoo_watchlist.json", str(moomoo_lists.EARNINGS),
+         str(moomoo_history.DAILY))  # what views read; a folder's time moves with each new file
 OWN = {"personal_ok": True, "no_train": False, "purge_on_cancel": False}  # your journal
 # Posture's watched inputs: SPY's quote on the Finnhub tape, and the FMP-backed skills.
 INPUT_FEEDS = ("finnhub", *sorted({VENDOR[s] for s, _ in INPUTS.values() if s in VENDOR}))
@@ -119,6 +125,24 @@ def _why(reasoning: str | None) -> str:
     return " · ".join(keep) or "no inputs"
 
 
+def _fills(data: Path, now: datetime, reasoning: str | None) -> list[str]:
+    """What fills the inputs the last call missed, when moomoo's daily prices can."""
+    skills = {INPUTS[k][0] for k in missed(reasoning)} & moomoo_history.NEEDS.keys()
+    if not skills:
+        return []
+    try:
+        opend = json.loads((data / "state" / "moomoo_quota.json").read_bytes())
+    except (OSError, ValueError):
+        opend = {}
+    if opend.get("opend") != "up":
+        return ["sign in to moomoo OpenD: the rest fills within minutes"]
+    if skills <= moomoo_history.ready(data, now):
+        return ["these checks run again when moomoo's next daily prices arrive"]
+    if (opend.get("history") or {}).get("left") == 0:
+        return ["moomoo's 7-day history quota is used up: the rest fills as it frees up"]
+    return ["daily prices are arriving from moomoo: a new call follows within minutes"]
+
+
 def posture(data_dir: Path, now: datetime, frm: date | None = None,
             to: date | None = None) -> dict:
     """The posture view, `from` to `to` (New York dates; default the last 90 sessions)."""
@@ -129,8 +153,8 @@ def posture(data_dir: Path, now: datetime, frm: date | None = None,
     first = add_trading_days(to + timedelta(days=1), -SESSIONS)
     frm = max(frm or first, first)
     days = {}
-    for r in render._rows(journal, "SELECT id, ts, verdict, reasoning FROM calls"
-                          " WHERE kind = 'posture' AND ts >= ? AND ts < ? ORDER BY id",
+    for r in render._rows(journal, "SELECT id, ts, verdict, reasoning, snapshot_id"
+                          " FROM calls WHERE kind = 'posture' AND ts >= ? AND ts < ? ORDER BY id",
                           (_utc(frm), _utc(to + timedelta(days=1)))):
         days[render._ts(r["ts"]).astimezone(NEW_YORK).date()] = r  # a session's last call
     was = render._rows(journal, "SELECT verdict, reasoning FROM calls WHERE kind = 'posture'"
@@ -138,8 +162,25 @@ def posture(data_dir: Path, now: datetime, frm: date | None = None,
                        (_utc(frm), *render.VERDICT))
     prev = (was[0]["verdict"], render._int(r"ceiling (\d+)%", was[0]["reasoning"])) if was \
         else None
-    t, v, words, asof, flag, flips = [], [], [], [], [], []
-    for day in sorted(days):
+    # Before the first live verdict: worked out from past prices, also for a session whose live
+    # call had not enough data.
+    first_ts = render._rows(journal, "SELECT min(ts) AS ts FROM calls WHERE kind = 'posture'"
+                            " AND verdict IN (?, ?)", tuple(render.VERDICT))
+    first_day = render._ts(first_ts[0]["ts"]).astimezone(NEW_YORK).date() \
+        if first_ts and first_ts[0]["ts"] else today
+    past = {d: r for d, r in past_days(data).items() if frm <= d <= to and d < first_day
+            and (r["ceiling"] is not None or d not in days)}
+    t, v, words, asof, flag, srcs, flips = [], [], [], [], [], [], []
+    for day in sorted(days.keys() | past.keys()):
+        srcs.append("past" if day in past else "journal")
+        if day in past:
+            ceiling = past[day]["ceiling"]
+            t.append(day.isoformat())
+            v.append(ceiling)
+            words.append("not enough data" if ceiling is None else past[day]["verdict"])
+            asof.append(past[day]["as_of"])
+            flag.append(NO_DATA if ceiling is None else 0)
+            continue
         r = days[day]
         scored = r["verdict"] in render.VERDICT
         ceiling = render._int(r"ceiling (\d+)%", r["reasoning"]) if scored else None
@@ -161,30 +202,41 @@ def posture(data_dir: Path, now: datetime, frm: date | None = None,
         prev = (r["verdict"], ceiling)
 
     status, lag = render._feeds(data, now)
-    live = bool(t) and to >= today
-    blind = [n for n in INPUT_FEEDS if live and n in status and status[n]["blind"]]
-    state, since, note, said = ("ok" if t else "no data"), None, None, None
-    last = date.fromisoformat(t[-1]) if t else None
+    live, last = bool(days) and to >= today, max(days, default=None)
+    used = {json.loads(r["licence_json"] or "{}").get("vendor") for r in render._rows(
+        journal, "SELECT licence_json FROM inputs WHERE snapshot_id = ?",
+        (days[last]["snapshot_id"],))} if last else set()
+    # A call made on moomoo's stored daily prices rests on no feed it didn't use.
+    blind = [n for n in INPUT_FEEDS if live and n in status and status[n]["blind"]
+             and (n in used or "moomoo" not in used)]
+    state, since, note, said = ("ok" if days else "no data"), None, None, None
+    tail = srcs[-1:] == ["journal"]
     # Stale from the start of the day after the session that follows the last call.
     stale_at = render._ts(_utc(add_trading_days(last, 1) + timedelta(days=1))) if last else None
     if blind:
-        state, flag[-1] = "blind", BLIND
+        state = "blind"
+        if tail:
+            flag[-1] = BLIND
         ticks = [render._ts(status[n]["last_tick"]) for n in blind if status[n]["last_tick"]]
         since = min(ticks).astimezone(UTC).isoformat(timespec="seconds") if ticks else None
         feeds = ", ".join(render.LABEL.get(n, n) for n in blind)
         note, said = f"posture input blind: {feeds}", f"Blind · {feeds}"
     elif live and now >= stale_at:
-        state, flag[-1], since = "stale", STALE, stale_at.isoformat()
+        state, since = "stale", stale_at.isoformat()
+        if tail:
+            flag[-1] = STALE
         day = f"{last:%a} {last.day} {last:%b}"
         note, said = f"no call after {day}", f"Stale · last call {day}"
 
-    n, scored = len(t), sum(x is not None for x in v)
+    n, scored = len(days), sum(x is not None for x, src in zip(v, srcs) if src == "journal")
     rule = "ceiling by your posture rule"
     if not n:
         head, chart_state, text = "Posture: not enough data · no calls yet", "empty", "no posture calls in this range"
     elif not scored:
         head = f"{NOT_ENOUGH} on {n} of {_n(n, 'session')}"
-        chart_state, text = "empty", f"latest call: {_why(days[max(days)]['reasoning'])}"
+        why = days[last]["reasoning"]
+        chart_state = "empty"
+        text = " · ".join([f"latest call: {_why(why)}", *(_fills(data, now, why) if live else ())])
     else:
         lead = f"{render.VERDICT[words[-1]][:-1]}, up to {v[-1]}%" if v[-1] is not None \
             else NOT_ENOUGH
@@ -194,9 +246,17 @@ def posture(data_dir: Path, now: datetime, frm: date | None = None,
         chart_state, text = ("ok", rule) if scored == n else (
             "partial", f"{rule} · not enough data on {n - scored} of {_n(n, 'session')}")
 
+    if past:
+        told = "worked out from past prices, not called live"
+        after = min((d for d in days if d > max(past)), default=None)
+        told = f"Before {after.day} {after:%b}: {told}" if after else told.capitalize()
+        chart_state, text = "partial", f"{text} · {told}" if n else told
+
     def series(sid: str, label: str, mark: str, values: list, **unit) -> dict:
         return {"id": sid, "label": label, "mark": mark, **unit, "src": "journal", "t": t,
-                "v": values, "asof": asof, "srcs": None, "flag": flag if any(flag) else None}
+                "v": values, "asof": asof, "srcs": srcs if past else None,
+                "flag": flag if any(flag) else None,
+                "past": [src == "past" for src in srcs] if past else None}
 
     chart = {
         "id": "posture.ceiling", "title": "Posture", "headline": head, "kind": "lanes",
@@ -208,9 +268,16 @@ def posture(data_dir: Path, now: datetime, frm: date | None = None,
         "markers": flips,
         "table": {"caption": "Posture by session"},
     }
-    sources = {"journal": source("your journal", "posture calls", asof[-1] if asof else None,
-                                 now, limit="1 trading day", stale_at=stale_at, state=state,
+    sources = {"journal": source("your journal", "posture calls",
+                                 _iso(days[last]["ts"]) if last else None, now,
+                                 limit="1 trading day", stale_at=stale_at, state=state,
                                  since=since, note=note)}
+    if past:
+        sources["past"] = source("worked out from past prices", "moomoo and Monty daily data",
+                                 past[max(past)]["as_of"], now,
+                                 licence=_lic(load_feeds(), "moomoo"),
+                                 note="your posture rule on data from before each session, never"
+                                 " a live call")
     return envelope("posture", now, frm, to, render._banner(status, lag), sources, [chart])
 
 
@@ -227,6 +294,7 @@ HALT = {"LUDP": "volatility pause", "LUDS": "volatility pause", "T1": "news pend
         "T2": "news released", "H10": "SEC suspension"}
 HOUR = {"bmo": ", before the open", "amc": ", after the close"}
 NO_HISTORY = "no history yet"
+ADJUSTED = "daily history, adjusted for splits and dividends"
 
 
 def _iso(ts: str) -> str:
@@ -321,11 +389,37 @@ def _journal_markers(journal: Path, versions: list, frm: date, x_to: date) -> li
             if frm.isoformat() <= _iso(ts)[:10] <= x_to.isoformat()]
 
 
+def _history(data: Path, symbol: str, frm: date, to: date) -> list[dict]:
+    """The symbol's stored moomoo daily bars from frm to to, as bars.daily() gives the tape's.
+    They are no tape records, so they have no ref."""
+    doc = moomoo_history.read(data, symbol)
+    if not doc:
+        return []
+    shut = closes(frm, to, "XHKG" if symbol.startswith("HK.") else "XNYS")
+    return [{"day": b["date"], "o": b["open"], "h": b["high"], "l": b["low"], "c": b["close"],
+             "asof": _iso(shut[day].isoformat()), "src": "moomoo", "ref": None,
+             "printed": b.get("printed")}
+            for b in doc["bars"] if (day := date.fromisoformat(b["date"])) in shut]
+
+
+def _days(data: Path, symbols: list[str], crypto: bool, frm: date, to: date,
+          now: datetime) -> dict[str, list[dict]]:
+    """bars.daily_many(), where a stock's days in moomoo's history are that history's: it has the
+    whole session, which the tape may have joined late."""
+    out = bars.daily_many(data, symbols, crypto, frm, to, now)
+    for s in () if crypto else out:
+        past = _history(data, s, frm, to)
+        have = {r["day"] for r in past}
+        out[s] = sorted(past + [r for r in out[s] if r["day"] not in have],
+                        key=lambda r: r["day"])
+    return out
+
+
 def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None = None, *,
          plan_id: str) -> dict:
-    """One plan's chart: daily close and range from your tape, your levels and markers, no
-    indicators. The live last price is not here: the app joins /today's closest[plan_id].
-    Raises LookupError for a plan the journal doesn't have."""
+    """One plan's chart: daily close and range from moomoo's daily history and, for the days it
+    lacks (today), your tape; your levels and markers, no indicators. The live last price is
+    not here: the app joins /today's closest[plan_id]. Raises LookupError for a plan the journal doesn't have."""
     data = Path(data_dir)
     journal = data / "state" / "journal.db"
     versions = [dict(r) for r in render._rows(
@@ -344,7 +438,8 @@ def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None
     expires = date.fromisoformat(p["expiry_day"]) if p["expiry_day"] else None
     x_to = max(to, expires) if expires else to
 
-    rows = bars.daily(data, symbol, crypto, frm, to, now)
+    [rows] = _days(data, [symbol], crypto, frm, to, now).values()
+    past = any(r["ref"] is None for r in rows)
     status, lag = render._feeds(data, now)
     watched = render.CRYPTO if crypto else ("moomoo",) if hk else EQUITY
     live = bool(rows) and to >= today
@@ -374,13 +469,16 @@ def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None
     sources = {}
     tape = "your tape, daily bars from " + (
         "ticks by UTC day" if crypto else "regular-session prints")
-    for name in dict.fromkeys([r["src"] for r in rows] or [watched[0]]):
+    first = next((n for n in watched if n in status), watched[0])  # with no bar: a feed that's on
+    for name in dict.fromkeys([r["src"] for r in rows] or [first]):
         mine = [r for r in rows if r["src"] == name]
         tail = bool(rows) and rows[-1]["src"] == name
         lic = feeds[name]["licence"]
         empty = None if rows else NO_HISTORY if crypto or name in status else NO_PRICE
         sources[name] = source(
-            render.LABEL[name], tape, mine[-1]["asof"] if mine else None, now,
+            render.LABEL[name],
+            ADJUSTED if past and name == "moomoo" else tape,
+            mine[-1]["asof"] if mine else None, now,
             limit="1 day" if crypto else "1 trading day", stale_at=stale_at if tail else None,
             state=(state if tail else "ok") if rows else "no data",
             since=since if tail else None, licence=_lic(feeds, name),
@@ -391,8 +489,11 @@ def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None
     at, ref = _iso(p["written_ts"]), f"plan:{plan_id}@{p['version']}"
     written = render._ts(p["written_ts"]).astimezone(zone).date()
     long = p["side"] == "LONG"
-    breached = any(r["l"] <= p["stop"] if long else r["h"] >= p["stop"] for r in rows
-                   if date.fromisoformat(r["day"]) > written)  # whole days after it was written
+    # Whole days after it was written, by the prices that printed: your stop is no adjusted
+    # price. A day known only adjusted says nothing.
+    printed = [r.get("printed", (r["h"], r["l"])) for r in rows
+               if date.fromisoformat(r["day"]) > written]
+    breached = any(x[1] <= p["stop"] if long else x[0] >= p["stop"] for x in printed if x)
     mine = {"src": "plan", "asof": at, "ref": ref}
     levels = [{"kind": "entry_zone", "lo": p["entry_lo"], "hi": p["entry_hi"],
                "label": "your entry zone", **mine},
@@ -434,18 +535,20 @@ def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None
     precision = 2 if not rows or min(r["l"] for r in rows) >= 1 else 6
     srcs = [r["src"] for r in rows]
     series = {"id": "price_1d", "label": "Price, daily", "mark": "ohlc", "unit": "price",
-              "precision": precision, "src": srcs[-1] if rows else watched[0],
+              "precision": precision, "src": srcs[-1] if rows else first,
               "t": [r["day"] for r in rows], **{k: [r[k] for r in rows] for k in "ohlc"},
               "asof": [r["asof"] for r in rows], "srcs": srcs if len(set(srcs)) > 1 else None,
               "refs": [r["ref"] for r in rows], "flag": flag if any(flag) else None}
     if rows:
-        head = f"{symbol}: {_n(len(rows), 'day')} on your tape since " \
-            f"{_day(date.fromisoformat(rows[0]['day']))}"
+        began = date.fromisoformat(rows[0]["day"])
+        head = f"{symbol}: {_n(len(rows), 'day')}{'' if past else ' on your tape'} since " \
+            f"{_day(began)}{'' if began.year == now.year else f' {began.year}'}"
         if breached:
             head += " · your stop was crossed"
         if said:
             head = f"{said} · {head}"
-        chart_state, text = "ok", "daily close and range from your tape, no indicators"
+        chart_state = "ok"
+        text = f"daily close and range{'' if past else ' from your tape'}, no indicators"
     else:
         chart_state = "empty"
         text = NO_HISTORY if crypto or any(n in status for n in watched) else NO_PRICE
@@ -681,8 +784,7 @@ INDEXES = ("SPY", "QQQ")
 MEAN_DAYS, VOL_DAYS, VOL_HIGH = 50, 20, 60.0  # the crypto regime rule; VOL_HIGH in % a year
 CORR_SESSIONS, MIN_N = 60, 30
 EVENT_DAYS = 14
-FTD_OFF = "not built: needs your OK to compute in the core"
-MACRO_OFF = "macro calendar not connected yet"
+ONLY_EARNINGS = "your names' earnings dates; economic releases aren't in it"
 NO_CSV = "no CSV fetched yet"
 SECTORS = {
     "sec_basicmaterials": "Basic Materials", "sec_communicationservices": "Communication Services",
@@ -762,11 +864,14 @@ def _csv(data: Path, now: datetime, status: dict, feeds: dict, live: bool) -> tu
     return out, sources, states
 
 
-def _fmp(data: Path, symbol: str, now: datetime):
-    """(bars [(day, close, volume)] closed by now, fetched_ts) from FMP's cache, or None."""
+def _eod(data: Path, vendor: str, symbol: str, now: datetime):
+    """(bars [(day, close, volume)] closed by now, when they were fetched) from the vendor's
+    end-of-day cache, FMP's or moomoo's, or None."""
+    folder, at = {"fmp": (Path("cache") / "fmp", "fetched_ts"),
+                  "moomoo": (moomoo_history.DAILY, "ts")}[vendor]
     try:
-        doc = json.loads((data / "cache" / "fmp" / f"{symbol}.json").read_bytes())
-        fetched = render._ts(doc["fetched_ts"])
+        doc = json.loads((data / folder / f"{symbol}.json").read_bytes())
+        fetched = render._ts(doc[at])
         raw = list(doc["bars"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -780,20 +885,22 @@ def _fmp(data: Path, symbol: str, now: datetime):
             continue
         if render._ts(_close(d)) <= now:
             out.append((d, c, v))
-    return sorted(out), doc["fetched_ts"]
+    return sorted(out), doc[at]
 
 
 def _distribution(data, now, frm, to, status, feeds, live) -> tuple:
-    """Distribution days in 25 sessions for SPY and QQQ from FMP's end-of-day bars."""
-    series, got = [], {}
-    for sym in INDEXES:
-        found = _fmp(data, sym, now)
-        if found and found[0]:
-            got[sym] = found
+    """Distribution days in 25 sessions for SPY and QQQ from FMP's end-of-day bars, or from
+    moomoo's when it has none."""
+    series = []
+    for vendor in ("fmp", "moomoo"):
+        got = {sym: found for sym in INDEXES
+               if (found := _eod(data, vendor, sym, now)) and found[0]}
+        if got:
+            break
     last = max((b[-1][0] for b, _ in got.values()), default=None)
     stale_at = render._ts(_utc(add_trading_days(last, 1) + timedelta(days=1))) if last else None
     state, since, note = ("ok" if got else "no data"), None, None
-    if live and got and status.get("fmp", {}).get("blind"):
+    if live and got and vendor == "fmp" and status.get("fmp", {}).get("blind"):
         state, since, note = "blind", status["fmp"]["last_tick"], "FMP blind"
     elif live and got and now >= stale_at:
         state, since, note = "stale", stale_at.isoformat(), f"no bar after {_day(last)}"
@@ -807,7 +914,7 @@ def _distribution(data, now, frm, to, status, feeds, live) -> tuple:
                 pts.append((d.isoformat(), sum(i - DIST_SESSIONS < k <= i for k in days),
                             _close(d)))
         if not bars_:
-            why = f"no {sym} end-of-day bars from FMP"
+            why = f"no {sym} end-of-day bars"
         elif not pts:
             why = f"too little history: {len(bars_)} of {DIST_SESSIONS + 1} sessions"
         series.append(_lane(f"dist_days_{sym.lower()}",
@@ -815,16 +922,17 @@ def _distribution(data, now, frm, to, status, feeds, live) -> tuple:
                             "fmp_eod", pts, state, why, unit="count", precision=0))
     if got:
         fetched = max(f for _, f in got.values())
-        expires = (render._ts(fetched).date() + timedelta(days=30)).isoformat()
-        src = source("FMP", "end-of-day bars, SPY and QQQ", last.isoformat(), now,
+        expires = (render._ts(fetched).date() + timedelta(days=30)).isoformat() \
+            if vendor == "fmp" else None
+        src = source(render.LABEL[vendor], "end-of-day bars, SPY and QQQ", last.isoformat(), now,
                      received=fetched, limit="1 trading day", stale_at=stale_at, state=state,
-                     since=since, licence=_lic(feeds, "fmp"), expires=expires,
-                     note=note or "derived values expire after 30 days")
+                     since=since, licence=_lic(feeds, vendor), expires=expires,
+                     note=note or (expires and "derived values expire after 30 days"))
     else:
         src = source("FMP", "end-of-day bars, SPY and QQQ", None, now, limit="1 trading day",
                      state="no data", licence=_lic(feeds, "fmp"),
                      note="no SPY or QQQ end-of-day bars" + (
-                         "" if "fmp" in status else ": FMP is off, no key"))
+                         "" if "fmp" in status else ": they come once moomoo OpenD is signed in"))
     return series, src
 
 
@@ -862,8 +970,9 @@ def _regime(data, now, frm, to, status, feeds, live) -> tuple:
             status[n]["last_tick"] for n in blind) else None
     elif live and rows and now >= stale_at:
         state, since, note = "stale", stale_at.isoformat(), f"no bar after {_day(last)}"
-    why = None if words else (f"gap in your tape: needs {MEAN_DAYS} consecutive days" if gapped
-                              else f"too little history: {len(rows)} of {MEAN_DAYS} days")
+    why = None if words else (
+        f"waits for {MEAN_DAYS} days in a row, your tape has a gap" if gapped
+        else f"starts after {MEAN_DAYS} days of recording, {len(rows)} so far")
     rule = (f"BTC's close against its {MEAN_DAYS}-day mean, and its {VOL_DAYS}-day realised"
             f" volatility a year against {VOL_HIGH:.0f}%")
     src = source("computed by Powerhouse from your tape",
@@ -898,7 +1007,7 @@ def _correlation(data, now, to, names, feeds, live) -> tuple:
         mine = [n for n in names if (n in pairs) == crypto]
         if not mine:
             continue
-        for sym, rows in bars.daily_many(data, mine, crypto, start, to, now).items():
+        for sym, rows in _days(data, mine, crypto, start, to, now).items():
             done = (lambda d: d < now.astimezone(UTC).date()) if crypto else (
                 lambda d: render._ts(_close(d)) <= now)
             closes[sym] = {r["day"]: r for r in rows if done(date.fromisoformat(r["day"]))}
@@ -933,8 +1042,10 @@ def _correlation(data, now, to, names, feeds, live) -> tuple:
     last = render._ts(newest).astimezone(NEW_YORK).date() if newest else None
     stale_at = render._ts(_utc(add_trading_days(last, 1) + timedelta(days=1))) if last else None
     stale = bool(live and every and now >= stale_at)
-    src = source(label, "your tape, last print per session (crypto: per UTC day)", newest,
-                 now, limit="1 trading day", stale_at=stale_at,
+    kept = "your tape, last print per session (crypto: per UTC day)"
+    if any(r["ref"] is None for r in every):
+        kept = f"{ADJUSTED}, then {kept}"
+    src = source(label, kept, newest, now, limit="1 trading day", stale_at=stale_at,
                  state="stale" if stale else "ok" if every else "no data",
                  since=stale_at.isoformat() if stale else None, licence=_strict(feeds, srcs),
                  note=f"no close after {_day(last)}" if stale else
@@ -943,7 +1054,7 @@ def _correlation(data, now, to, names, feeds, live) -> tuple:
     if len(names) < 2:
         head = "Correlation: fewer than 2 names · write a plan or add to your watchlist"
         state = "empty"
-        text = "plan symbols and watchlist names, daily closes from your tape"
+        text = "plan symbols and watchlist names, daily closes"
     elif not valued:
         head = f"Too few shared sessions: a pair needs {MIN_N}, the most so far is {max(n)}"
         state, text = "empty", f"{len(a)} pairs, none with {MIN_N} shared sessions yet"
@@ -1029,9 +1140,32 @@ def _sectors(rows: list, frm: date, to: date, state: str, said: str | None) -> d
             "markers": [], "table": {"caption": "Sectors by week"}}
 
 
+def _market(symbol: str) -> str:
+    return "HK" if symbol.startswith("HK.") else "US"
+
+
+def _moomoo_dates(data: Path) -> dict[str, dict]:
+    """moomoo's earnings calendar of each market it is in for and reads: {market: {ts, whole,
+    dates: {symbol: its next report's day}}}."""
+    try:
+        doc = json.loads((data / moomoo_lists.EARNINGS).read_bytes())
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for m in ("US", "HK"):
+        try:
+            out[m] = {"ts": _iso(doc[m]["ts"]), "whole": bool(doc[m]["whole"]),
+                      "dates": {s: date.fromisoformat(d) for s, d in doc[m]["dates"].items()}}
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
 def _events(data, now, today, plans, watch, status, feeds) -> tuple:
-    """The next 14 days of Finnhub earnings dates on your tape, and whose names they touch."""
-    seen, window = {}, None
+    """The next 14 days of earnings dates and whose names they touch: Finnhub's on your tape, and
+    moomoo's for a name Finnhub wasn't asked about in 2 days, when moomoo answered since.
+    (chart, its sources)."""
+    seen, window, asked = {}, None, {}  # asked: when Finnhub last answered for a name
     for day in _span(today - timedelta(days=31), now.astimezone(UTC).date()):
         for rec in bars.records(data, "finnhub", day, feed="earnings") + bars.records(
                 data, "finnhub", day, feed="earnings_window"):
@@ -1042,13 +1176,24 @@ def _events(data, now, today, plans, watch, status, feeds) -> tuple:
                 if rec["feed"] == "earnings_window":
                     window = rec if not window or rec["received_ts"] >= window["received_ts"] \
                         else window
+                    told_of = p.get("symbols") or []
                 else:
                     seen[p["symbol"], p["year"], p["quarter"]] = (day, rec)
+                    told_of = [p["symbol"]]
+                for s in told_of:
+                    asked[s] = max(asked.get(s, ""), _iso(rec["received_ts"]))
             except (KeyError, TypeError, ValueError):
                 continue
     last = today + timedelta(days=EVENT_DAYS)
+
+    def mark(sym: str, when: date, src: str, received: str, ref: str | None, hour="") -> dict:
+        return {"t": when.isoformat(), "kind": "earnings", "label": f"{sym} earnings{hour}",
+                "src": src, "asof": _iso(received), "ref": ref, "symbols": [sym],
+                "touches": {"holdings": [], "plans": [i for i, s in plans if s == sym],
+                            "watchlist": [sym] if sym in watch else []}}
+
     markers = []
-    for day, rec in seen.values():
+    for day, rec in seen.values() if window else ():
         p = rec["payload"]
         try:
             when = date.fromisoformat(p["date"])
@@ -1056,42 +1201,66 @@ def _events(data, now, today, plans, watch, status, feeds) -> tuple:
             continue
         if not today <= when <= last:
             continue
-        sym = p["symbol"]
-        markers.append({"t": when.isoformat(), "kind": "earnings",
-                        "label": f"{sym} earnings" + HOUR.get(p.get("hour"), ""),
-                        "src": "finnhub_cal", "asof": _iso(rec["received_ts"]),
-                        "ref": bars.ref("finnhub", day, rec["sha256"]), "symbols": [sym],
-                        "touches": {"holdings": [], "plans": [i for i, s in plans if s == sym],
-                                    "watchlist": [sym] if sym in watch else []}})
-    markers.sort(key=lambda m: (m["t"], m["symbols"][0]))
-    if window:
-        received = window["received_ts"]
-        stale_at = render._ts(received) + timedelta(days=2)
+        markers.append(mark(p["symbol"], when, "finnhub_cal", rec["received_ts"],
+                            bars.ref("finnhub", day, rec["sha256"]), HOUR.get(p.get("hour"), "")))
+    names = list(dict.fromkeys([*(s for _, s in plans), *watch]))
+    pairs = {s.replace("/", "-") for n in render.CRYPTO for s in feeds[n].get("symbols") or []}
+    limit = timedelta(days=2)
+    old, asked = _iso((now - limit).isoformat()), asked if window else {}
+    rest = [s for s in names if s not in pairs and asked.get(s, "") <= old]
+    cals = _moomoo_dates(data)
+    mine = [s for s in rest if (c := cals.get(_market(s))) and c["ts"] > asked.get(s, "")]
+    dates = {s: (d, c["ts"]) for s in mine
+             if (d := (c := cals[_market(s)])["dates"].get(s))}
+    used = [cals[m] for m in sorted({_market(s) for s in mine} or (
+        set() if rest or window else {"US"})) if m in cals]
+    waiting = sorted({_market(s) for s in rest if s not in asked} - cals.keys())
+    markers = [m for m in markers if m["symbols"][0] not in dates] + [
+        mark(s, d, "moomoo_cal", ts, None) for s, (d, ts) in dates.items() if today <= d <= last]
+    sources, gone = {}, []
+
+    def told(key: str, name: str, received: str, note: str | None) -> None:
+        stale_at = render._ts(received) + limit
         stale = now >= stale_at
-        src = source("Finnhub", "earnings calendar, 30 days ahead", _iso(received), now,
-                     limit="2 days", stale_at=stale_at, state="stale" if stale else "ok",
-                     since=stale_at.isoformat() if stale else None,
-                     licence=_lic(feeds, "finnhub"),
-                     note="purged if the Finnhub key is cancelled")
+        if stale:
+            gone.append(render._ts(received).date())
+        sources[key] = source(render.LABEL[name], "earnings calendar, 30 days ahead",
+                              _iso(received), now, limit="2 days", stale_at=stale_at,
+                              state="stale" if stale else "ok",
+                              since=stale_at.isoformat() if stale else None,
+                              licence=_lic(feeds, name), note=note)
+
+    if window and (_iso(window["received_ts"]) > old or not used
+                   or any(m["src"] == "finnhub_cal" for m in markers)):
+        told("finnhub_cal", "finnhub", window["received_ts"],
+             "purged if the Finnhub key is cancelled")
+    if used:
+        told("moomoo_cal", "moomoo", min(c["ts"] for c in used),
+             None if all(c["whole"] for c in used) else "moomoo's answer may have been cut short")
+    markers.sort(key=lambda m: (m["t"], m["symbols"][0]))
+    if sources:
         touch = sum(bool(m["touches"]["plans"]) for m in markers)
         head = (f"{_n(len(markers), 'earnings date')} in the next 2 weeks, "
                 + (f"{touch} touching your plans" if touch else "none touching your plans")
                 if markers else "No earnings dates for your names in the next 2 weeks")
-        if stale:
-            head = f"Stale · calendar from {_day(render._ts(received).date())} · {head}"
-        state, text = "partial", MACRO_OFF
+        if waiting:
+            head += f" · {' and '.join(waiting)} dates aren't in yet"
+        if gone:
+            head = f"Stale · calendar from {_day(min(gone))} · {head}"
+        state, text = "partial" if waiting else "ok", ONLY_EARNINGS
     else:
-        why = "no earnings calendar on your tape yet" if "finnhub" in status else \
-            "Finnhub is off: no key"
-        src = source("Finnhub", "earnings calendar, 30 days ahead", None, now, limit="2 days",
-                     state="no data", licence=_lic(feeds, "finnhub"), note=why)
-        head, state, text = f"Next 2 weeks: {why}", "empty", f"{why} · {MACRO_OFF}"
-    chart = {"id": "market.events", "title": "Next 2 weeks", "headline": f"{head} · {MACRO_OFF}",
+        why = "the earnings calendar isn't in yet" if status.keys() & {"finnhub", "moomoo"} else \
+            "earnings dates come once moomoo OpenD is signed in"
+        sources["moomoo_cal"] = source("moomoo", "earnings calendar, 30 days ahead", None, now,
+                                       limit="2 days", state="no data",
+                                       licence=_lic(feeds, "moomoo"), note=why)
+        head, state, text = f"Next 2 weeks: {why}", "empty", why
+    chart = {"id": "market.events", "title": "Next 2 weeks", "headline": head,
              "kind": "timeline", "x": {"kind": "day", "from": today.isoformat(),
                                        "to": last.isoformat()},
              "state": state, "state_text": text, "n": len(markers), "series": [],
              "markers": markers, "table": {"caption": "Events by day"}}
-    return chart, src
+    return chart, sources
 
 
 def market(data_dir: Path, now: datetime, frm: date | None = None,
@@ -1126,14 +1295,14 @@ def market(data_dir: Path, now: datetime, frm: date | None = None,
     dist, sources["fmp_eod"] = _distribution(data, now, frm, to, status, feeds, live)
     crypto, sources["crypto_regime"], words, crypto_why = _regime(
         data, now, frm, to, status, feeds, live)
-    sources["ftd"] = source("follow-through state", "not built", None, now, state="no data",
-                            note=FTD_OFF)
+    if sources["crypto_regime"]["state"] == "no data":  # no day recorded yet: said in words only
+        crypto = []
+        del sources["crypto_regime"]
     lanes = [_lane("breadth_8ma", "Breadth index, 8-day", "line", "breadth_csv", breadth,
                    states["breadth"], None if breadth else NO_CSV, unit="ratio", precision=2),
              _lane("uptrend_all", "Uptrend ratio, all stocks", "line", "uptrend_csv", uptrend,
                    states["uptrend"], None if uptrend else NO_CSV, unit="pct", precision=1),
              *dist,
-             _lane("ftd", "Follow-through state", "state", "ftd", [], note=FTD_OFF),
              *crypto]
 
     def lead(feed: str) -> str | None:
@@ -1161,12 +1330,15 @@ def market(data_dir: Path, now: datetime, frm: date | None = None,
             break
     if words:
         parts.append(f"BTC {words[-1][1]}")
-    missing = [f"{s['label']}: {s['note']}" for s in lanes if s["note"] and not s["t"]]
+    missing = [f"{s['label']}: {s['note']}" for s in lanes
+               if s["note"] and not s["t"] and s["src"] != "crypto_regime"]
+    if crypto_why:
+        missing.append(f"Bitcoin's regime {crypto_why}")
     if not parts:
         head = "Not enough market data yet · " + (
             "breadth CSVs not fetched" if not csv_rows["breadth"] else "no values in range")
         if crypto_why:
-            head += f" · crypto regime: {crypto_why}"
+            head += f" · Bitcoin's regime {crypto_why}"
     else:
         head = " · ".join(parts)
         head = head[0].upper() + head[1:]
@@ -1183,7 +1355,8 @@ def market(data_dir: Path, now: datetime, frm: date | None = None,
     watch = collectors.watchlist(data)
     names = list(dict.fromkeys([s for _, s in plans] + watch))
     corr, sources["tape_closes"] = _correlation(data, now, to, names, feeds, live)
-    events, sources["finnhub_cal"] = _events(data, now, today, plans, watch, status, feeds)
+    events, calendars = _events(data, now, today, plans, watch, status, feeds)
+    sources |= calendars
     sectors = _sectors(csv_rows["uptrend"], frm, to, states["uptrend"], lead("uptrend"))
     return envelope("market", now, frm, to, render._banner(status, lag), sources,
                     [board, sectors, corr, events])

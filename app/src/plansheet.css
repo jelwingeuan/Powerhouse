@@ -1,0 +1,38 @@
+/* Write a plan (PlanSheet.tsx): the four levels in a row, and under them the plan they draw. */
+.sheet.wide { width: min(720px, 94vw); max-height: 94vh; box-sizing: border-box; overflow-y: auto; padding: 20px 24px 16px; }
+.sheet.wide .label { padding: 0; border: 0; font-size: var(--t-title); line-height: 28px; letter-spacing: -0.012em; text-transform: none; color: var(--ink); }
+.sheet.wide .label .aside { font-size: var(--body); line-height: 28px; color: var(--ink-2); }
+.sheet.wide [role="dialog"] { margin: 0; }
+.sheet-form.plan-form { gap: 16px; margin-top: 16px; }
+.sheet.wide .lead { margin: 0; }
+.plan-form .which { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: end; gap: 16px; }
+.plan-form .which .field:has(.why) + .now { align-self: center; }
+.plan-form .now { display: flex; align-items: baseline; gap: 12px; min-width: 0; min-height: 30px; white-space: nowrap; }
+.plan-form .now > :first-child:not(b) { overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+.plan-form .now b { font-size: var(--t-title); font-weight: 600; letter-spacing: -0.012em; }
+.plan-form .now b.none { font-size: inherit; font-weight: 400; letter-spacing: 0; }
+.plan-form .now .meta { display: inline-flex; align-items: center; gap: 5px; }
+.plan-form .levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.plan-form .levels input { font-size: var(--t-symbol); font-weight: 600; }
+.plan-form .field input { box-sizing: border-box; width: 100%; min-height: 32px; padding: 4px 8px; }
+.plan-form .rest { display: grid; grid-template-columns: minmax(0, 1fr) 184px; gap: 12px; align-items: start; }
+.plan-form .field .why { padding: 0; }
+.preview { min-height: 172px; box-sizing: border-box; padding: 16px 24px; border-radius: 10px; background: var(--content); }
+.preview.none { display: grid; place-content: center; color: var(--ink-2); }
+.preview > p { margin-top: 8px; font-weight: 600; }
+.preview dl { display: flex; flex-wrap: wrap; gap: 4px 40px; margin: 8px 0 0; }
+.preview dt, .preview dd span { font-size: var(--meta); color: var(--ink-2); }
+.preview dd { margin: 0; }
+.sheet.wide .action { min-height: 28px; padding: 2px 14px; border-radius: 7px; font-size: var(--body); }
+.sheet.wide .action.primary { border-color: transparent; background: var(--main); color: var(--main-ink); }
+.sheet.wide .action.primary[data-hovered] { background: var(--main-h); }
+.sheet-foot .remove, .sheet-foot.sure p:first-child { margin-right: auto; }
+.sheet-foot.sure { flex-wrap: wrap; align-items: center; }
+.sheet.wide .disclaimer { margin-top: 12px; }
+@media (max-width: 640px) {
+  .plan-form .levels { grid-template-columns: 1fr 1fr; }
+  .plan-form .rest, .plan-form .which { grid-template-columns: 1fr; }
+}
+
+/* What was just saved, until the plan itself shows. */
+.saved { position: fixed; z-index: 3; bottom: 20px; left: calc(50% + var(--side-w, 0px) / 2); transform: translateX(-50%); pointer-events: none; padding: 8px 16px; border-radius: 10px; background: var(--ink); color: var(--content); font-weight: 500; }

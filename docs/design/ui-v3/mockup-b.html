@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Powerhouse, direction B: Approach</title>
+<!--
+  Direction B, "Approach". Synthetic fixture values only. ?screen=today|plan  ?plan=P-0201|P-14  ?theme=light|dark
+  Icons: Lucide 1.8.0, ISC License, (c) Lucide Icons and Contributors. Paths inlined, stroke 1.75.
+-->
+<script>
+  const q = new URLSearchParams(location.search);
+  if (/^(light|dark)$/.test(q.get("theme"))) document.documentElement.dataset.theme = q.get("theme");
+  const SCREEN = document.documentElement.dataset.screen = q.get("screen") === "plan" ? "plan" : "today";
+</script>
+<style>
+/* Tokens. light-dark() follows the system; data-theme pins it. 
+   Contrast, light then dark (WCAG). Text needs 4.5, marks that carry meaning need 3.
+     ink on ground          16.83  15.22   text
+     ink on raised          15.46  13.51   text
+     ink on row-h           15.73  14.02   text
+     ink on button          13.90  10.45   button text
+     ink-2 on ground         5.97   7.02   quiet text, 11 to 15 px
+     ink-2 on raised         5.49   6.23   quiet text
+     ink-2 on row-h          5.58   6.47   quiet text
+     ink-2 on button         4.93   4.82   selected place
+     link on ground          5.31   7.66   link
+     link on row-h           4.96   7.05   link
+     main-ink on main       16.83   7.64   main button
+     main-ink on main-h     11.34   6.13   main button, hover
+     critical on ground      6.01   6.75   act, blocked
+     critical on raised      5.52   5.99   act, blocked
+     critical on row-h       5.62   6.22   act, blocked
+     up on ground            5.24   6.63   signed change
+     down on ground          7.17   5.14   signed change
+     up on raised            4.81   5.89   signed change in a table
+     down on raised          6.58   4.56   signed change in a table
+     accent on ground        4.02   5.94   marker
+     accent on groove-b      3.17   3.83   marker on groove
+     lit on groove-b         3.17   5.67   lit gap on groove
+     zone-e on ground        4.02   6.93   zone far edge
+     zone-e on zone          3.32   5.15   zone far edge on fill
+     ink on zone            13.92  11.31   zone near edge on fill
+     tick on ground          3.62   4.10   groove edge, ticks, steps
+     tick on slot            3.21   3.78   groove edge on slot
+     hatch on slot           3.21   3.78   stale hatch
+     fill on ground         16.83   5.22   gauge fill
+     zone on ground          1.21   1.35   zone fill, soft on purpose
+     fog on ground           1.37   1.50   fog, soft on purpose
+     line on ground          1.37   1.48   hairlines, decorative
+   The signed pair moved from the brief (#0a7d74 #9a3b74, #4fd1c5 #e58bc0): those fail a red-green check (delta E 2.4 and 3.4).
+   These pass every check: deutan delta E 8.4 light, 8.6 dark. The sign is printed either way.
+ */
+:root {
+  color-scheme: light dark;
+  --ground:   light-dark(#ffffff, #1c1c1e);
+  --raised:   light-dark(#f5f5f7, #262628);
+  --ink:      light-dark(#1d1d1f, #f2f2f4);
+  --ink-2:    light-dark(#636368, #a6a6ab);
+  --line:     light-dark(#dcdce1, #39393c);
+  --tick:     light-dark(#86868b, #7c7c82);
+  --slot:     light-dark(#f1f1f4, #232326);
+  --groove-a: light-dark(#c4c4cb, #101012);
+  --groove-b: light-dark(#e4e4e9, #3c3c40);
+  --groove:   light-dark(#dcdce1, #3a3a3e);
+  --accent:   light-dark(#007aff, #3d9bff);
+  --lit:      light-dark(#007aff, #7cc0ff);
+  --link:     light-dark(#0568d6, #6cb2ff);
+  --zone:     light-dark(#dcebff, #22344b);
+  --zone-e:   light-dark(#007aff, #5aa9ff);
+  --halo:     light-dark(#007aff26, #3d9bff52);
+  --bloom:    light-dark(#007aff00, #3d9bff47);
+  --critical: light-dark(#c90014, #ff7b73);
+  --up:       light-dark(#007b62, #35b594);
+  --down:     light-dark(#912d87, #d065c4);
+  --button:   light-dark(#e9e9ed, #38383b);
+  --button-h: light-dark(#dedee3, #444448);
+  --main:     light-dark(#1d1d1f, #4c4c51);
+  --main-ink: light-dark(#ffffff, #f2f2f4);
+  --main-h:   light-dark(#3a3a3d, #5a5a60);
+  --fill:     light-dark(#1d1d1f, #8e8e94);
+  --row-h:    light-dark(#f7f7f9, #232326);
+  --hatch:    light-dark(#86868b, #7c7c82);
+  --fog:      light-dark(#dcdce2, #3a3a3e);
+  --spring: linear(0, 0.035, 0.116, 0.218, 0.325, 0.428, 0.522, 0.605, 0.677, 0.737, 0.788, 0.83, 0.864, 0.892, 0.914, 0.932, 0.947, 0.958, 0.967, 0.974, 0.98, 0.984, 0.988, 0.991, 0.993, 0.994, 0.996, 0.997, 0.997, 0.998, 0.998, 0.999, 1);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 13px/20px -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+h1, h2, p, ul, ol, dl, dd, pre { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: default; }
+a { color: inherit; text-decoration: none; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+h2 { font-size: 20px; line-height: 24px; font-weight: 600; letter-spacing: -0.012em; }
+.quiet { color: var(--ink-2); }
+.sym { font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.005em; }
+/* Source and age: the only 11 px text. */
+.src { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; line-height: 16px; color: var(--ink-2); white-space: nowrap; }
+.src b { font-weight: 400; }
+.src b + b { margin-left: 4px; }
+.ring { width: 10px; height: 10px; flex: none; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 2; stroke: var(--groove); }
+.ring .a { stroke: var(--ink-2); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; padding: 0 12px; border-radius: 7px; background: var(--button); font-weight: 500; white-space: nowrap; }
+.btn:hover { background: var(--button-h); }
+.btn.main { background: var(--main); color: var(--main-ink); }
+.btn.main:hover { background: var(--main-h); }
+.text { color: var(--link); font-weight: 500; white-space: nowrap; min-height: 28px; display: inline-flex; align-items: center; gap: 4px; }
+.text:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.app { display: grid; grid-template-columns: 96px minmax(0, 1fr); height: 100vh; }
+/* Sidebar: icon over its label, always both. */
+.nav { background: var(--raised); padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; scrollbar-width: none; }
+.loc { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; flex: none; border-radius: 8px; color: var(--ink-2); width: 100%; white-space: nowrap; }
+.loc:hover { background: var(--button); color: var(--ink); }
+.loc[aria-current] { background: var(--button); color: var(--ink); font-weight: 600; }
+.nav .gap { height: 16px; flex: none; }
+.loc.mode { color: var(--ink); margin-bottom: 14px; gap: 0; min-height: 48px; }
+.mode .live { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+@media (max-height: 780px) { .loc { min-height: 46px; } .nav .gap { height: 6px; } .loc.mode { margin-bottom: 4px; } }
+
+[data-screen="today"] #plan, [data-screen="plan"] #today { display: none; }
+
+/* ---------- Today ---------- */
+#today { display: grid; grid-template-columns: minmax(0, 1fr) clamp(304px, 27.8vw, 416px); height: 100vh; }
+.board { display: flex; flex-direction: column; padding: 24px 32px 16px; overflow-y: auto; container: board / inline-size; }
+/* The verdict and its number are one sentence; the history trails off beside it. */
+.status { display: grid; grid-template-columns: auto minmax(0, 432px); gap: 48px; align-items: start; justify-content: start; }
+.status h1 { font-size: 40px; line-height: 46px; font-weight: 600; letter-spacing: -0.025em; white-space: nowrap; }
+.status .why { margin-top: 8px; font-size: 15px; line-height: 22px; }
+.status .why span { margin-left: 12px; }
+.status .src { gap: 5px; margin-top: 6px; }
+.status .src b + b { margin-left: 10px; }
+/* Exposure: 90 sessions of your ceiling run into the gauge. 68 px, as ruled. */
+.expo { display: grid; grid-template-columns: minmax(0, 1fr) 12px 56px; margin-top: 12px; }
+.expo .hist { position: relative; height: 68px; width: 100%; }
+.expo .hist svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.expo .hist .fill { fill: var(--slot); }
+.expo .hist .step { fill: none; stroke: var(--tick); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.expo .hist:hover .step { stroke: var(--ink); }
+.expo .cap { grid-column: 1 / -1; margin-top: 6px; color: var(--ink-2); line-height: 20px; }
+.gauge { position: relative; height: 68px; background: var(--groove); border-radius: 3px; box-shadow: inset 0 0 0 1px var(--tick); }
+.gauge i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--fill); border-radius: 0 0 3px 3px; transition: height 620ms var(--spring); }
+.gauge s { position: absolute; left: -5px; width: 22px; height: 3px; margin-bottom: -1.5px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 2px var(--ground); transition: bottom 620ms var(--spring); }
+.expo .n { position: relative; }
+.expo .n strong { position: absolute; left: 14px; transform: translateY(50%); font-size: 20px; line-height: 24px; font-weight: 600; letter-spacing: -0.012em; }
+
+.bhead { display: grid; grid-template-columns: 1fr auto; align-items: end; margin-top: 32px; column-gap: 24px; }
+.bhead p { margin-top: 4px; }
+/* The board. Every instrument has the same body, the same left and right edge and the same dial. */
+.lanes { --who: 128px; --gap: 172px; --sy: 66px; --half: 20px; position: relative; display: grid; grid-template-rows: 28px; margin: 12px -12px 0; flex: 1 0 auto; max-height: 800px; }
+.lanes > .unp { min-height: 98px; }
+.lanes > .live { min-height: 134px; }
+.scale, .rail { display: grid; grid-template-columns: var(--who) var(--gap) minmax(0, 1fr); padding: 0 12px; }
+.lane { position: relative; }
+.scale { color: var(--ink-2); line-height: 20px; }
+.scale .lane span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.scale .lane span.entry { color: var(--ink); font-weight: 600; }
+.rail { position: relative; border-radius: 10px; align-items: center; }
+.rail:hover { background: var(--row-h); --ground: var(--row-h); }
+.rail .who a::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+.rail .who a:focus-visible { outline: none; }
+.rail .who a:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rail .who, .rail .gap { height: 132px; padding-top: 40px; color: var(--ink-2); white-space: nowrap; }
+.rail .gap strong { display: block; font-size: 20px; line-height: 24px; font-weight: 600; letter-spacing: -0.012em; color: var(--ink); margin-top: -2px; }
+.rail .who a { color: var(--ink); }
+.rail .stopd { display: flex; align-items: center; gap: 5px; color: var(--critical); margin-top: 2px; }
+.rail .stopd .i { width: 15px; height: 15px; stroke-width: 2; }
+.rail .lane { height: 132px; }
+.unp { --sy: 38px; --half: 14px; }
+.unp .who, .unp .gap { height: 96px; padding-top: 14px; } .unp .lane { height: 96px; }
+.unp .gap strong { font-size: 15px; line-height: 20px; color: var(--ink-2); margin: 0; letter-spacing: 0; }
+/* One entry line runs down through every instrument. */
+.eline { position: absolute; top: 24px; bottom: 0; left: calc(12px + var(--who) + var(--gap) + (100% - 24px - var(--who) - var(--gap)) * var(--e)); width: 1px; margin-left: -.5px; background: var(--tick); }
+.rail svg.ins { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ins .body { fill: var(--slot); stroke: var(--line); }
+.ins .run { fill: url(#groove); stroke: var(--tick); }
+.ins .tk { stroke: var(--tick); }
+.ins .zone { fill: var(--zone); } .ins .far { stroke: var(--zone-e); stroke-width: 1.5; }
+.ins .near { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+.ins .stop { fill: var(--ink); } .ins .target { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+.ins .lit { fill: var(--lit); }
+.ins .cut { stroke: var(--ground); stroke-width: 7; } .ins .cute { stroke: var(--tick); fill: none; }
+.ins .hat { fill: url(#hatch); } .ins .fog { fill: var(--fog); filter: blur(5px); }
+.bug { transform-box: view-box; }
+.bug .stem { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.bug .halo, .inst .halo { fill: var(--halo); } .bug .bloom, .inst .bloom { fill: url(#bloom); }
+.bug .disc, .inst .disc { fill: var(--accent); stroke: var(--ground); stroke-width: 2.5; }
+.bug .jewel, .inst .jewel { fill: #fff; }
+.px { position: absolute; top: 0; display: flex; align-items: center; gap: 12px; padding-left: 11px; white-space: nowrap; }
+.px strong { font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; }
+.px.flip { transform: translateX(-100%); flex-direction: row-reverse; padding: 0 11px 0 0; }
+.unp .px { gap: 10px; height: 20px; } .unp .px strong { font-size: 15px; line-height: 20px; letter-spacing: -0.005em; }
+.unp .gap .text { position: relative; margin-top: -4px; }
+.lv { position: absolute; top: calc(var(--sy) + var(--half) + 5px); white-space: nowrap; line-height: 18px; color: var(--ink-2); display: flex; flex-direction: column-reverse; }
+.lv.mid { transform: translateX(-50%); } .lv.end { transform: translateX(-100%); align-items: end; }
+.lv b { font-weight: 500; color: var(--ink); }
+.foot { margin-top: auto; padding-top: 16px; color: var(--ink-2); }
+@container board (max-width: 920px) { .c { display: none; } }
+@container board (max-width: 780px) {
+  .status { gap: 32px; } .expo { grid-template-columns: minmax(0, 1fr) 12px; } .expo .n, .expo .cap em { display: none; }
+  .lanes { --who: 120px; --gap: 88px; }
+  .gap .w, .lv.entry .w { display: none; }
+  .px strong { font-size: 22px; } .lv { display: block; } .lv.z { top: calc(var(--sy) + var(--half) + 23px); }
+}
+
+/* Needs you: the one raised surface; it never scrolls away with the board. */
+.needs { background: var(--raised); --ground: var(--raised); padding: 28px 24px 16px; overflow-y: auto; display: flex; flex-direction: column; container: needs / inline-size; }
+.needs > header { display: flex; gap: 8px; align-items: baseline; }
+.needs > header span { font-size: 20px; line-height: 24px; font-weight: 600; }
+/* Strict grid: icon, words, one 104 px action. Every row 72 px. */
+.need { display: grid; grid-template-columns: 20px minmax(0, 1fr) 104px; grid-template-rows: 28px 20px; column-gap: 12px; row-gap: 2px; align-items: center; height: 72px; align-content: center; }
+.need .who { display: flex; align-items: center; gap: 8px; white-space: nowrap; min-width: 0; } .need .who em { font-style: normal; color: var(--ink-2); }
+.need > .btn { padding: 0; width: 104px; }
+.need .what { grid-column: 2 / -1; display: flex; justify-content: space-between; align-items: center; gap: 8px; white-space: nowrap; }
+.need .rate { display: flex; gap: 8px; opacity: 0; margin-left: auto; }
+.need:hover .rate, .need:focus-within .rate { opacity: 1; }
+.need .rate .btn { padding: 0 8px; }
+.need.p0 .i, .need.gate .i { color: var(--critical); }
+.need.p0 .what > span:first-child { font-weight: 600; }
+@container needs (max-width: 310px) {
+  .need { grid-template-rows: 20px 20px 28px; height: 92px; row-gap: 2px; } .need .who { grid-column: 2 / -1; } .need .what { display: contents; }
+  .need .what > span:first-child { grid-column: 2 / -1; grid-row: 2; } .need .what .src { grid-column: 2; grid-row: 3; } .need > .btn { grid-column: 3; grid-row: 3; }
+  .need .rate .btn { min-height: 28px; } .since li { grid-template-columns: 52px minmax(0, 1fr); row-gap: 0; margin-bottom: 8px; } .since .src { grid-column: 2; }
+}
+.needs ul { margin: 8px 0 0; }
+.needs section { margin-top: 32px; }
+.since li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 28px; }
+.since .sym { font-size: 13px; }
+
+/* ---------- Plan ---------- */
+#plan { height: 100vh; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+#plan.open { grid-template-columns: minmax(0, 1fr) 280px; }
+.page { padding: 12px 32px 24px; min-width: 0; }
+.bar { display: flex; align-items: center; gap: 8px; height: 32px; }
+.bar .text { margin-right: auto; margin-left: -4px; }
+.bar .text .i { width: 16px; height: 16px; }
+.phead { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 24px; align-items: end; margin-top: 8px; }
+.phead h1 { font-size: 20px; line-height: 24px; font-weight: 600; letter-spacing: -0.012em; display: flex; align-items: baseline; gap: 12px; }
+.phead h1 span { font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+.big { display: flex; align-items: center; gap: 20px; margin-top: 4px; }
+.big > strong { font-size: 40px; line-height: 44px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: normal; }
+.big > strong.none { font-size: 28px; letter-spacing: -0.02em; }
+.big div { display: grid; line-height: 20px; white-space: nowrap; }
+.sg { font-weight: 600; }
+.sg.up { color: var(--up); } .sg.down { color: var(--down); }
+.facts { display: grid; grid-template-columns: repeat(3, auto); column-gap: 32px; }
+.facts div { display: grid; white-space: nowrap; align-content: start; }
+.facts .quiet { line-height: 16px; }
+.facts dd.stopd { color: var(--critical); display: flex; align-items: center; gap: 6px; } .facts dd .i { width: 17px; height: 17px; stroke-width: 2; }
+.facts dd a { color: var(--link); display: inline-block; padding: 3px 0; margin: -3px 0; } .facts dd a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.facts dt { color: var(--ink-2); } .facts dd { font-size: 15px; font-weight: 600; line-height: 22px; }
+.cap2 { display: flex; align-items: center; gap: 24px; margin-top: 16px; height: 28px; color: var(--ink-2); white-space: nowrap; }
+.cap2 .push { margin-left: auto; }
+/* Chart and rail are one instrument: the rail IS the price axis. */
+.inst { position: relative; height: clamp(440px, calc(100vh - 252px), 900px); margin-top: 4px; outline-offset: 6px; }
+.inst svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.inst .gl { stroke: var(--line); stroke-width: 1; opacity: .7; }
+.inst .rng { stroke: var(--tick); stroke-width: 2; opacity: .55; }
+.inst .cl { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.inst .zb { fill: var(--zone); opacity: .55; }
+.inst .zr { fill: var(--zone); } .inst .far { stroke: var(--zone-e); stroke-width: 1.5; } .inst .near { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+.inst .st { stroke: var(--ink); stroke-width: 1.5; }
+.inst .tg { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.inst .iv { stroke: var(--tick); stroke-width: 1.5; stroke-dasharray: 1.5 4; stroke-linecap: round; }
+.inst .gr { fill: url(#grooveV); stroke: var(--tick); } .inst .lit { fill: var(--lit); } .inst .fog { fill: var(--fog); filter: blur(28px); opacity: .5; }
+.inst .tk { stroke: var(--tick); stroke-width: 1; }
+.inst .cp { stroke: var(--ink); stroke-width: 4; stroke-linecap: round; }
+.inst .ld { stroke: var(--tick); fill: none; }
+.inst .pl { stroke: var(--accent); stroke-width: 2; }
+.inst .ah { fill: var(--raised); }
+.inst .lead { fill: var(--ground); stroke: var(--ink); stroke-width: 2; }
+.inst .ev { fill: var(--ground); stroke: var(--ink-2); stroke-width: 2; }
+.inst .guide { stroke: var(--ink-2); stroke-width: 1; }
+.t { position: absolute; white-space: nowrap; line-height: 16px; color: var(--ink-2); }
+.t.r { transform: translate(-100%, -50%); } .t.m { transform: translateY(-50%); } .t.c { transform: translateX(-50%); }
+.lb { position: absolute; transform: translateY(-50%); white-space: nowrap; line-height: 18px; }
+.lb b { display: block; font-size: 15px; font-weight: 600; color: var(--ink); }
+.lb span { color: var(--ink-2); }
+.lb.now b { font-size: 20px; line-height: 24px; letter-spacing: -0.012em; } .lb.now .q { color: var(--ink); }
+.lb .p { display: none; } :root.prov .lb .p { display: inline; } :root.prov .lb .q { display: none; }
+.evb { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 14px; display: grid; place-items: center; }
+.evb i { width: 11px; height: 11px; border: 2px solid var(--ink-2); background: var(--ground); border-radius: 50%; }
+.evb.mk i { border-radius: 2px; }
+.evb.n i { width: 20px; height: 20px; border-radius: 10px; font-style: normal; display: grid; place-items: center; font-size: 13px; line-height: 16px; font-weight: 600; color: var(--ground); background: var(--ink-2); border: 0; }
+.evb:hover i { border-color: var(--ink); } .evb.n:hover i { background: var(--ink); }
+.evb.next i { border-style: dashed; border-width: 1.5px; }
+.tip { position: absolute; pointer-events: none; z-index: 2; min-width: 168px; padding: 8px 12px; border-radius: 8px; background: var(--ground); box-shadow: 0 0 0 1px var(--line), 0 6px 20px light-dark(#0000001f, #00000080); display: none; }
+.tip.on { display: grid; white-space: nowrap; }
+.tip > b { font-size: 15px; font-weight: 600; }
+.below { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); column-gap: 48px; margin-top: 32px; }
+.below section + section { margin-top: 32px; }
+.below ul { margin-top: 12px; }
+.hap { max-width: 560px; }
+.hap li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; min-height: 32px; align-items: center; }
+.hap li:target { background: var(--row-h); box-shadow: 0 0 0 8px var(--row-h); border-radius: 2px; }
+.hap time { color: var(--ink-2); }
+.hap li.next { color: var(--ink-2); }
+.lines { margin-top: 12px; display: grid; grid-template-columns: auto 1fr; gap: 4px 24px; }
+.lines dt { color: var(--ink-2); } .lines dd { font-weight: 500; }
+.below .note { margin-top: 12px; display: block; }
+.insp { display: none; border-left: 1px solid var(--line); padding: 16px 20px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+#plan.open .insp { display: block; }
+.insp dl { display: grid; gap: 12px; margin-top: 16px; } .insp dt { color: var(--ink-2); } .insp header { display: flex; justify-content: space-between; align-items: center; }
+
+/* Narrower than 1440 the panel slides over the chart instead of squeezing it. */
+@media (max-width: 1439px) { #plan.open { grid-template-columns: minmax(0, 1fr); } .insp { position: fixed; right: 0; width: 280px; background: var(--ground); box-shadow: -8px 0 32px light-dark(#0000001f, #00000080); } }
+
+[popover] { margin: auto; border: 0; border-radius: 12px; padding: 20px 24px; background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 16px 48px light-dark(#00000030, #000000a0); max-height: 76vh; overflow-y: auto; }
+[popover]::backdrop { background: #00000038; }
+table { border-collapse: collapse; margin-top: 12px; } th { text-align: left; font-weight: 500; color: var(--ink-2); } th, td { padding: 5px 24px 5px 0; white-space: nowrap; } td.num, th.num { text-align: right; } th:last-child, td:last-child { padding-right: 0; }
+[popover] header { display: flex; justify-content: space-between; align-items: center; gap: 32px; }
+
+/* The one moving part: markers arrive from the stop on the house spring. Digits never move. */
+@media (prefers-reduced-motion: no-preference) {
+  .bug { animation: arrive 700ms var(--spring) both; transition: transform 520ms var(--spring); }
+  .lit { animation: light 260ms 420ms ease-out both; }
+  .inst .move { animation: rise 700ms var(--spring) both; }
+}
+@keyframes arrive { from { transform: translateX(var(--from)); } }
+@keyframes light { from { opacity: 0; } }
+@keyframes rise { from { transform: translateY(var(--from)); } to { transform: translateY(0px); } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-contrast: more) { :root { --ink-2: var(--ink); --tick: var(--ink); --line: var(--ink-2); --zone-e: var(--ink); } }
+@media (forced-colors: active) { .gauge { border: 1px solid CanvasText; } .ins, .inst svg, .gauge i, .gauge s, .eline { forced-color-adjust: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="groove" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:var(--groove-a)"/><stop offset=".55" style="stop-color:var(--groove-b)"/><stop offset="1" style="stop-color:var(--groove-b)"/></linearGradient>
+<linearGradient id="grooveV"><stop offset="0" style="stop-color:var(--groove-a)"/><stop offset=".55" style="stop-color:var(--groove-b)"/><stop offset="1" style="stop-color:var(--groove-b)"/></linearGradient>
+<radialGradient id="bloom"><stop offset="0" style="stop-color:var(--bloom)"/><stop offset="1" style="stop-color:var(--bloom);stop-opacity:0"/></radialGradient>
+<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V6" style="stroke:var(--hatch);stroke-width:2.5"/></pattern></defs><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol><symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></symbol><symbol id="i-lightbulb" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol><symbol id="i-calendar" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></symbol><symbol id="i-notebook-pen" viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></symbol><symbol id="i-chart-line" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></symbol><symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol><symbol id="i-graduation-cap" viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol><symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol><symbol id="i-keyboard" viewBox="0 0 24 24"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol><symbol id="i-octagon-alert" viewBox="0 0 24 24"><path d="M12 16h.01"/><path d="M12 8v4"/><path d="M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z"/></symbol><symbol id="i-locate" viewBox="0 0 24 24"><line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/></symbol><symbol id="i-clipboard-pen" viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M21.34 15.664a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/><path d="M8 22H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></symbol><symbol id="i-circle-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></symbol><symbol id="i-panel-right" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></symbol><symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol></svg>
+<div class="app">
+  <nav class="nav" aria-label="Sidebar" id="nav"></nav>
+
+  <main id="today">
+    <div class="board">
+      <section class="status" aria-label="Posture">
+        <div>
+          <h1>New entries allowed,<br>up to 60% net exposure.</h1>
+          <p class="why" id="why"></p>
+          <p class="src" id="vsrc"></p>
+        </div>
+        <div class="expo" role="group" aria-label="Net exposure ceiling, up to 60%">
+          <button class="hist" id="hist" popovertarget="flips" aria-label="Posture history, 90 sessions, 5 level changes, 3 of them flipped the verdict. Opens the list."></button>
+          <div class="gauge" id="gauge" aria-hidden="true"></div>
+          <p class="n" id="expon" aria-hidden="true"></p>
+          <p class="cap">90 sessions<em style="font-style:normal">, 5 level changes, 3 flipped the verdict</em></p>
+        </div>
+      </section>
+
+      <header class="bhead">
+        <div>
+          <h2>Closest to your entry</h2>
+          <p class="quiet">Nearest first, by percent of price.</p>
+        </div>
+        <button class="text" popovertarget="tblToday">Show as table</button>
+      </header>
+      <div class="lanes" id="lanes"></div>
+      <p class="foot">Analysis and education, not financial advice.</p>
+    </div>
+
+    <aside class="needs" aria-label="Needs you">
+      <header><h2>Needs you</h2><span>5</span></header>
+      <ul id="needs"></ul>
+      <section>
+        <h2>Since you last looked</h2>
+        <ul class="since" id="since"></ul>
+      </section>
+    </aside>
+  </main>
+
+  <main id="plan">
+    <div class="page">
+      <div class="bar">
+        <a class="text" href="?screen=today" id="back"><svg class="i"><use href="#i-chevron-left"/></svg>Your plans</a>
+        <button class="btn main">Copy plan text</button>
+        <button class="btn">Edit…</button>
+        <button class="btn">Took it…</button>
+        <button class="btn">Skip…</button>
+        <button class="btn" id="insp" aria-expanded="false"><svg class="i" style="width:16px;height:16px"><use href="#i-panel-right"/></svg>Details</button>
+      </div>
+      <header class="phead">
+        <div>
+          <h1 id="ph"></h1>
+          <div class="big" id="big"></div>
+        </div>
+        <dl class="facts" id="facts"></dl>
+      </header>
+      <div class="cap2"><span id="tape"></span><span class="push">Analysis and education, not financial advice.</span><button class="text" popovertarget="tblPlan" id="showp">Show as table</button></div>
+      <div class="inst" id="inst" tabindex="0" role="group"></div>
+      <div class="below">
+        <section><h2>On this chart</h2><ul class="hap" id="hap"></ul></section>
+        <div>
+          <section><h2>Plan text, not an order</h2>
+            <dl class="lines" id="lines"></dl>
+            <span class="src note"><b id="pver"></b></span></section>
+          <section id="thesis"><h2>Your thesis</h2><p style="margin-top:12px">Synthetic thesis: a base under the zone.</p><span class="src note"><b>your plan, version 2</b><b>17h</b></span></section>
+        </div>
+      </div>
+    </div>
+    <aside class="insp" aria-label="Details" id="inspp"></aside>
+  </main>
+</div>
+
+<div popover id="flips"></div>
+<div popover id="tblToday"></div><div popover id="tblPlan"></div>
+
+<script>
+const D = {"closest":[{"plan_id":"P-12","symbol":"NVDA","side":"LONG","stop":137.8,"entry":141.2,"target":146.5,"price":{"value":141.88,"text":"141.88","source":"Finnhub","age":"4s","ring":0.067,"stale":false,"blind":false},"rail":{"pos":0.469,"entry_lo":0.3103,"entry_hi":0.3908}},{"plan_id":"P-11","symbol":"BTC-USD","side":"LONG","stop":93000.0,"entry":96000.0,"target":100000.0,"price":{"value":96500.0,"text":"96,500.00","source":"Coinbase","age":"3s","ring":0.1,"stale":false,"blind":false},"rail":{"pos":0.5,"entry_lo":0.2857,"entry_hi":0.4286}},{"plan_id":"P-13","symbol":"ETH-USD","side":"SHORT","stop":3700.0,"entry":3600.0,"target":null,"price":{"value":null,"text":"stale 41s","source":"Coinbase","age":"41s","ring":1.0,"stale":true,"blind":false},"rail":{"pos":null,"entry_lo":0.5,"entry_hi":0.5}},{"plan_id":"P-14","symbol":"TSLA","side":"SHORT","stop":258.0,"entry":250.0,"target":230.0,"price":{"value":null,"text":"no price source","source":"Finnhub","age":"never","ring":1.0,"stale":false,"blind":false},"rail":{"pos":null,"entry_lo":0.2143,"entry_hi":0.2857}}],"posture":{"t":["2026-07-27","2026-07-28","2026-07-29","2026-07-30","2026-07-31","2026-08-03","2026-08-04","2026-08-05","2026-08-06","2026-08-07","2026-08-10","2026-08-11","2026-08-12","2026-08-13","2026-08-14","2026-08-17","2026-08-18","2026-08-19","2026-08-20","2026-08-21","2026-08-24","2026-08-25","2026-08-26","2026-08-27","2026-08-28","2026-08-31","2026-09-01","2026-09-02","2026-09-03","2026-09-04","2026-09-08","2026-09-09","2026-09-10","2026-09-11","2026-09-14","2026-09-15","2026-09-16","2026-09-17","2026-09-18","2026-09-21","2026-09-22","2026-09-23","2026-09-24","2026-09-25","2026-09-28","2026-09-29","2026-09-30","2026-10-01","2026-10-02","2026-10-05","2026-10-06","2026-10-07","2026-10-08","2026-10-09","2026-10-12","2026-10-13","2026-10-14","2026-10-15","2026-10-16","2026-10-19","2026-10-20","2026-10-21","2026-10-22","2026-10-23","2026-10-26","2026-10-27","2026-10-28","2026-10-29","2026-10-30","2026-11-02","2026-11-03","2026-11-04","2026-11-05","2026-11-06","2026-11-09","2026-11-10","2026-11-11","2026-11-12","2026-11-13","2026-11-16","2026-11-17","2026-11-18","2026-11-19","2026-11-20","2026-11-23","2026-11-24","2026-11-25","2026-11-27","2026-11-30","2026-12-01"],"v":[20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,20,20,20,20,20,20,20,20,20,20,40,40,40,40,40,60,60,60,60,60]},"plan":{"from":"2026-08-04","h":[61208.46,61306.29,61465.94,61550.0,61783.11,61896.39,61695.31,61839.52,61907.41,62212.31,62370.96,62389.7,62364.35,62419.92,62378.3,62316.31,62341.45,62152.36,62381.07,62318.3,62170.44,62139.18,62044.71,61895.38,61734.21,61649.02,61302.86,61243.44,61087.25,61119.95,60976.37,60795.46,60592.19,60414.9,60414.0,60136.96,60331.73,60200.69,60072.6,60170.54,60021.51,59893.3,60082.0,60066.14,59964.95,60126.61,60178.4,60075.02,60128.5,60207.01,60441.69,60598.39,60621.62,60798.32,60956.01,61041.12,61131.57,61280.6,61465.26,61542.52,61646.09,61738.75,61917.67,62043.42,62080.5,62199.42,62333.89,62347.22,62429.12,62270.24,62486.07,62257.21,62469.12,62448.52,62232.47,61949.15,62286.85,62181.03,62061.16,61780.93,61459.79,61575.77,61587.85,61418.4,61400.52,61169.33,61095.13,60958.84,60829.44,60576.6,60476.07,60517.59,60352.09,60141.52,60020.04,60111.67,59931.79,59917.65,59945.68,59836.26,60058.62,60057.14,60097.61,60128.27,60221.24,60336.28,60303.42,60378.09,60644.85,60720.08,60870.79,60977.46,61136.78,61232.35,61395.81,61401.55,61343.61,61705.4,61673.28,61916.99],"l":[60780.62,61102.75,60981.49,61093.9,61234.3,61348.17,61459.47,61680.56,61644.54,61821.31,61847.96,62081.1,62048.35,62193.6,61920.58,61998.29,62099.21,61857.55,61817.25,61831.27,61793.57,61843.18,61473.87,61807.98,61504.38,61160.68,61207.67,61144.23,60753.36,61081.61,60521.26,60350.84,60259.02,60194.24,60180.24,59898.59,59857.09,59721.18,59729.17,59717.54,59676.74,59707.48,59536.53,59686.4,59523.73,59572.04,59697.04,59860.77,59840.48,59870.09,59912.73,60126.67,60246.82,60445.32,60505.49,60545.34,60847.75,60934.88,60973.88,61046.3,61353.52,61403.84,61432.25,61654.69,61591.26,61692.4,61810.33,61862.47,62023.37,61939.09,61902.82,61937.05,61954.05,61989.66,61975.01,61813.57,61965.56,61800.66,61706.75,61623.95,61324.95,61237.09,61244.75,60987.67,60913.53,60740.53,60628.52,60431.61,60732.85,60257.58,60085.82,60264.38,60044.51,59768.31,59715.07,59689.38,59568.81,59791.34,59649.85,59635.05,59673.14,59559.61,59663.48,59841.84,60040.03,59865.99,59880.05,60156.59,60080.54,60332.88,60378.6,60689.91,60783.46,60762.82,60891.67,61022.66,61082.75,61328.16,61485.77,61582.33],"c":[60853.04,61306.29,61224.14,61525.56,61234.3,61561.62,61575.06,61680.56,61644.54,61821.31,61975.05,62081.1,62218.87,62243.84,62148.45,62299.18,62341.45,61857.55,62147.07,62318.3,61793.57,61843.18,61473.87,61807.98,61504.38,61246.91,61207.67,61144.23,61087.25,61093.21,60521.26,60491.84,60259.02,60262.22,60271.31,59997.23,59917.29,59721.18,60064.06,60170.54,59931.92,59893.3,60026.57,60066.14,59523.73,60126.61,60178.4,59860.77,59840.48,60107.32,59912.73,60475.78,60621.62,60651.28,60799.98,60622.31,60847.75,61122.54,61223.38,61542.52,61518.09,61403.84,61721.88,61960.59,61638.85,61812.17,61841.43,62347.22,62023.37,62270.24,62073.85,61937.05,61954.05,62186.3,62144.52,61933.22,62082.9,61812.94,61706.75,61780.93,61356.12,61575.77,61587.85,60987.67,61400.52,60985.02,60628.52,60954.41,60732.85,60257.58,60085.82,60264.38,60044.51,60003.67,59760.65,59852.99,59568.81,59791.34,59803.87,59836.26,59895.85,60057.14,59754.88,60039.64,60221.24,59910.59,59880.05,60256.83,60644.85,60720.08,60800.28,60977.46,60813.8,61232.35,61065.09,61401.55,61092.97,61328.16,61673.28,61916.99],"markers":[{"t":"2026-11-19T14:47:12+00:00","kind":"halt","label":"halt \u00b7 volatility pause","src":"halts","asof":"2026-11-19T14:53:00+00:00"},{"t":"2026-11-20T21:10:00+00:00","kind":"journal","label":"plan written","src":"journal","asof":"2026-11-20T21:10:00+00:00"},{"t":"2026-11-24T21:05:00+00:00","kind":"filing","label":"8-K item 2.02, 9.01","src":"edgar","asof":"2026-11-24T21:06:40+00:00"},{"t":"2026-11-30T21:10:00+00:00","kind":"journal","label":"plan edited, version 2","src":"journal","asof":"2026-11-30T21:10:00+00:00"},{"t":"2026-11-30T21:12:00+00:00","kind":"journal","label":"rule check, rules 3/3","src":"journal","asof":"2026-11-30T21:12:00+00:00"},{"t":"2026-12-01T13:31:02+00:00","kind":"journal","label":"rule check, rules 2/3","src":"journal","asof":"2026-12-01T13:31:02+00:00"},{"t":"2026-12-01T13:35:00+00:00","kind":"override","label":"override, earnings gate","src":"journal","asof":"2026-12-01T13:35:00+00:00"},{"t":"2026-12-08","kind":"earnings","label":"earnings, after the close","src":"finnhub_cal","asof":"2026-11-30T10:00:00+00:00"}],"src":{"coinbase":{"label":"Coinbase","feed":"your tape, daily bars from ticks by UTC day","as_of":"2026-12-01T14:05:00+00:00","received":"2026-12-01T14:05:00+00:00","age":"37m","limit":"1 day","ring":0.018,"licence":{"personal_ok":true,"no_train":true,"purge_on_cancel":false}},"kraken":{"label":"Kraken","feed":"your tape, daily bars from ticks by UTC day","as_of":"2026-11-19T23:05:00+00:00","received":"2026-11-19T23:05:00+00:00","age":"11d","limit":"1 day","ring":1.0,"licence":{"personal_ok":true,"no_train":true,"purge_on_cancel":false}},"halts":{"label":"Nasdaq halts","feed":"halts list","as_of":"2026-11-19T14:53:00+00:00","received":"2026-11-19T14:53:00+00:00","age":"11d","limit":null,"ring":1.0,"licence":{"personal_ok":true,"no_train":true,"purge_on_cancel":false}},"journal":{"label":"your journal","feed":"plan versions, rule checks, overrides","as_of":"2026-12-01T13:35:00+00:00","received":"2026-12-01T13:35:00+00:00","age":"1h","limit":null,"ring":1.0,"licence":{"personal_ok":true,"no_train":false,"purge_on_cancel":false}},"edgar":{"label":"SEC EDGAR","feed":"current filings","as_of":"2026-11-24T21:06:40+00:00","received":"2026-11-24T21:06:40+00:00","age":"6d","limit":null,"ring":1.0,"licence":{"personal_ok":true,"no_train":true,"purge_on_cancel":false}},"finnhub_cal":{"label":"Finnhub","feed":"earnings calendar","as_of":"2026-11-30T10:00:00+00:00","received":"2026-11-30T10:00:00+00:00","age":"1d","limit":null,"ring":1.0,"licence":{"personal_ok":true,"no_train":true,"purge_on_cancel":true}},"plan":{"label":"your plan P-0201, version 2","feed":"plans.yaml","as_of":"2026-11-30T21:10:00+00:00","received":"2026-11-30T21:10:00+00:00","age":"17h","limit":null,"ring":1.0,"licence":{"personal_ok":true,"no_train":false,"purge_on_cancel":false}}},"expires":"2026-12-10"}};
+const $ = (s) => document.getElementById(s);
+const f2 = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const sign = (v, s = f2(Math.abs(v))) => (v < 0 ? "\u2212" : "+") + s;
+const icon = (n) => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const head = (id, t) => `<header><h2>${t}</h2><button class="btn" popovertarget="${id}" popovertargetaction="hide">Close</button></header>`;
+const ring = (r) => `<svg class="ring" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4"/><circle class="a" cx="5" cy="5" r="4" pathLength="1" stroke-dasharray="${Math.max(r, .06)} 1"/></svg>`;
+const src = (s, age, r) => `<span class="src">${r == null ? "" : ring(r)}<b>${s}</b><b>${age}</b></span>`;
+const pin = q.get("theme") ? `&theme=${q.get("theme")}` : "";
+
+/* Sidebar */
+$("nav").innerHTML = `<button class="loc mode" title="Change mode"><span class="live">${ring(.23)}Running</span><span class="src">4 of 4 feeds</span></button>` +
+  [["Today", "sun"], ["Your plans", "route"], ["Ideas", "lightbulb"], ["Holdings", "layers"], ["Events", "calendar"], 0, ["Journal", "notebook-pen"], ["Analysis", "chart-line"], ["Review", "history"], ["Practice", "graduation-cap"], 0, ["Health", "activity"], ["Keys", "keyboard"]]
+  .map((x) => !x ? `<div class="gap"></div>` : `<a class="loc" href="${x[0] === "Your plans" ? "?screen=plan" + pin : x[0] === "Today" ? "?screen=today" + pin : "#"}" ${(SCREEN === "today" ? "Today" : "Your plans") === x[0] ? 'aria-current="page"' : ""}>${icon(x[1])}${x[0]}</a>`).join("");
+$("back").href = "?screen=today" + pin;
+
+/* ---------- Today ---------- */
+$("vsrc").innerHTML = ring(.03) + "<b>by your posture rule</b><b>5 of 5 inputs</b><b>1h</b>";
+const fday = (d, o) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC", ...o }).format(new Date(d)).replace(",", "").replace("Sept", "Sep");
+{ // exposure: history steps into the gauge; the sentence comes from the same series
+  const { t, v } = D.posture, n = v.length, H = 68, y = (p) => H - (p / 100) * (H - 1);
+  const FLIP = { "2026-08-24": "Cash priority to new entries allowed", "2026-10-06": "New entries allowed to cash priority", "2026-11-17": "Cash priority to new entries allowed" };
+  let d = `M0 ${y(v[0])}`; v.forEach((p, i) => { d += `L${(i / n) * 100} ${y(p)}L${((i + 1) / n) * 100} ${y(p)}`; });
+  $("hist").innerHTML = `<svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="fill" d="${d}L100 ${H}L0 ${H}Z"/><path class="step" d="${d}"/></svg>`;
+  const now = v[n - 1], last = Object.keys(FLIP).at(-1);
+  $("why").innerHTML = `Was cash priority until ${fday(t[t.indexOf(last) - 1], { weekday: "short" })}. <span class="quiet">Held 67% at this level, n 30.</span>`;
+  $("gauge").innerHTML = `<i style="height:${now}%"></i><s style="bottom:${now}%"></s>`;
+  $("expon").innerHTML = `<strong style="bottom:${now}%">${now}%</strong>`;
+  $("flips").innerHTML = head("flips", "Posture, 90 sessions") + `<table><tr><th>Session<th class="num">Ceiling<th>Verdict</tr>` + v.map((p, i) => i && p !== v[i - 1] ? `<tr><td>${fday(t[i], { weekday: "short" })}<td class="num">${v[i - 1]}% to ${p}%<td>${FLIP[t[i]] ?? `<span class="quiet">unchanged, ${p < 40 ? "cash priority" : "new entries allowed"}</span>`}</tr>` : "").reverse().join("") + `</table><p class="src" style="margin-top:12px"><b>your journal</b><b>1h</b></p>`;
+}
+{ // The board. The core ranks by gap over price, so the dial is in percent of price too, entry at 0, stop on the left.
+  const ZONE = { "P-12": 140.5, "P-11": 95000, "P-14": 252 }; // far edge of each zone, from rail.entry_lo in the fixture
+  const rows = D.closest.map((c) => { // the fixture's own order is the core's ranking: never re-sorted here
+    const ref = c.price.value ?? c.entry, dir = c.side === "SHORT" ? -1 : 1, R = (v) => (v - c.entry) / ref * 100 * dir;
+    return { ...c, far: ZONE[c.plan_id] ?? c.entry, R, gap: c.price.value == null ? null : c.price.value - c.entry };
+  });
+  const live = rows.filter((c) => c.gap != null), half = (v) => Math.ceil(v * 2) / 2;
+  const lo = half(Math.max(...rows.map((c) => -c.R(c.stop))) + .1), hi = half(Math.max(...live.map((c) => c.R(c.target))) + .1);
+  const X = (r) => (r + lo) / (lo + hi) * 100;
+  const far = (v) => f2(v).replace(/\.00$/, '<span class="c">.00</span>');
+  const ticks = (b) => { let s = ""; for (let r = -Math.floor(lo * 2) / 2; r <= hi; r += .5) if (r && X(r) > 1 && X(r) < 99) s += `<line class="tk" x1="${X(r)}%" x2="${X(r)}%" y1="${b + 3.5}" y2="${b + (r % 1 ? 6.5 : 10.5)}"/>`; return s; };
+  const body = (c) => {
+    const p = c.price, short = c.side === "SHORT", on = c.gap != null, sy = on ? 66 : 38, half = on ? 20 : 14, g = on ? 7 : 5.5; // g: half the slot
+    const xs = X(c.R(c.stop)), xf = X(c.R(c.far)), xe = X(0), xp = on ? X(c.R(p.value)) : xe, out = c.target != null && c.R(c.target) > hi;
+    const xt = c.target == null ? null : out ? 99.6 : X(c.R(c.target)), pct = on ? Math.abs(c.gap / p.value * 100).toFixed(2) + "%" : null, way = c.gap > 0 ? "above" : "below";
+    const slot = `x="${xs}%" width="${(xt ?? 100) - xs}%" y="${sy - g}" height="${g * 2}" rx="3"`;
+    const art = `<svg class="ins" aria-hidden="true"><rect class="body" x="0" y="${sy - g}" width="100%" height="${g * 2}" rx="${g}"/>
+      ${on ? `<rect class="run" ${slot}/>` : p.stale ? `<rect class="hat" ${slot}/>` : `<rect class="fog" x="${xs}%" width="${xt - xs}%" y="${sy - 9}" height="18" rx="9"/>`}
+      ${ticks(sy + g)}
+      ${c.far === c.entry ? "" : `<rect class="zone" x="${xf}%" y="${sy - half + 1}" width="${xe - xf}%" height="${half * 2 - 2}" ${on ? "" : 'opacity=".75"'}/><line class="far" x1="${xf}%" x2="${xf}%" y1="${sy - half + 1}" y2="${sy + half - 1}"/>`}
+      ${out ? `<svg x="93%" overflow="visible"><path class="cut" d="M-3 ${sy + 11}L3 ${sy - 11}"/><path class="cute" d="M-7 ${sy + 10}L-1 ${sy - 10}M1 ${sy + 10}L7 ${sy - 10}"/></svg>` : ""}
+      <svg x="${xs}%" overflow="visible"><rect class="stop" x="-2.5" y="${sy - half + 3}" width="5" height="${half * 2 - 6}" rx="2.5"/></svg>
+      ${xt == null ? "" : `<line class="target" x1="${xt}%" x2="${xt}%" y1="${sy - half + 4}" y2="${sy + half - 4}"/>`}
+      ${on ? `<rect class="lit" x="${Math.min(xe, xp)}%" width="${Math.abs(xp - xe)}%" y="${sy - 3}" height="6"/>` : ""}
+      <line class="near" x1="${xe}%" x2="${xe}%" y1="${sy - half - 3}" y2="${sy + half + 3}"/>
+      ${on ? `<g class="bug" style="transform:translateX(${xp}%);--from:${xs}%"><circle class="bloom" cy="${sy}" r="38"/><circle class="halo" cy="${sy}" r="17"/><line class="stem" y1="5" y2="${sy - 11}"/><circle class="disc" cy="${sy}" r="11"/><circle class="jewel" cy="${sy}" r="3"/></g>` : ""}</svg>`;
+    const state = p.stale ? "Stale price" : "No price source";
+    return `<li class="rail ${on ? "live" : "unp"}"><div class="who"><a class="sym" href="${c.plan_id === "P-14" ? "?screen=plan&plan=P-14" + pin : "#"}" aria-label="${c.symbol}, ${c.side.toLowerCase()}, ${on ? `${pct} ${way} your zone, price ${p.text}` : `${state.toLowerCase()}, distance not known`}, stop ${f2(c.stop)}, entry ${f2(c.entry)}, ${c.target == null ? "no target set" : "target " + f2(c.target)}">${c.symbol}</a>
+      <p>${short ? "Short, stop above" : "Long"}</p>${/P-1[24]/.test(c.plan_id) ? `<p class="stopd">${icon("circle-x")}Blocked</p>` : ""}</div>
+      <div class="gap">${on ? `<strong>${pct}</strong>${far(Math.abs(c.gap))} ${way}<span class="w"> your zone</span>` : `<strong>Not known</strong>${p.stale ? "" : `<a class="text" href="#">Open Keys</a>`}`}</div>
+      <div class="lane">${art}
+        <div class="px ${xp > 62 ? "flip" : ""}" style="left:${xp}%"><strong>${on ? p.text : state}</strong>${src(p.source, p.age, p.ring)}</div>
+        <span class="lv" style="left:calc(${xs}% - 2px)"><span class="w">Stop </span><b>${far(c.stop)}</b></span>
+        <span class="lv entry end ${c.far === c.entry ? "" : "z"}" style="left:calc(${xe}% - 8px)"><span class="w">${c.far === c.entry ? "Your entry" : "Your entry zone"}</span><b>${c.far !== c.entry ? far(c.far) + " to " : ""}${far(c.entry)}</b></span>
+        <span class="lv ${xt == null ? "" : xt > 90 ? "end" : "mid"}" style="left:${xt ?? 72}%">${xt == null ? "No target set" : `<span class="w">Target </span><b>${far(c.target)}</b>`}</span>
+      </div></li>`;
+  };
+  const marks = []; for (let r = -Math.floor(lo); r <= hi; r++) if (r && r % 2 === 0) marks.push(`<span style="left:${X(r)}%">${Math.abs(r)}%</span>`);
+  $("lanes").outerHTML = `<ul class="lanes" id="lanes" style="--e:${X(0) / 100};grid-auto-rows:auto"><li class="scale" aria-hidden="true"><span></span><span>Distance</span><div class="lane">${marks.join("")}<span class="entry" style="left:${X(0)}%">Your entry</span></div></li>${rows.map(body).join("")}<li class="eline" aria-hidden="true"></li></ul>`;
+  $("tblToday").innerHTML = head("tblToday", "Closest to your entry") + `<table><tr><th>Symbol<th>Plan<th>Side<th class="num">Stop<th class="num">Entry<th class="num">Target<th class="num">Price<th class="num">From your zone<th>Source<th>Age</tr>` +
+    rows.map((c) => `<tr><td>${c.symbol}<td>${c.plan_id}<td>${c.side === "LONG" ? "Long" : "Short"}<td class="num">${f2(c.stop)}<td class="num">${c.far !== c.entry ? f2(c.far) + " to " : ""}${f2(c.entry)}<td class="num">${c.target == null ? "none" : f2(c.target)}<td class="num">${c.price.text}<td class="num">${c.gap == null ? "not known" : sign(c.gap) + ` (${sign(c.gap, Math.abs(c.gap / c.price.value * 100).toFixed(2))}%)`}<td>${c.price.source}<td>${c.price.age}</tr>`).join("") + "</table>";
+}
+$("needs").innerHTML = [
+  ["p0", "octagon-alert", "AAPL", "", "Stop breached at 189.4", "Finnhub", "4s", "Acknowledge", "J-5"],
+  ["p1", "locate", "NVDA", "", "Near your entry", "Finnhub", "2m", "Acknowledge", "J-4"],
+  ["eod", "clipboard-pen", "End of day", "", "Mon 30 Nov, 3 questions", "your journal", "17h", "Answer…", "16:15 sheet"],
+  ["gate", "circle-x", "NVDA", "Discipline gate", "Max entries per session reached", "rule check", "30m", "Open plan", "J-34"],
+  ["gate", "circle-x", "TSLA", "Earnings gate", "Reports Thu 03 Dec, 2 trading days", "rule check", "30m", "Open plan", "J-35"],
+].map(([k, i, s, g, w, so, age, act, ref]) => `<li class="need ${k}" title="${ref}">${icon(i)}<div class="who"><span class="sym">${s}</span>${g ? `<em>${g}</em>` : ""}${k === "p1" ? `<span class="rate"><button class="btn">Useful</button><button class="btn">Noise</button></span>` : ""}</div><button class="btn ${k === "p0" ? "main" : ""}" aria-label="${act}, ${s}">${act}</button><div class="what"><span>${w}</span>${src(so, age)}</div></li>`).join("");
+$("since").innerHTML = [["MSFT", "S-3, marked useful", "SEC EDGAR", "6m"], ["AMD", "Stop breached at 120", "Finnhub", "3h"]].map(([s, w, so, a]) => `<li><span class="sym">${s}</span><span>${w}</span>${src(so, a)}</li>`).join("");
+
+/* ---------- Plan ---------- */
+const PLANS = {
+  "P-0201": { sym: "BTC-USD", id: "P-0201", side: "Long, watching", src: "your plan, version 2, 17h", lv: { target: 66000, hi: 61200, lo: 60500, stop: 58800, inval: 58000 }, bars: D.plan, thesis: 1,
+    facts: [["Latest rule check", `<a href="#check">2 of 3 rules pass</a>`, "your journal", "1h"], ["Override", "Earnings gate", "your journal", "1h"], ["Expires", "Thu 10 Dec", "your plan, version 2", "17h"]] },
+  // A short, and blind: the same instrument with the stop on top. No bars in the fixture, so no line and no marker.
+  "P-14": { sym: "TSLA", id: "P-14", side: "Short, stop above, target below", src: "your plan", lv: { stop: 258, hi: 252, lo: 250, target: 230 }, bars: null, short: 1,
+    facts: [["Blocked", icon("circle-x") + "Earnings gate", "rule check", "30m"], ["Reports", "Thu 03 Dec, 2 trading days", "rule check", "30m"]] },
+};
+{
+  const PL = PLANS[q.get("plan")] ?? PLANS["P-0201"], LV = PL.lv, P = PL.bars, n = P ? P.c.length : 0, last = P ? P.c[n - 1] : null;
+  const near = PL.short ? LV.lo : LV.hi, gap = P ? (last > LV.hi ? last - LV.hi : last < LV.lo ? last - LV.lo : 0) : null;
+  const day = (i) => new Date(Date.parse(P.from) + i * 864e5), idx = (t) => (Date.parse(t.slice(0, 10)) - Date.parse(P.from)) / 864e5;
+  const fd = (d, w) => fday(d, w ? { weekday: "short" } : {});
+  const signed = (v, p) => `<span class="sg ${v < 0 ? "down" : "up"}">${sign(v)}</span> <span class="sg ${v < 0 ? "down" : "up"}">(${sign(p, Math.abs(p).toFixed(2))}%)</span>`;
+  $("ph").innerHTML = `${PL.sym} <span>${PL.side}</span> <span>${PL.id}</span>`;
+  if (P) { const c = last - P.c[n - 2]; $("big").innerHTML = `<strong>${f2(last)}</strong><div><span>${signed(c, c / P.c[n - 2] * 100)} since yesterday’s close</span>${src("Coinbase, daily bars from your tape", "37m", .018)}</div>`; }
+  else $("big").innerHTML = `<strong class="none">No price source</strong>${src("Finnhub", "never", 1)}<a class="text" href="#">Open Keys</a>`;
+  $("tape").textContent = P ? "120 days on your tape since Tue 4 Aug" : `No daily bars for ${PL.sym} on your tape`;
+  $("facts").innerHTML = PL.facts.map(([a, b, c, d]) => `<div><dt>${a}</dt><dd class="${a === "Blocked" ? "stopd" : ""}">${b}</dd>${src(c, d)}</div>`).join("");
+  $("lines").innerHTML = [[PL.short ? "Short" : "Long", PL.sym], ["Limit", `${f2(LV.lo)} to ${f2(LV.hi)}`], ["Stop", f2(LV.stop)], ["Target", f2(LV.target)], ...(LV.inval ? [["Invalidation", f2(LV.inval)]] : [])].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("");
+  $("pver").textContent = PL.src;
+  if (!PL.thesis) $("thesis").remove();
+  const label = (m) => (m.label[0].toUpperCase() + m.label.slice(1)).replace(" · ", ", ").replace(/rules (\d)\/(\d)/, "$1 of $2 rules");
+  if (P) {
+    $("hap").innerHTML = `<li class="next"><time>10 Dec</time><span>Expires, then scored as “not taken”</span>${src("your plan, version 2", "17h")}</li>` + [...P.markers].reverse().map((m) => `<li class="${m.kind === "earnings" ? "next" : ""}" ${/2\/3/.test(m.label) ? 'id="check"' : ""}><time>${fd(m.t)}</time><span>${label(m)}</span>${src(P.src[m.src].label, P.src[m.src].age)}</li>`).join("");
+    $("tblPlan").innerHTML = head("tblPlan", PL.sym + " by day") + `<table><tr><th>Day<th class="num">Low<th class="num">High<th class="num">Close<th class="num">Change<th>Source<th>Age</tr>` + P.c.map((c, i) => `<tr><td>${fd(day(i), 1)}<td class="num">${f2(P.l[i])}<td class="num">${f2(P.h[i])}<td class="num">${f2(c)}<td class="num">${i ? `<span class="sg ${c < P.c[i - 1] ? "down" : "up"}">${sign(c - P.c[i - 1])}</span>` : ""}<td>Coinbase<td>${i === n - 1 ? "37m" : n - 1 - i + "d"}</tr>`).reverse().join("") + "</table>";
+  } else { $("hap").innerHTML = `<li class="next"><time>3 Dec</time><span>Earnings, 2 trading days away</span>${src("rule check", "30m")}</li>`; $("showp").remove(); }
+
+  const box = $("inst"); let sel = null, geo, size = "";
+  const words = P ? `${Math.abs(gap / last * 100).toFixed(2)}% ${gap > 0 ? "above" : "below"} zone` : "";
+  box.setAttribute("aria-label", `${PL.sym}${P ? " daily close and range" : ", no bars,"} with your levels. The price axis is your rail, ${PL.side.toLowerCase()}: stop ${f2(LV.stop)}, entry zone ${f2(LV.lo)} to ${f2(LV.hi)}, target ${f2(LV.target)}${P ? `, last ${f2(last)}, ${words}. Left and right arrows read each day.` : ". No price source, so no marker."}`);
+  const draw = () => {
+    const W = box.clientWidth, H = box.clientHeight; if (!W || size === W + "x" + H) return; const first = !size; size = W + "x" + H;
+    const vals = Object.values(LV).concat(P ? [last] : []), vmin = Math.min(...vals), vmax = Math.max(...vals), span = vmax - vmin;
+    const L = P ? 56 : 40, RX = W - 216, top = 8, bot = H - (P ? 88 : 12), y1 = vmax + span * .055, y0 = vmin - span * .04, days = P ? idx(P.expires) : 1;
+    const x = (i) => L + (i / days) * (RX - L), y = (v) => top + (y1 - v) / (y1 - y0) * (bot - top);
+    geo = { x, y, W, RX, bot, L, days };
+    const line = (c, v, a = L, b = RX) => `<line class="${c}" x1="${a}" x2="${b}" y1="${y(v)}" y2="${y(v)}"/>`;
+    const mag = 10 ** Math.floor(Math.log10(span / 4)), step = [1, 2, 5, 10].map((k) => k * mag).find((k) => span / k <= 6);
+    let s = "", t = "";
+    if (P) s += `<rect class="ah" x="${x(n - 1)}" y="${top}" width="${RX - x(n - 1)}" height="${bot - top}"/>`;
+    else { s += `<rect class="fog" x="${L + 24}" y="${y(LV.lo) + 24}" width="${RX - L - 48}" height="${y(LV.target) - y(LV.lo) - 48}" rx="40"/>`; t += `<div class="lb" style="left:${(L + RX) / 2}px;top:${(y(LV.lo) + y(LV.target)) / 2}px;transform:translate(-50%,-50%);text-align:center"><b>Nothing to draw yet</b><span>Your levels stand. The line and the marker need a price source.</span></div>`; }
+    for (let v = Math.ceil(y0 / step) * step; v <= y1; v += step) if (![LV.target, LV.stop, LV.inval, LV.hi, LV.lo].some((k) => k && Math.abs(y(k) - y(v)) < 10)) { s += line("gl", v); t += `<span class="t m" style="left:0;top:${y(v)}px">${v.toLocaleString("en-US")}</span>`; }
+    s += `<rect class="zb" x="${L}" y="${y(LV.hi)}" width="${RX - L}" height="${y(LV.lo) - y(LV.hi)}"/>`;
+    s += line("st", LV.stop) + line("tg", LV.target) + (LV.inval ? line("iv", LV.inval) : "");
+    if (P) { P.c.forEach((_, i) => { s += `<line class="rng" x1="${x(i)}" x2="${x(i)}" y1="${y(P.h[i])}" y2="${y(P.l[i])}"/>`; });
+      s += `<path class="cl" d="M${P.c.map((c, i) => `${x(i).toFixed(1)} ${y(c).toFixed(1)}`).join("L")}"/>`; }
+    // the rail: the axis itself, stop to target whichever way up the plan is
+    const rx = RX + 2, cx = rx + 6, a = Math.min(y(LV.stop), y(LV.target)), b = Math.max(y(LV.stop), y(LV.target)), far = PL.short ? LV.hi : LV.lo;
+    s += `<rect class="gr" x="${rx + .5}" y="${a}" width="11" rx="3" height="${b - a}"/>` + (LV.inval ? `<line class="iv" x1="${cx}" x2="${cx}" y1="${y(LV.stop) + 8}" y2="${y(LV.inval)}"/>` : "");
+    const minor = step / ([1, 5, 10].includes(step / mag) ? 5 : 4);
+    for (let k = Math.ceil(vmin / minor); k * minor <= vmax; k++) { const v = k * minor; if (y(v) > a + 4 && y(v) < b - 4) s += `<line class="tk" x1="${rx + 14.5}" x2="${rx + (v % step ? 17.5 : 20.5)}" y1="${y(v)}" y2="${y(v)}"/>`; }
+    s += `<rect class="zr" x="${rx - 8}" y="${y(LV.hi)}" width="28" height="${y(LV.lo) - y(LV.hi)}"/><line class="far" x1="${rx - 8}" x2="${rx + 20}" y1="${y(far)}" y2="${y(far)}"/>`;
+    s += `<line class="cp" x1="${rx - 5}" x2="${rx + 17}" y1="${y(LV.stop)}" y2="${y(LV.stop)}"/><line class="cp" style="stroke-width:2" x1="${rx - 6}" x2="${rx + 18}" y1="${y(LV.target)}" y2="${y(LV.target)}"/>`;
+    if (gap) s += `<rect class="lit" x="${cx - 2.5}" width="5" y="${Math.min(y(near), y(last))}" height="${Math.abs(y(near) - y(last))}"/>`;
+    s += `<line class="near" x1="${rx - 10}" x2="${rx + 22}" y1="${y(near)}" y2="${y(near)}"/>`;
+    // labels in value order, centres pushed apart, a leader ties each back to its level
+    const lb = [{ v: LV.target, h: 40, a: f2(LV.target), b: "Your target" }, { v: (LV.hi + LV.lo) / 2, h: 40, a: `${f2(LV.lo)} to ${f2(LV.hi)}`, b: "Your entry zone" }, { v: LV.stop, h: 38, a: f2(LV.stop), b: "Your stop" }];
+    if (LV.inval) lb.push({ v: LV.inval, h: 38, a: f2(LV.inval), b: "Your invalidation" });
+    if (P) lb.push({ v: last, h: 46, a: words, b: `${f2(last)}, last price`, now: 1 });
+    lb.sort((p, r) => r.v - p.v).forEach((l) => { l.y = y(l.v); });
+    for (let k = 0; k < 60; k++) for (let i = 1; i < lb.length; i++) { const need = (lb[i].h + lb[i - 1].h) / 2 + 2, d = need - (lb[i].y - lb[i - 1].y); if (d > 0) { if (lb[i - 1].now) lb[i].y += d; else if (lb[i].now) lb[i - 1].y -= d; else { lb[i].y += d / 2; lb[i - 1].y -= d / 2; } } }
+    lb.forEach((l) => {
+      s += `<path class="ld" d="M${rx + 23} ${y(l.v)}L${rx + 31} ${l.y}"/>`;
+      t += `<div class="lb ${l.now ? "now" : ""}" style="left:${rx + 36}px;top:${l.y}px"><b>${l.a}</b><span class="q">${l.b}</span><span class="p">${l.now ? "Coinbase, 37m" : PL.src}</span></div>`;
+    });
+    if (P) { // price rides the rail
+      s += `<line class="pl" x1="${x(n - 1) + 6}" x2="${rx - 8}" y1="${y(last)}" y2="${y(last)}"/><circle class="lead" cx="${x(n - 1)}" cy="${y(last)}" r="4"/>`;
+      s += `<g class="${first ? "move" : ""}" style="--from:${y(LV.stop) - y(last)}px">` + [["bloom", 34], ["halo", 15], ["disc", 10], ["jewel", 3]].map(([c, r]) => `<circle class="${c}" cx="${cx}" cy="${y(last)}" r="${r}"/>`).join("") + "</g>";
+      // months, then two lanes of events
+      for (let i = 0; i < days; i++) { const d = day(i); if (i === 0 || d.getUTCDate() === 1) { if (i) s += `<line class="tk" x1="${x(i)}" x2="${x(i)}" y1="${bot}" y2="${bot + 5}"/>`; t += `<span class="t ${i ? "c" : ""}" style="left:${x(i)}px;top:${bot + 8}px">${i ? fd(d).split(" ")[1] : fd(d)}</span>`; } }
+      s += `<line class="tk" x1="${RX}" x2="${RX}" y1="${bot}" y2="${bot + 5}"/>`;
+      t += `<span class="t" style="left:${RX - 2}px;top:${bot + 8}px">10 Dec, expires</span>`;
+      const ya = bot + 44, yb = bot + 74, M = (k) => P.markers.filter((m) => k.includes(m.kind));
+      s += `<line class="gl" x1="${L}" x2="${RX}" y1="${ya}" y2="${ya}"/><line class="gl" x1="${L}" x2="${RX}" y1="${yb}" y2="${yb}"/>`;
+      t += `<span class="t m" style="left:0;top:${ya}px">Market</span><span class="t m" style="left:0;top:${yb}px">You</span>`;
+      const ev = (px, yy, c, name, inner = "") => `<button class="evb ${c}" style="left:${px}px;top:${yy}px" aria-label="${name}" data-tip="${name}"><i>${inner}</i></button>`;
+      const note = (px, yy, txt, right) => `<span class="t ${right ? "m" : "r"}" style="left:${px + (right ? 13 : -13)}px;top:${yy}px;background:var(--ground);padding:0 4px">${txt}</span>`;
+      const [halt, filing, earn] = M(["halt", "filing", "earnings"]), [w, ...rest] = M(["journal", "override"]);
+      const xh = x(idx(halt.t)), xk = x(idx(filing.t)), nudge = Math.max(0, 28 - (xk - xh)) / 2; // 28 px targets never overlap
+      t += ev(xh - nudge, ya, "mk", "19 Nov, " + label(halt)) + note(xh - nudge, ya, "Halt") + ev(xk + nudge, ya, "mk", "24 Nov, " + label(filing)) + note(xk + nudge, ya, "8-K", 1) + ev(x(idx(earn.t)), ya, "mk next", "8 Dec, " + label(earn)) + `<span class="t m" style="left:${RX + 8}px;top:${ya}px">Earnings 8 Dec</span>`;
+      t += ev(x(idx(w.t)), yb, "", "20 Nov, plan written") + note(x(idx(w.t)), yb, "Plan written") + ev(x((idx(rest[0].t) + idx(rest[3].t)) / 2), yb, "n", "30 Nov to 1 Dec, edited, checked twice, overridden once", rest.length) + `<span class="t m" style="left:${RX + 8}px;top:${yb}px">Edit, 2 checks, override</span>`;
+    }
+    box.innerHTML = `<svg aria-hidden="true">${s}<line class="guide" id="guide" y1="${top}" y2="${bot}" visibility="hidden"/></svg>${t}<div class="tip" id="tip" role="status"></div>`;
+    if (sel != null) show(sel);
+  };
+  const at = (px, html) => { const tip = $("tip"); tip.innerHTML = html; tip.classList.add("on"); tip.style.left = (px + 14 + tip.offsetWidth > geo.RX - 12 ? px - 14 - tip.offsetWidth : px + 14) + "px"; };
+  const show = (i) => { sel = Math.max(0, Math.min(n - 1, i)); const g = $("guide"), px = geo.x(sel); g.setAttribute("x1", px); g.setAttribute("x2", px); g.setAttribute("visibility", "visible");
+    const c = P.c[sel], p = P.c[sel - 1]; at(px, `<span class="quiet">${fd(day(sel), 1)}</span><b>${f2(c)}</b>${p ? `<span>${signed(c - p, (c - p) / p * 100)}</span>` : ""}<span class="quiet">${f2(P.l[sel])} to ${f2(P.h[sel])}</span>${src("Coinbase", sel === n - 1 ? "37m" : n - 1 - sel + "d")}`);
+    const tip = $("tip"), up = geo.y(c) - tip.offsetHeight - 20; tip.style.top = (up > 0 ? up : geo.y(c) + 24) + "px"; };
+  const hide = () => { sel = null; $("guide")?.setAttribute("visibility", "hidden"); $("tip")?.classList.remove("on"); };
+  if (P) { box.addEventListener("pointermove", (e) => { const r = box.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, b = e.target.closest?.(".evb"); if (b) { hide(); at(b.offsetLeft, `<span>${b.dataset.tip}</span>`); $("tip").style.top = b.offsetTop - 34 + "px"; } else if (py < geo.bot && px >= geo.L && px < geo.RX) show(Math.round((px - geo.L) / (geo.RX - geo.L) * geo.days)); else hide(); });
+  box.addEventListener("pointerleave", hide); box.addEventListener("blur", hide);
+  box.addEventListener("keydown", (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d && e.target === box) { e.preventDefault(); show((sel ?? n) + d); } if (e.key === "Escape") hide(); });
+  }
+  new ResizeObserver(draw).observe(box); draw();
+
+  const S = P?.src.coinbase;
+  $("inspp").innerHTML = `<header><h2>Last price</h2><button class="text" id="inspx">Close</button></header><dl>` + (!P ? [["Value", "none yet"], ["Source", "Finnhub"], ["Age", "never"]] : [["Value", f2(last)], ["Source", S.label], ["Feed", S.feed], ["As of", "1 Dec, 09:05"], ["Received", "1 Dec, 09:05"], ["Age", S.age], ["Limit", S.limit], ["Licence", "Personal use, no training"]]).map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("") + "</dl>";
+  const toggle = (on) => { $("plan").classList.toggle("open", on); $("insp").setAttribute("aria-expanded", on); };
+  $("insp").onclick = () => toggle(!$("plan").classList.contains("open")); $("inspx").onclick = () => { toggle(false); $("insp").focus(); };
+}
+/* Hold Alt: source and age beside every level. */
+addEventListener("keydown", (e) => e.key === "Alt" && document.documentElement.classList.add("prov"));
+addEventListener("keyup", (e) => e.key === "Alt" && document.documentElement.classList.remove("prov"));
+</script>
+</body>
+</html>
