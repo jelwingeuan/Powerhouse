@@ -219,7 +219,10 @@ it on Today:
   or use the skill's own fallback, never a made-up number.
 - The last 90 sessions of the posture band, worked out by your posture rule from past prices
   over the first half hour. They are marked as worked out, and count in no record or hit rate.
-- Earnings dates for the rule check, from moomoo's calendar.
+- Earnings dates for the rule check and Market's next 2 weeks, from moomoo's calendar.
+- Daily history of your plans' symbols and the first 30 watchlist names, for each plan's chart and
+  the correlation of your names. Each new name uses one of the 100 history names moomoo allows in
+  7 days; the 35 market funds use 35 of them.
 
 Your plans and rules stay yours to write.
 

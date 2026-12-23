@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Sign in to moomoo OpenD and Today fills itself**, with no other key: the market verdict and its
+  last 90 sessions, your moomoo watchlist with prices, and earnings dates for the rule check.
+- **Two looks** for the app, under **Look** in the sidebar: Approach, the new default, and Gauge.
+  Both show the same data, words and keys. Today is redesigned in both; the other screens follow.
 - **Write a plan** in the app: from a name on your watchlist, from Your plans or from an empty
   Today. You type every level; the plan draws itself as you type, with its side, the risk per
   share and the reward to risk. Edit… opens the same sheet, where Remove… asks once. The app
