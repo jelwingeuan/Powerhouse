@@ -182,6 +182,19 @@ def test_a_day_without_a_price_is_missing_and_a_dead_symbol_is_no_arrival(tmp_pa
         assert history.arrived(tmp_path, at) == NOW
 
 
+def test_the_plans_names_come_after_the_markets_each_by_its_own_exchange(tmp_path):
+    ctx = Bars(sessions(date(2026, 12, 23), 260))
+    now = datetime(2026, 12, 23, 9, 30, tzinfo=UTC)  # Hong Kong closed at 16:00, New York not open
+    history.step(ctx, tmp_path, now, ["NVDA", "HK.00700", "SPY"])
+    asked = [c for c, *_ in ctx.calls]
+    assert asked == [*(f"US.{s}" for s in history.SYMBOLS), "US.NVDA", "HK.00700"]
+    assert history.read(tmp_path, "NVDA")["bars"][-1]["date"] == LAST
+    assert history.read(tmp_path, "HK.00700")["bars"][-1]["date"] == "2026-12-23"
+    ctx.calls.clear()
+    assert not history.step(ctx, tmp_path, now + timedelta(hours=2), ["NVDA", "HK.00700"])
+    assert ctx.calls == []
+
+
 def test_opend_down_asks_nothing(tmp_path):
     class Down(Bars):
         def get_history_kl_quota(self, get_detail=False):

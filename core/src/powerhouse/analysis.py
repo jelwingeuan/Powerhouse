@@ -30,7 +30,7 @@ from pathlib import Path
 
 from powerhouse import bars, collectors, desk, entries, intraday, practice, render, triggers
 from powerhouse import timemachine as timemachine_mod
-from powerhouse.clock import HONG_KONG, NEW_YORK, add_trading_days
+from powerhouse.clock import HONG_KONG, NEW_YORK, add_trading_days, closes
 from powerhouse.collectors import monty, moomoo_history
 from powerhouse.feeds import load_feeds
 from powerhouse.outcomes import NO_PRICE
@@ -45,8 +45,8 @@ STALE, BLIND, NO_DATA = 1, 2, 3
 SESSIONS = 90
 FILES = ("state/journal.db", "state/journal.db-wal", "state/feeds.json", "state/state.db",
          "state/state.db-wal", "state/moomoo_quota.json", "state/quality.json",
-         "state/posture_past.json", "rules.yaml", *(
-             str(moomoo_history.DAILY / f"{s}.json") for s in ("SPY", "QQQ")))  # what views read
+         "state/posture_past.json", "rules.yaml",
+         str(moomoo_history.DAILY))  # what views read; a folder's time moves with each new file
 OWN = {"personal_ok": True, "no_train": False, "purge_on_cancel": False}  # your journal
 # Posture's watched inputs: SPY's quote on the Finnhub tape, and the FMP-backed skills.
 INPUT_FEEDS = ("finnhub", *sorted({VENDOR[s] for s, _ in INPUTS.values() if s in VENDOR}))
@@ -293,6 +293,7 @@ HALT = {"LUDP": "volatility pause", "LUDS": "volatility pause", "T1": "news pend
         "T2": "news released", "H10": "SEC suspension"}
 HOUR = {"bmo": ", before the open", "amc": ", after the close"}
 NO_HISTORY = "no history yet"
+ADJUSTED = "daily history, adjusted for splits and dividends"
 
 
 def _iso(ts: str) -> str:
@@ -387,11 +388,23 @@ def _journal_markers(journal: Path, versions: list, frm: date, x_to: date) -> li
             if frm.isoformat() <= _iso(ts)[:10] <= x_to.isoformat()]
 
 
+def _history(data: Path, symbol: str, frm: date, to: date) -> list[dict]:
+    """The symbol's stored moomoo daily bars from frm to to, as bars.daily() gives the tape's.
+    They are no tape records, so they have no ref."""
+    doc = moomoo_history.read(data, symbol)
+    if not doc:
+        return []
+    shut = closes(frm, to, "XHKG" if symbol.startswith("HK.") else "XNYS")
+    return [{"day": b["date"], "o": b["open"], "h": b["high"], "l": b["low"], "c": b["close"],
+             "asof": _iso(shut[day].isoformat()), "src": "moomoo", "ref": None}
+            for b in doc["bars"] if (day := date.fromisoformat(b["date"])) in shut]
+
+
 def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None = None, *,
          plan_id: str) -> dict:
-    """One plan's chart: daily close and range from your tape, your levels and markers, no
-    indicators. The live last price is not here: the app joins /today's closest[plan_id].
-    Raises LookupError for a plan the journal doesn't have."""
+    """One plan's chart: daily close and range from moomoo's daily history and, for the days it
+    lacks (today), your tape; your levels and markers, no indicators. The live last price is
+    not here: the app joins /today's closest[plan_id]. Raises LookupError for a plan the journal doesn't have."""
     data = Path(data_dir)
     journal = data / "state" / "journal.db"
     versions = [dict(r) for r in render._rows(
@@ -410,7 +423,10 @@ def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None
     expires = date.fromisoformat(p["expiry_day"]) if p["expiry_day"] else None
     x_to = max(to, expires) if expires else to
 
-    rows = bars.daily(data, symbol, crypto, frm, to, now)
+    past = [] if crypto else _history(data, symbol, frm, to)
+    have = {r["day"] for r in past}  # the whole session's bar: the tape may have joined it late
+    rows = sorted(past + [r for r in bars.daily(data, symbol, crypto, frm, to, now)
+                          if r["day"] not in have], key=lambda r: r["day"])
     status, lag = render._feeds(data, now)
     watched = render.CRYPTO if crypto else ("moomoo",) if hk else EQUITY
     live = bool(rows) and to >= today
@@ -440,13 +456,16 @@ def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None
     sources = {}
     tape = "your tape, daily bars from " + (
         "ticks by UTC day" if crypto else "regular-session prints")
-    for name in dict.fromkeys([r["src"] for r in rows] or [watched[0]]):
+    first = next((n for n in watched if n in status), watched[0])  # with no bar: a feed that's on
+    for name in dict.fromkeys([r["src"] for r in rows] or [first]):
         mine = [r for r in rows if r["src"] == name]
         tail = bool(rows) and rows[-1]["src"] == name
         lic = feeds[name]["licence"]
         empty = None if rows else NO_HISTORY if crypto or name in status else NO_PRICE
         sources[name] = source(
-            render.LABEL[name], tape, mine[-1]["asof"] if mine else None, now,
+            render.LABEL[name],
+            ADJUSTED if past and name == "moomoo" else tape,
+            mine[-1]["asof"] if mine else None, now,
             limit="1 day" if crypto else "1 trading day", stale_at=stale_at if tail else None,
             state=(state if tail else "ok") if rows else "no data",
             since=since if tail else None, licence=_lic(feeds, name),
@@ -500,18 +519,19 @@ def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None
     precision = 2 if not rows or min(r["l"] for r in rows) >= 1 else 6
     srcs = [r["src"] for r in rows]
     series = {"id": "price_1d", "label": "Price, daily", "mark": "ohlc", "unit": "price",
-              "precision": precision, "src": srcs[-1] if rows else watched[0],
+              "precision": precision, "src": srcs[-1] if rows else first,
               "t": [r["day"] for r in rows], **{k: [r[k] for r in rows] for k in "ohlc"},
               "asof": [r["asof"] for r in rows], "srcs": srcs if len(set(srcs)) > 1 else None,
               "refs": [r["ref"] for r in rows], "flag": flag if any(flag) else None}
     if rows:
-        head = f"{symbol}: {_n(len(rows), 'day')} on your tape since " \
+        head = f"{symbol}: {_n(len(rows), 'day')}{'' if past else ' on your tape'} since " \
             f"{_day(date.fromisoformat(rows[0]['day']))}"
         if breached:
             head += " · your stop was crossed"
         if said:
             head = f"{said} · {head}"
-        chart_state, text = "ok", "daily close and range from your tape, no indicators"
+        chart_state = "ok"
+        text = f"daily close and range{'' if past else ' from your tape'}, no indicators"
     else:
         chart_state = "empty"
         text = NO_HISTORY if crypto or any(n in status for n in watched) else NO_PRICE

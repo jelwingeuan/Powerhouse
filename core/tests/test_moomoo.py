@@ -351,8 +351,8 @@ def test_a_daily_bar_step_runs_at_most_once_a_minute(tmp_path, monkeypatch):
     monkeypatch.setattr(moomoo_history, "step", lambda *a: steps.append(a))
     fake = Fake({"US": (0, [US])})
     poll(tmp_path, monkeypatch, fake, ["AAPL"], calls=5, history=moomoo._history)
-    [(ctx, data, now)] = steps
-    assert ctx is fake and data == tmp_path and now.tzinfo is UTC
+    [(ctx, data, now, plans)] = steps
+    assert ctx is fake and data == tmp_path and now.tzinfo is UTC and plans == []
 
 
 def test_signing_in_starts_everything_afresh(tmp_path, monkeypatch):

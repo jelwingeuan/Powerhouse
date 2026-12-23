@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from powerhouse import analysis, api
+from powerhouse.collectors import moomoo_history
 from powerhouse.compact import compact_closed_days
 from powerhouse.journal import Journal
 from powerhouse.skills import SCRIPTS
@@ -334,3 +335,31 @@ def test_the_stop_is_crossed_only_on_a_whole_day_after_the_plan(tmp_path, side, 
     stop_level = next(lv for lv in model["levels"] if lv["kind"] == "stop")
     assert stop_level["breached"] is want
     assert ("your stop was crossed" in model["charts"][0]["headline"]) is want
+
+
+def test_moomoos_daily_history_fills_the_chart_and_the_tape_only_the_days_it_lacks(tmp_path):
+    journal(tmp_path, {"id": "P-1", "symbol": "EXMP", "entry": [9, 10], "stop": 8},
+            "2026-11-20T15:00:00+00:00")
+    feeds(tmp_path, moomoo=(3, 600, "ok"))
+    tape = Tape(tmp_path)
+    for day in (date(2026, 11, 30), date(2026, 12, 1)):  # Monday's session, joined late; today's
+        tape.append("moomoo", "snapshot", "EXMP", ts(day, 14, 40), {"last_price": 12.0},
+                    ts(day, 14, 40))
+    tape.close()
+    cold = analysis.plan(tmp_path, NOW, plan_id="P-1")
+    assert cold["charts"][0]["n"] == 2
+    folder = tmp_path / moomoo_history.DAILY
+    folder.mkdir(parents=True)
+    before = analysis.stamp(tmp_path)
+    (folder / "EXMP.json").write_text(json.dumps({"symbol": "EXMP", "ts": NOW.isoformat(), "bars": [
+        {"date": d, "open": 10, "high": 11, "low": 7.5, "close": 10.5, "volume": 1}
+        for d in ("2026-11-25", "2026-11-27", "2026-11-30")]}))
+    assert analysis.stamp(tmp_path) != before  # the app's cached answer is built again
+    a = analysis.plan(tmp_path, NOW, plan_id="P-1")
+    (chart,), (s,) = a["charts"], a["charts"][0]["series"]
+    assert s["t"] == ["2026-11-25", "2026-11-27", "2026-11-30", "2026-12-01"]
+    assert s["c"] == [10.5, 10.5, 10.5, 12.0] and s["refs"][:3] == [None] * 3 and s["refs"][3]
+    assert s["asof"][1] == "2026-11-27T18:00:00+00:00"  # a half day's close, 13:00 in New York
+    assert chart["headline"] == "EXMP: 4 days since Wed 25 Nov · your stop was crossed"
+    assert a["sources"]["moomoo"]["feed"] == analysis.ADJUSTED
+    assert a["sources"]["moomoo"]["state"] == "ok"

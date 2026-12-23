@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A moomoo feed that stopped has an **Open OpenD** button beside its line.
 - The posture band draws sessions worked out from past prices lighter and dashed, and says which
   they are.
+- A plan's chart has a year of daily history as soon as you write the plan, from your moomoo.
+  Before, it only had the days since Powerhouse was installed. Each new name uses one of the 100
+  history names moomoo allows in 7 days.
 
 ### Fixed
 

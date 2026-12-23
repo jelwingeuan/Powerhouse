@@ -1,10 +1,10 @@
-"""moomoo daily bars for the posture skills, from the owner's own OpenD, so they need no key.
+"""moomoo daily bars for the posture skills and the owner's plans, from their own OpenD: no key.
 
 step() is called by the moomoo collector at most once a minute and asks OpenD for the daily
-bars (forward adjusted) of up to PER_STEP of SYMBOLS, SPY and QQQ first, into
+bars (forward adjusted) of up to PER_STEP of SYMBOLS, SPY and QQQ first, then the plans', into
 cache/moomoo/daily/<SYMBOL>.json: {symbol, ts, bars: [{date, open, high, low, close, volume}]},
 oldest first and only closed sessions. A stored symbol is asked again once a session, SETTLE
-after the US close, from its last stored day on; only when that day's close came back changed
+after its market's close, from its last stored day on; only when that day's close came back changed
 (a dividend or split re-based the adjusted prices) is its whole range read again.
 OpenD allows a number of symbols per 7 days (a repeat inside them is free): with none left,
 the symbols that need a new one wait. An error ends the step and rests that symbol for REST,
@@ -19,7 +19,7 @@ import re
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from powerhouse.clock import NEW_YORK, add_trading_days, regular_hours
+from powerhouse.clock import HONG_KONG, NEW_YORK, add_trading_days, regular_hours
 
 DAILY = Path("cache") / "moomoo" / "daily"
 PER_STEP = 40  # the whole first load in one step: OpenD takes 60 history calls in 30 s
@@ -58,11 +58,17 @@ def read(data_dir: Path, symbol: str) -> dict | None:
         return None
 
 
-def session(now: datetime) -> date:
-    """The last US session whose daily bar is final."""
-    day = now.astimezone(NEW_YORK).date()
-    hours = regular_hours(day)
-    return day if hours and now >= hours[1] + SETTLE else add_trading_days(day, -1)
+def session(now: datetime, symbol: str = "") -> date:
+    """The last session of the symbol's market (the US's without one) whose daily bar is final."""
+    zone, market = (HONG_KONG, "XHKG") if symbol.startswith("HK.") else (NEW_YORK, "XNYS")
+    day = now.astimezone(zone).date()
+    hours = regular_hours(day, market)
+    return day if hours and now >= hours[1] + SETTLE else add_trading_days(day, -1, market)
+
+
+def _code(symbol: str) -> str:
+    """OpenD's code: "HK.00700" as is, "AAPL" as "US.AAPL"."""
+    return symbol if symbol.startswith("HK.") else f"US.{symbol}"
 
 
 def ready(data_dir: Path, now: datetime) -> set[str]:
@@ -96,7 +102,7 @@ def _fetch(ctx, symbol: str, start: date | str, end: date) -> list[dict]:
     bars, page = [], None
     while True:
         ret, data, page = ctx.request_history_kline(
-            f"US.{symbol}", start=str(start), end=str(end), ktype="K_DAY", autype="qfq",
+            _code(symbol), start=str(start), end=str(end), ktype="K_DAY", autype="qfq",
             max_count=1000, page_req_key=page)
         if ret != OK:
             raise OSError(str(data))
@@ -128,13 +134,14 @@ def _update(ctx, data: Path, symbol: str, day: date, now: datetime) -> bool:
     return not have or bars[-1]["date"] > have[-1]["date"]
 
 
-def step(ctx, data_dir: Path, now: datetime) -> bool:
-    """A few due symbols' bars from OpenD; True when a new daily bar set was stored."""
-    data, day = Path(data_dir), session(now)
+def step(ctx, data_dir: Path, now: datetime, plans=()) -> bool:
+    """A few due symbols' bars from OpenD, plans being the open plans' symbols; True when a new
+    daily bar set was stored."""
+    data, names = Path(data_dir), tuple(dict.fromkeys((*SYMBOLS, *plans)))
     due = []
-    for s in SYMBOLS:
+    for s in names:
         doc = read(data, s)
-        if doc and (doc["bars"][-1]["date"] >= day.isoformat()
+        if doc and (doc["bars"][-1]["date"] >= session(now, s).isoformat()
                     or now - datetime.fromisoformat(doc["ts"]) < AGAIN):
             continue
         if now >= _rest.get((data, s), now):
@@ -146,13 +153,13 @@ def step(ctx, data_dir: Path, now: datetime) -> bool:
         return False
     _, left, detail = quota
     free = {d["code"] for d in detail}  # asked in the last 7 days: no new quota
-    wait = [s for s in due if f"US.{s}" not in free][max(left, 0):]
+    wait = [s for s in due if _code(s) not in free][max(left, 0):]
     if wait:
-        _say(f"7-day quota used up on {day}: {len(wait)} of {len(SYMBOLS)} symbols wait")
+        _say(f"7-day quota used up on {session(now)}: {len(wait)} of {len(names)} symbols wait")
     stored = False
     for s in [s for s in due if s not in wait][:PER_STEP]:
         try:
-            stored |= _update(ctx, data, s, day, now)
+            stored |= _update(ctx, data, s, session(now, s), now)
         except Exception as e:
             if not BUSY.search(str(e)):
                 _rest[data, s] = now + REST

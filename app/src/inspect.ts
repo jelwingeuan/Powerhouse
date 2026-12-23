@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
  * already knows (value, source, as of, licence); ref, when there is one, is read in full
  * through GET /record/<ref>.
  */
-export type Inspected = { title: string; rows: [string, string][]; ref?: string } | null;
+export type Inspected = { title: string; rows: [string, string][]; ref?: string | null } | null;
 
 let state: Inspected = null;
 let from: HTMLElement | null = null; // what opened it: closing gives the focus back

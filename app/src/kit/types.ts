@@ -48,8 +48,8 @@ export type Series = {
   asof?: When[] | null;
   /** Each point's source key, when the points mix sources. */
   srcs?: string[] | null;
-  /** Each point's record, for GET /record/<ref>. */
-  refs?: string[] | null;
+  /** Each point's record, for GET /record/<ref>; null for a bar of moomoo's daily history, which has none. */
+  refs?: (string | null)[] | null;
   flag?: number[] | null;
   /** True where the point was worked out from past prices, never called live (the posture view). */
   past?: boolean[] | null;

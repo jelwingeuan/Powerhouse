@@ -154,10 +154,12 @@ def _names(data_dir: Path, crypto: set[str], now: datetime) -> list[str]:
     return list(dict.fromkeys([*plans, *ALWAYS, *(s for s, _, _ in want)]))
 
 
-def _history(ctx, data_dir: Path, now: datetime) -> None:
+def _history(ctx, data_dir: Path, crypto: set[str], now: datetime) -> None:
     from powerhouse.collectors import moomoo_history  # here, so its trouble stays its own
 
-    moomoo_history.step(ctx, data_dir, now)
+    want = moomoo_quota.wanted(data_dir, crypto, {}, now)
+    plans = [s for s, why, _ in want if not why.startswith("watchlist")]
+    moomoo_history.step(ctx, data_dir, now, plans)
 
 
 async def run(net, tape, health, cfg: dict, stop) -> None:
@@ -274,7 +276,7 @@ async def run(net, tape, health, cfg: dict, stop) -> None:
                         break  # one market a pass: 5 calls, inside any limit
                 if time.monotonic() >= history_due:
                     history_due = time.monotonic() + HISTORY_S
-                    await job("history", _history, ctx, data_dir, datetime.now(UTC))
+                    await job("history", _history, ctx, data_dir, crypto, datetime.now(UTC))
             if time.monotonic() >= due:
                 due = time.monotonic() + moomoo_quota.QUOTA_S
                 await job("quota", moomoo_quota.report, ctx, data_dir, crypto,
