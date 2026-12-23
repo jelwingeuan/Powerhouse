@@ -16,6 +16,7 @@ html:root {
   --critical: #d70015; /* act, or blocked */
   --up: #0a7f5e; /* results and changes only, always with the printed sign; never a live price */
   --down: #7e2384;
+  --shade: color-mix(in srgb, var(--down) 24%, transparent); /* a drawdown, under its curve */
   --button: #e9e9ed;
   --button-h: #dedee3;
   --main: #1d1d1f; /* the one filled button, and its words */

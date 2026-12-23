@@ -1,18 +1,19 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { nice } from "d3-array";
 import { Button } from "react-aria-components";
+import { Banner, Figure, Panel, Ramp, toneOf } from "./AnalysisParts";
 import { inspector, licenceText } from "./inspect";
-import { ChartFrame, MIN_N, signed, valueText } from "./kit/ChartFrame";
-import { fmt, toSec, when } from "./kit/format";
+import { MIN_N, signed, valueText } from "./kit/ChartFrame";
+import { fmt, MINUS, toSec, when } from "./kit/format";
 import { pointAge, pointSource, Value } from "./kit/Provenance";
 import { useRoving } from "./kit/roving";
 import { selection, useSelection } from "./kit/selection";
 import { TimeChart, yRoom } from "./kit/TimeChart";
 import { FLAG, type Analysis as Model, type Chart, type Marker, type Series } from "./kit/types";
-import { Disclaimer } from "./Today";
+import { Disclaimer } from "./today/parts";
 import { useAnalysis } from "./usePosture";
-import "./analysis.css";
 
-const LANE = 96; // px per lane of the regime board
+const LANE = 72; // px per lane of the regime board
 const WORD: Record<number, string> = { [FLAG.stale]: "stale", [FLAG.blind]: "blind", [FLAG.noData]: "no data", [FLAG.expired]: "expired" };
 
 /** What the screen already knows about point i (or a marker): source, feed, as of, age, licence. */
@@ -31,52 +32,153 @@ function sourceRows(a: Model, o: { src: string; srcs?: string[] | null; asof?: u
 const openMarker = (a: Model, m: Marker, kind?: string) =>
   inspector.show({ title: m.label, ref: m.ref, rows: [["When", when(m.t, kind, a.tz)], ["Kind", m.kind], ...sourceRows(a, m)] });
 
+const lastOf = (s: Series) => (s.v ?? []).length - 1;
+/** The word for a series whose latest point is stale, blind or missing, else undefined. */
+const stopped = (s: Series) => WORD[s.flag?.[lastOf(s)] ?? FLAG.ok];
+
+/** A series' latest value, or the word when its feed stopped: never a frozen number. */
+function Latest({ a, s }: { a: Model; s: Series }) {
+  const i = lastOf(s);
+  const word = stopped(s);
+  if (word) return <span className={word === "blind" ? "fog" : "hatch"}>{word[0].toUpperCase() + word.slice(1)}</span>;
+  return <Value text={valueText(s, i)} src={pointSource(a, s, i)} age={pointAge(a, s, i)} />;
+}
+
+/** How far breadth moved in 5 sessions, signed; null with no such stretch. */
+function moved(s: Series): string | null {
+  const v = (s.v ?? []).filter((x): x is number => typeof x === "number");
+  return v.length > 5 ? signed(v[v.length - 1] - v[v.length - 6], { ...s, unit: "coef" }) : null;
+}
+
+/** The page's sentence: where breadth went, or that its feed stopped; with neither, the core's first words. */
+function findingOf(chart: Chart): string | null {
+  const s = chart.series.find((x) => x.id === "breadth_8ma" && x.v?.length);
+  const word = s && stopped(s);
+  if (word === "stale" || word === "blind") return `Breadth data is ${word}, last from ${when(s!.t![lastOf(s!)], chart.x?.kind)}.`;
+  const by = s && moved(s);
+  if (by) return by.startsWith("+") ? "Breadth rose in the last 5 sessions." : by.startsWith(MINUS) ? "Breadth fell in the last 5 sessions." : "Breadth is unchanged over 5 sessions.";
+  return chart.headline ? `${chart.headline.split(" · ")[0]}.` : null;
+}
+
+/** The regime's key figures, each the latest point of its lane. */
+function KeyFigures({ a, chart }: { a: Model; chart: Chart }) {
+  const by = (id: string) => chart.series.find((s) => s.id.startsWith(id) && s.v?.length);
+  const from = (s: Series) => ({ src: pointSource(a, s, lastOf(s)), age: pointAge(a, s, lastOf(s)) });
+  /** The quiet words after a value, or the day it stopped at. */
+  const note = (s: Series, words: ReactNode) => <span className="note">{stopped(s) ? `last from ${when(s.t![lastOf(s)], chart.x?.kind)}` : words}</span>;
+  const [breadth, uptrend, btc, regime] = ["breadth_8ma", "uptrend_all", "btc_vs_mean", "crypto_regime"].map(by);
+  const dist = chart.series.filter((s) => s.id.startsWith("dist_days_") && s.v?.length);
+  const by5 = breadth && moved(breadth);
+  return (
+    <dl className="figures">
+      {breadth && (
+        <Figure label={breadth.label} {...from(breadth)}>
+          <Latest a={a} s={breadth} />
+          {by5 && note(breadth, <><Value className={toneOf(by5)} text={by5} {...from(breadth)} /> in 5 sessions</>)}
+        </Figure>
+      )}
+      {uptrend && (
+        <Figure label={uptrend.label} {...from(uptrend)}>
+          <Latest a={a} s={uptrend} />
+          {note(uptrend, null)}
+        </Figure>
+      )}
+      {dist[0] && (
+        <Figure label={dist[0].label.replace(/, \w+ \((.+)\)$/, ", $1")} {...from(dist[0])}>
+          {dist.map((s) => (
+            <Fragment key={s.id}>
+              <Latest a={a} s={s} />
+              {note(s, s.id.slice("dist_days_".length).toUpperCase())}
+            </Fragment>
+          ))}
+        </Figure>
+      )}
+      {regime && (
+        <Figure label="Crypto regime, BTC" {...from(regime)}>
+          {btc && <Latest a={a} s={{ ...btc, v: btc.v!.map((v) => (typeof v === "number" ? Math.abs(v) : v)) }} />}
+          {note(regime, regime.v![lastOf(regime)])}
+        </Figure>
+      )}
+    </dl>
+  );
+}
+
+/** A lane's y range, rounded out to its ticks: a count starts at 0, and no lane is so narrow that
+ *  its last printed digit fills it. */
+function yOf(s: Series): [number, number] {
+  const v = (s.v ?? []).filter((x): x is number => typeof x === "number");
+  const count = s.unit === "count";
+  const [lo, hi] = [count ? 0 : Math.min(...v), Math.max(...v)];
+  const short = Math.max(0, 10 / 10 ** (s.precision ?? 0) - (hi - lo));
+  return nice(count ? 0 : lo - short / 2, hi + short / 2, 4);
+}
+
+const month = (x: number) => new Date(x * 1000).getUTCMonth();
+
 /** The regime board: one lane per series, stacked on one shared day axis, which starts where the
  *  longest lane's data does; each lane says how far back it goes. The crosshair and the brush
  *  are the shared selection, so a drag in any lane zooms them all. */
 function Board({ a, chart }: { a: Model; chart: Chart }) {
   const lanes = useMemo(
-    () => chart.series.filter((s) => s.t?.length).map((s) => ({ s, chart: { ...chart, id: `${chart.id}.${s.id}`, title: s.label, headline: null, series: [s], markers: [] } })),
+    () => chart.series.filter((s) => s.t?.length).map((s) => ({ s, y: yOf(s), chart: { ...chart, id: `${chart.id}.${s.id}`, title: s.label, headline: null, series: [s], markers: [] } })),
     [chart],
   );
   const to = chart.x ? toSec(chart.x.to) : undefined;
-  const drawn = lanes.filter(({ s }) => s.mark !== "state"); // words (a regime) read as text, not a line
+  const drawn = lanes.filter(({ s }) => s.mark !== "state"); // words (a regime) are a strip, not a line
   const days = [...new Set(drawn.flatMap(({ s }) => s.t!.map(toSec)))].sort((p, q) => p - q); // every lane's
   const from = days[0];
   const { range } = useSelection();
   const [lo, hi] = range ?? [from, Math.max(days[days.length - 1], to ?? -Infinity)];
-  const right = Math.max(...drawn.map((l) => yRoom(l.chart)));
+  const right = Math.max(...drawn.map((l) => yRoom(l.chart, l.y)));
+  const at = (x: number) => Math.max(0, Math.min(100, ((x - lo) / (hi - lo || 1)) * 100)); // % of the axis
+  const months = days.filter((x, i) => i && month(x) !== month(days[i - 1]) && x >= lo && x <= hi);
   return (
     <div className="mk-board">
-      <p className="meta">Drag across any lane to zoom them all · double-click resets · Esc clears</p>
-      {lanes.map(({ s, chart: lane }) => {
-        const last = (s.v ?? []).length - 1;
-        const start = s.mark === "state" ? -1 : (s.v ?? []).findIndex((v) => v !== null);
-        const gap = start < 0 ? 0 : ((toSec(s.t![start]) - lo) / (hi - lo || 1)) * 100; // % of the axis before its data
+      <div className="mk-rules" style={{ right }} aria-hidden="true">
+        {months.map((x) => (
+          <i key={x} style={{ left: `${at(x)}%` }} />
+        ))}
+      </div>
+      {lanes.map(({ s, y, chart: lane }) => {
+        const start = Math.max(0, (s.v ?? []).findIndex((v) => v !== null));
+        const gap = at(toSec(s.t![start]));
         return (
           <div key={s.id} className="mk-lane" data-lane={s.id}>
-            <h3 className="mk-lane-label">
-              {s.label}{" "}
-              {last >= 0 && <Value text={valueText(s, last)} src={pointSource(a, s, last)} age={pointAge(a, s, last)} className="strong" />}
-              {start >= 0 && ` · data from ${when(s.t![start], chart.x?.kind, a.tz)}`}
-            </h3>
-            {s.mark !== "state" && (
+            <div className="mk-side">
+              <h3>{s.label.replace(`, ${pointSource(a, s, start)}`, "")}</h3>
+              {s.mark === "state" ? (
+                wordsOf(s).map((w, k) => (
+                  <p key={w} className="mk-word">
+                    <i style={{ background: TONES[k % 4] }} /> {w}
+                  </p>
+                ))
+              ) : (
+                <p>
+                  <Latest a={a} s={s} />
+                </p>
+              )}
+              <p className="meta">since {when(s.t![start], chart.x?.kind, a.tz)}</p>
+            </div>
+            {s.mark === "state" ? (
+              <Strip a={a} s={s} at={at} right={right} />
+            ) : (
               <TimeChart
                 analysis={a}
                 chart={lane}
                 height={LANE}
+                y={y}
                 from={from}
                 to={to}
                 right={right}
-                xAxis={s === drawn[drawn.length - 1]?.s && days}
+                xAxis={s === drawn[drawn.length - 1].s && (months.length > 1 ? months : days)}
                 onPick={(x) => {
                   const i = (s.t ?? []).findIndex((t) => toSec(t) === x);
                   if (i >= 0) inspector.show({ title: `${s.label} · ${when(x, chart.x?.kind, a.tz)}`, ref: s.refs?.[i], rows: [["Value", valueText(s, i)], ...sourceRows(a, s, i)] });
                 }}
               >
                 {gap > 15 && (
-                  <span className="mk-gap meta" style={{ width: `${Math.min(100, gap)}%` }}>
-                    no data
+                  <span className="mk-gap meta" style={{ width: `${gap}%` }}>
+                    no earlier data
                   </span>
                 )}
               </TimeChart>
@@ -87,15 +189,39 @@ function Board({ a, chart }: { a: Model; chart: Chart }) {
       {!!chart.markers?.length && (
         <ul className="mk-marks">
           {chart.markers.map((m) => (
-            <li key={`${m.ref}${m.t}`} className="row" data-item tabIndex={-1}>
+            <li key={`${m.ref}${m.t}`} data-item tabIndex={-1}>
+              <span className="mk-when">{when(m.t, chart.x?.kind, a.tz)}</span>
               <Button className="kit-link" onPress={() => openMarker(a, m, chart.x?.kind)} aria-label={`${m.label}, opens its record in the inspector`}>
                 {m.label}
               </Button>
-              <span className="meta">{`${when(m.t, chart.x?.kind, a.tz)} · ${pointSource(a, m)} · ${pointAge(a, m)}`}</span>
+              <span className="meta">
+                {pointSource(a, m)} {pointAge(a, m)}
+              </span>
             </li>
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** A lane's words, the latest first, and the greys that stand for them: the lane's name lists both. */
+const wordsOf = (s: Series) => [...new Set(s.v!.map((_, i) => valueText(s, i)).reverse())];
+const TONES = ["var(--ramp-4)", "var(--ramp-2)", "var(--ramp-3)", "var(--ramp-1)"];
+
+/** A lane of words (a regime): one bar for each stretch that keeps its word. */
+function Strip({ a, s, at, right }: { a: Model; s: Series; at: (x: number) => number; right: number }) {
+  const t = s.t!.map(toSec);
+  const words = wordsOf(s);
+  const starts = t.map((_, i) => i).filter((i) => !i || s.v![i] !== s.v![i - 1]);
+  return (
+    <div className="mk-strip" style={{ marginRight: right }}>
+      {starts.map((i, k) => {
+        const [left, end] = [at(t[i]), at(t[starts[k + 1] ?? t.length - 1])];
+        const text = valueText(s, i);
+        const said = `${when(s.t![i], "day", a.tz)}: ${text}, ${pointSource(a, s, i)} ${pointAge(a, s, i)}`;
+        return end > left && <i key={i} role="img" aria-label={said} title={said} style={{ left: `${left}%`, width: `${end - left}%`, background: TONES[words.indexOf(text) % 4] }} />;
+      })}
     </div>
   );
 }
@@ -155,20 +281,13 @@ function CellBox({ a, s, cell, name, open, rove }: { a: Model; s: Series; cell: 
   );
 }
 
-/** The cell's fill on the grey ramp, or a dashed outline when it has no value. */
-const Ramp = ({ step }: { step?: number | null }) => (
-  <svg className="mk-ramp" aria-hidden="true" preserveAspectRatio="none">
-    {step ? <rect width="100%" height="100%" rx="3" style={{ fill: `var(--ramp-${step})` }} /> : <rect width="100%" height="100%" rx="3" className="mk-dash" />}
-  </svg>
-);
-
 function Legend({ s }: { s: Series }) {
   const e = edgesOf(s.unit);
   const f = (v: number) => fmt(v, s.unit, s.unit === "pct" ? 0 : 1);
   const words = [`under ${f(e[0])}`, ...e.slice(1).map((x, k) => `${f(e[k])}–${f(x)}`), `${f(e[3])} or more`];
   return (
     <p className="mk-legend meta">
-      <span>{s.unit === "coef" ? "size, either sign" : s.label}</span>
+      <span>{s.unit === "coef" ? "Size, either sign" : s.label}</span>
       {words.map((w, k) => (
         <span key={w}>
           <Ramp step={k + 1} /> {w}
@@ -192,6 +311,7 @@ function Heatmap({ a, chart }: { a: Model; chart: Chart }) {
   const s = chart.series[0];
   const box = useRef<HTMLDivElement>(null);
   const cols = [...new Set((s.t ?? []).map(toSec))].sort((p, q) => p - q);
+  const said = cols.map((x) => when(x, chart.x?.kind, a.tz).split(" ")); // Mon, 7, Sept
   const rows = chart.y?.values ?? [...new Set(s.y ?? [])];
   const at = new Map((s.t ?? []).map((t, i) => [`${s.y?.[i]}|${toSec(t)}`, i]));
   const rv = useRoving(`0|${cols.length - 1}`, chart); // the newest week of the top row
@@ -201,12 +321,13 @@ function Heatmap({ a, chart }: { a: Model; chart: Chart }) {
   return (
     <>
       <div ref={box} className="mk-scroll">
-        <div className="mk-grid" role="grid" aria-label={chart.title} onKeyDown={rv.key} style={{ gridTemplateColumns: `9em repeat(${cols.length}, 64px)` }}>
+        <div className="mk-grid" role="grid" aria-label={chart.title} onKeyDown={rv.key} style={{ gridTemplateColumns: `var(--names) repeat(${cols.length}, minmax(39px, 1fr))` }}>
           <div role="row" className="mk-tr">
             <span role="columnheader" className="mk-row" />
-            {cols.map((x) => (
-              <span key={x} role="columnheader" className="mk-col meta">
-                {when(x, chart.x?.kind, a.tz)}
+            {said.map(([wd, d, m], k) => (
+              <span key={cols[k]} role="columnheader" className="mk-col meta" aria-label={`${wd} ${d} ${m}`}>
+                <b>{m !== said[k - 1]?.[2] && m}</b>
+                {d}
               </span>
             ))}
           </div>
@@ -244,7 +365,7 @@ function Matrix({ a, chart }: { a: Model; chart: Chart }) {
   return (
     <>
       <div className="mk-scroll">
-        <div className="mk-grid" role="grid" aria-label={chart.title} onKeyDown={rv.key} style={{ gridTemplateColumns: `6em repeat(${names.length}, 64px)` }}>
+        <div className="mk-grid" role="grid" aria-label={chart.title} onKeyDown={rv.key} style={{ gridTemplateColumns: `max-content repeat(${names.length}, minmax(56px, 1fr))` }}>
           {names.map((r, ri) => (
             <div key={r} role="row" className="mk-tr">
               <span role="rowheader" className="mk-row">
@@ -273,27 +394,31 @@ function Matrix({ a, chart }: { a: Model; chart: Chart }) {
   );
 }
 
-/** The next two weeks as a list; each event says which of your names it touches. A plan chip opens the plan. */
+/** The next two weeks as a list; each event says which of your names it touches. A plan chip opens the plan.
+ *  With none ahead, the finding over it says so. */
 function Events({ a, chart, onPlan }: { a: Model; chart: Chart; onPlan: (id: string, keyboard: boolean) => void }) {
   const ms = [...(chart.markers ?? [])].sort((p, q) => toSec(p.t) - toSec(q.t));
-  if (!ms.length) return <p className="kit-blank">Nothing scheduled in this window.</p>;
   return (
     <ul className="mk-events">
       {ms.map((m) => {
         const t = m.touches ?? { holdings: [], plans: [], watchlist: [] };
         const none = !t.holdings.length && !t.plans.length && !t.watchlist.length;
         return (
-          <li key={m.t + m.label} className="row mk-ev" data-item tabIndex={-1} data-ref={m.ref ?? undefined} data-title={m.label}>
-            <span className="mk-when meta">{when(m.t, chart.x?.kind, a.tz)}</span>
+          <li key={m.t + m.label} className="mk-ev" data-item tabIndex={-1} data-ref={m.ref ?? undefined} data-title={m.label}>
+            <span className="mk-when">{when(m.t, chart.x?.kind, a.tz)}</span>
             <span className="mk-what">
               <Button className="kit-link" onPress={() => openMarker(a, m, chart.x?.kind)} aria-label={`${m.label}, opens its record in the inspector`}>
                 {m.label}
               </Button>
-              <span className="meta"> · {m.kind}</span>
+              <span className="meta">
+                <span>{m.kind}</span>{" "}
+                <span>
+                  {pointSource(a, m)} {pointAge(a, m)}
+                </span>
+              </span>
             </span>
             <span className="mk-touch">
-              <span className="meta">touches</span>
-              {none && <span className="meta">none of yours</span>}
+              <span className="meta">{none ? "touches none of yours" : "touches"}</span>
               {t.holdings.map((h) => (
                 <span key={`h${h}`} className="tkc held" title="held">
                   ● {h}
@@ -312,7 +437,6 @@ function Events({ a, chart, onPlan }: { a: Model; chart: Chart; onPlan: (id: str
                 </span>
               ))}
             </span>
-            <span className="meta">{`${pointSource(a, m)} · ${pointAge(a, m)}`}</span>
           </li>
         );
       })}
@@ -323,28 +447,34 @@ function Events({ a, chart, onPlan }: { a: Model; chart: Chart; onPlan: (id: str
 function Market({ a, onPlan }: { a: Model; onPlan: (id: string, keyboard: boolean) => void }) {
   const charts = a.charts ?? [];
   if (!charts.length) return <p className="kit-blank">No market charts yet: the core has no history for them.</p>;
+  const board = charts.find((c) => c.kind === "lanes");
+  const finding = board && findingOf(board);
   return (
     <>
-      {a.banner && (
-        <p className="banner hatch" role="status">
-          ◌ {a.banner}
-        </p>
-      )}
-      {charts.map((c) => (
-        <ChartFrame key={c.id} analysis={a} chart={c} aside={c.kind === "lanes" ? "one time axis" : undefined}>
-          {c.kind === "lanes" ? (
-            <Board a={a} chart={c} />
-          ) : c.kind === "heatmap" ? (
-            <Heatmap a={a} chart={c} />
-          ) : c.kind === "matrix" ? (
-            <Matrix a={a} chart={c} />
-          ) : c.kind === "timeline" ? (
-            <Events a={a} chart={c} onPlan={onPlan} />
+      <Banner text={a.banner} />
+      {finding && <p className="finding">{finding}</p>}
+      {board && board.state !== "empty" ? <KeyFigures a={a} chart={board} /> : <p>Each part fills in as its feed brings data. Health shows which feeds are running.</p>}
+      <div className="mk-page">
+        {charts.map((c) =>
+          c.kind === "lanes" ? (
+            <Panel key={c.id} a={a} chart={{ ...c, headline: null }} aside={c.state === "empty" ? undefined : "On one time axis. Drag across a lane to zoom them all; double-click or Esc resets."}>
+              <Board a={a} chart={c} />
+            </Panel>
           ) : (
-            <p className="kit-blank">This chart kind isn't drawn yet; Show as table lists every value.</p>
-          )}
-        </ChartFrame>
-      ))}
+            <Panel key={c.id} a={a} chart={c}>
+              {c.kind === "heatmap" ? (
+                <Heatmap a={a} chart={c} />
+              ) : c.kind === "matrix" ? (
+                <Matrix a={a} chart={c} />
+              ) : c.kind === "timeline" ? (
+                <Events a={a} chart={c} onPlan={onPlan} />
+              ) : (
+                <p className="kit-blank">This chart kind isn't drawn yet; Show as table lists every value.</p>
+              )}
+            </Panel>
+          ),
+        )}
+      </div>
     </>
   );
 }
@@ -384,14 +514,16 @@ export default function Analysis({ asOf, onPlan }: { asOf: string; onPlan: (id: 
   };
   return (
     <main className="analysis">
-      <h1 className="label">Analysis</h1>
-      <div className="mk-tabs" role="tablist" aria-label="Analysis" onKeyDown={key}>
-        {TABS.map((t) => (
-          <button key={t} type="button" role="tab" id={`an-tab-${t}`} aria-selected={tab === t} aria-controls={`an-panel-${t}`} tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)}>
-            {t}
-          </button>
-        ))}
-      </div>
+      <header>
+        <h1 className="section-title">Analysis</h1>
+        <div className="seg" role="tablist" aria-label="Analysis" onKeyDown={key}>
+          {TABS.map((t) => (
+            <button key={t} type="button" role="tab" id={`an-tab-${t}`} aria-selected={tab === t} aria-controls={`an-panel-${t}`} tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)}>
+              {t}
+            </button>
+          ))}
+        </div>
+      </header>
       <div role="tabpanel" id={`an-panel-${tab}`} aria-labelledby={`an-tab-${tab}`}>
         {tab === "Me" ? (
           <MeTab asOf={asOf} />

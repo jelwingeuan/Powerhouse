@@ -117,7 +117,7 @@ async function show(a: Model) {
   );
   fireEvent.click(screen.getByRole("tab", { name: "Me" }));
   await waitFor(() => expect(view.container.querySelector(".me")).toBeTruthy(), { timeout: 3000 });
-  if ((a.rows?.closed ?? []).some((c) => c)) await waitFor(() => expect(made.length).toBe(2));
+  if ((a.rows?.closed ?? []).some((c) => c)) await waitFor(() => expect(made.length).toBe(1));
   return view.container;
 }
 
@@ -131,14 +131,14 @@ const live = () => document.querySelector(".me [aria-live]")!.textContent;
 const closedIds = (a: Model, keep: (i: number) => boolean) => a.rows!.id.filter((_, i) => a.rows!.closed[i] && keep(i));
 
 describe.each(views)("%s", (_, a) => {
-  test("every chart in its frame, with Show as table and AI off, and the disclaimer", async () => {
+  test("every chart in its frame, with Show as table and no dead control, and the disclaimer", async () => {
     const el = await show(a);
     expect(vi.mocked(coreGet)).toHaveBeenCalledWith("/analysis/me");
     const fs = frames(el);
     // equity, R-multiples, groups, excursions, entry time, overrides, calibration, ratings, and practice when the core sends it
     expect(fs).toHaveLength(a.charts?.some((c) => c.id === "me.practice") ? 9 : 8);
     for (const f of fs) {
-      expect(f.textContent).toContain("AI off");
+      expect(f.textContent).not.toMatch(/AI off|Explain/);
       const blank = f.dataset.state === "empty" || f.dataset.state === "hidden";
       expect(!!within(f).queryByRole("button", { name: /^Show as table/ })).toBe(!blank);
       if (blank) expect(f.querySelector(".kit-blank")!.textContent).toBeTruthy();
@@ -162,7 +162,7 @@ describe.each(views)("%s", (_, a) => {
       expect(v.getAttribute("data-age")).toMatch(/^\d+[smhd]$/);
     }
     for (const b of el.querySelectorAll(".me-bin:not([disabled]), .me-gbar, button.mk-cell")) expect(b.getAttribute("title")).toMatch(/ · .+ · \d+[smhd]$/);
-    for (const r of el.querySelectorAll(".me-pos")) expect(r.textContent).toMatch(/your journal · (.+ · )?\d+[smhd] · /);
+    for (const r of el.querySelectorAll(".me-pos")) expect(r.textContent).toMatch(/your journal(, .+)? \d+[smhd] \S+$/);
     for (const f of frames(el)) {
       const t = within(f).queryByRole("button", { name: /^Show as table/ });
       if (!t) continue;
@@ -187,6 +187,23 @@ test("cold reads honestly: each chart says why it is empty, nothing is drawn", a
   expect(el.querySelector(".me-journal")!.textContent).toContain("No positions yet");
 });
 
+test.each(Object.entries(goldens))("%s: the four figures are the core's own, with their n; a share or a middle needs 30", async (_, a) => {
+  const el = await show(a);
+  const said = Object.fromEntries([...el.querySelectorAll(".figures > div")].map((d) => [d.querySelector("dt")!.textContent, d.querySelector("dd")!.firstElementChild!.firstChild!.textContent]));
+  const [equity, hist] = ["me.equity", "me.r_hist"].map((id) => a.charts!.find((c) => c.id === id)!);
+  if (!equity.n) return void expect(said).toEqual({});
+  const R = (t: string) => Number(t.replace("−", "-").replace("R", ""));
+  equity.headline!.match(/[+−][\d.]+R/g)!.forEach((t, i) => {
+    const mine = said[["Total R", "Deepest drawdown"][i]]!;
+    expect(mine[0]).toBe(t[0]);
+    expect(Math.abs(R(mine) - R(t))).toBeLessThan(0.011); // −4.145 is −4.14 in Python and −4.15 here
+  });
+  const middle = hist.headline?.match(/(\d+) of \d+ .*median ([+−][\d.]+R)/);
+  expect(said["Median R"]).toBe(middle?.[2] ?? "Needs 30");
+  expect(said["Win rate"]).toBe(middle ? `${Math.round((100 * Number(middle[1])) / equity.n)}%` : "Needs 30");
+  for (const m of el.querySelectorAll(".figures .meta")) expect(m.textContent).toMatch(new RegExp(`^n ${equity.n}your journal \\d+d$`));
+});
+
 test("the core not reachable reads as such, with no data", async () => {
   vi.mocked(coreGet).mockImplementation(((p: string) => (p === "/analysis/me" ? Promise.reject("core not reachable") : new Promise(() => {}))) as never);
   render(<Analysis asOf="t" onPlan={vi.fn()} />);
@@ -199,7 +216,7 @@ test("brushing the equity curve filters the histogram, groups, excursions and th
   const el = await show(regular);
   const all = closedIds(regular, () => true).length;
   expect([listed(el), points(el), binN(el), groupN(el)]).toEqual([164, all, all, all]);
-  const hit = el.querySelector<HTMLElement>(".me-lane .kit-hit")!;
+  const hit = el.querySelector<HTMLElement>(".kit-hit")!;
   hit.getBoundingClientRect = () => ({ left: 0 }) as DOMRect;
   fireEvent.pointerDown(hit, { button: 0, clientX: 0 });
   fireEvent.pointerMove(hit, { clientX: 250 });
@@ -216,7 +233,7 @@ test("brushing the equity curve filters the histogram, groups, excursions and th
   expect(screen.getByRole("button", { name: /^Clear the selection: closed / })).toBeTruthy();
   // The headline speaks for every position, so a filtered chart drops it and says so.
   expect(frameOf(el, "By ").querySelector(".kit-headline")).toBeNull();
-  expect(frameOf(el, "By ").textContent).toContain(`the selected positions only, n ${inRange}`);
+  expect(frameOf(el, "By ").textContent).toContain(`The selected positions only, n ${inRange}.`);
   act(() => void fireEvent.keyDown(window, { key: "Escape" }));
   expect([listed(el), points(el), binN(el), groupN(el)]).toEqual([164, all, all, all]);
   expect(live()).toBe("");
@@ -330,7 +347,7 @@ test("n gating: no group, cell, bucket or rating under n 30 shows a value, only 
   expect(range.classList.contains("dashed")).toBe(true);
   for (const v of el.querySelectorAll(".me-val")) {
     const n = Number(v.textContent!.match(/\bn (\d+)/)![1]);
-    if (n < 30) expect(v.textContent).toBe(`n ${n}`);
+    if (n < 30) expect(v.textContent).toBe(`n ${n}, needs 30`);
     else expect(v.querySelector(".pv")).toBeTruthy();
   }
   for (const c of el.querySelectorAll<HTMLElement>("button.mk-cell")) {
@@ -338,30 +355,32 @@ test("n gating: no group, cell, bucket or rating under n 30 shows a value, only 
     if (n < 30) expect(c.textContent).toBe(`n ${n}`);
   }
   const cal = frameOf(el, "Stated vs actual"); // the contract example's title
-  expect(cal.textContent).toContain("n 9 (hidden, under 30)");
+  expect(cal.textContent).toContain("hidden, under 30 n 9");
   expect(cal.querySelectorAll("circle")).toHaveLength(3);
-  expect(cal.textContent).not.toMatch(/80%[^)]*held/);
+  expect(within(cal).getAllByRole("listitem").pop()!.textContent).not.toContain("held");
   const rated = frameOf(el, "Alerts you rated");
   expect(rated.textContent).toContain("78%");
-  expect([...rated.querySelectorAll(".me-val")].map((v) => v.textContent)).toEqual([expect.stringContaining("n 40"), "n 12"]);
+  expect([...rated.querySelectorAll(".me-val")].map((v) => v.textContent)).toEqual([expect.stringContaining("n 40"), "n 12, needs 30"]);
   // A histogram of fewer than 30 closed positions is hidden with its n.
   const few = copy(regular);
   few.rows = Object.fromEntries(Object.entries(regular.rows!).map(([k, v]) => [k, (v as unknown[]).slice(0, 12)])) as unknown as Rows;
   cleanup();
   made.length = 0;
   const el2 = await show(few);
-  expect(frameOf(el2, "R-multiples").textContent).toContain("n 12 · draws from 30");
+  expect(frameOf(el2, "R-multiples").textContent).toContain("n 12. Draws from 30");
   expect(frameOf(el2, "R-multiples").querySelector(".me-bin")).toBeNull();
 });
 
-test("signed R prints U+2212 and +, on the grey ramp, with no colour of its own", async () => {
+test("signed R prints U+2212 and +, in the signed pair and never another colour", async () => {
   const el = await show(regular);
   const rs = [...el.querySelectorAll(".me-pos .me-r")].map((r) => r.firstChild!.textContent);
-  expect(rs.some((t) => /^−\d\.\dR$/.test(t!))).toBe(true);
-  expect(rs.some((t) => /^\+\d\.\dR$/.test(t!))).toBe(true);
+  expect(rs.some((t) => /^−\d\.\d\dR$/.test(t!))).toBe(true);
+  expect(rs.some((t) => /^\+\d\.\d\dR$/.test(t!))).toBe(true);
   expect(rs.join(" ")).not.toMatch(/-\d/);
+  for (const r of el.querySelectorAll(".me-r")) expect([r.classList.contains("up"), r.classList.contains("down")]).toEqual([/^\+/.test(r.textContent!), /^−/.test(r.textContent!)]);
+  for (const b of el.querySelectorAll(".me-bin")) expect(!!b.querySelector(".me-bar.down")).toBe(/^R −/.test(b.getAttribute("aria-label")!));
   const me = css.slice(css.indexOf("Analysis › Me"));
-  expect(me).not.toMatch(/critical|caution|tint|green|red\b/);
+  expect(me).not.toMatch(/critical|caution|tint|green|\bred\b/);
 });
 
 test("a journal row opens the position in the inspector with its source and age", async () => {
@@ -377,7 +396,7 @@ test("practice shows on its own, n only under 30, and never joins your positions
   const el = await show(quiet);
   const f = frameOf(el, "Practice");
   expect(f.textContent).toContain("kept out of your record");
-  expect(f.querySelector(".me-val")!.textContent).toBe("n 3 · a value needs n 30");
+  expect(f.querySelector(".me-val")!.textContent).toBe("n 3, needs 30");
   expect(f.querySelectorAll(".pv")).toHaveLength(0);
   const mine = listed(el);
   const many = copy(quiet);
@@ -390,8 +409,8 @@ test("practice shows on its own, n only under 30, and never joins your positions
   const el2 = await show(many);
   const val = frameOf(el2, "Practice").querySelector(".me-val")!;
   expect([...val.querySelectorAll(".pv")].map((v) => v.firstChild!.textContent)).toEqual(["+6.00R", "100%"]);
-  expect(val.textContent).toContain("+6.00R, your journal, 8 days old a position");
-  expect(val.textContent).toMatch(/ · n 35$/);
+  expect(val.textContent).toContain("+6.00R, your journal, 8 days old");
+  expect(val.textContent).toMatch(/n 35$/);
   expect(listed(el2)).toBe(mine);
 });
 
@@ -412,14 +431,14 @@ describe("calibration and the setup scorecard (scored)", () => {
     const drawn = (s: typeof posture) => s.n!.filter((n, i) => n >= 30 && typeof s.v![i] === "number").length;
     expect(cal.querySelectorAll("svg[role=img] circle")).toHaveLength(drawn(posture));
     expect(cal.querySelectorAll("svg[role=img] rect")).toHaveLength(drawn(tm));
-    expect(cal.querySelector(".me-legend")!.textContent).toContain(tm.label);
-    expect(cal.querySelector(".me-legend")!.textContent).toContain(posture.label);
+    expect(cal.querySelector(".mk-legend")!.textContent).toContain(tm.label);
+    expect(cal.querySelector(".mk-legend")!.textContent).toContain(posture.label);
     expect(cal.querySelector("svg[role=img]")!.getAttribute("aria-label")).toContain(`${tm.label}, squares: 1 of 2 buckets shown`);
     const rows = [...within(cal).getByRole("list", { name: tm.label }).querySelectorAll("li")].map((r) => r.textContent);
-    expect(rows[0]).toMatch(/^Time Machine · stated 60–69%.*held 71%.* · n 34$/);
-    expect(rows[1]).toMatch(/^Time Machine · stated 70–79%.* · n 6 \(hidden, under 30\)$/);
-    expect(cal.querySelector(".kit-headline")!.textContent).toContain("Brier 0.22, n 40");
-    expect(cal.querySelector(".aside")!.textContent).toContain("Time Machine forecasts");
+    expect(rows[0]).toMatch(/^Time Machine stated 60–69%.*held 71%.*n 34$/);
+    expect(rows[1]).toMatch(/^Time Machine stated 70–79%.*hidden, under 30 n 6$/);
+    expect(cal.textContent).toContain("Brier 0.22, n 40");
+    expect(cal.textContent).toContain("Time Machine forecasts");
   });
 
   test("Show as table lists the Time Machine buckets and the Brier score with its source", async () => {
@@ -459,7 +478,7 @@ describe("calibration and the setup scorecard (scored)", () => {
       expect(li.textContent!.includes("edge shown")).toBe(exp.edge![i]);
       expect(label.includes("edge shown")).toBe(exp.edge![i]);
       if (shown) expect(label).toContain(`95% interval ${fmtR(exp.lo![i]!)} to ${fmtR(exp.hi![i]!)}`);
-      else expect(li.querySelector(".me-val")!.textContent).toBe(`n ${exp.n![i]}`);
+      else expect(li.querySelector(".me-val")!.textContent).toBe(`n ${exp.n![i]}, needs 30`);
     }
     expect(within(by).getByRole("button", { name: /^breakout:/ }).getAttribute("aria-label")).toContain("+0.26R to +0.81R, edge shown");
     expect(within(by).getByRole("button", { name: /^pullback:/ }).getAttribute("aria-label")).toContain("−0.06R to +0.54R, won");

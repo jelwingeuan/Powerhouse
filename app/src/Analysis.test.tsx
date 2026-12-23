@@ -88,16 +88,17 @@ async function show(a: Model, onPlan = vi.fn()) {
 }
 
 describe.each(views)("%s", (_, a) => {
-  test("renders every chart in its frame, with Show as table and AI off, and the disclaimer", async () => {
+  test("renders every chart in its frame, with Show as table and no dead control, and the disclaimer", async () => {
     const el = await show(a);
     expect(vi.mocked(coreGet)).toHaveBeenCalledWith("/analysis/market");
     const frames = el.querySelectorAll(".kit-frame");
     expect(frames).toHaveLength(a.charts!.length);
     frames.forEach((f, k) => {
       expect(f.querySelector(".label")!.textContent).toContain(a.charts![k].title);
-      expect(f.textContent).toContain("AI off");
+      expect(f.textContent).not.toMatch(/AI off|Explain/);
       if (a.charts![k].state !== "empty") expect(within(f as HTMLElement).getByRole("button", { name: /^Show as table/ })).toBeTruthy();
-      else expect(f.textContent).toContain(a.charts![k].state_text);
+      // The core's words are all there, each fact its own sentence.
+      else for (const fact of a.charts![k].state_text!.split(" · ")) expect(f.textContent!.toLowerCase()).toContain(fact.toLowerCase());
     });
     expect(el.textContent).toContain("Analysis and education, not financial advice.");
   });
@@ -108,6 +109,15 @@ describe.each(views)("%s", (_, a) => {
     expect(said).not.toMatch(BANNED);
     expect(el.innerHTML).not.toMatch(/green/i);
     for (const svg of el.querySelectorAll("svg")) expect(svg.outerHTML).not.toMatch(/<(polygon|marker|text)|[▲▼◀▶△▽]/);
+  });
+
+  test("no lane prints one tick twice, or fewer than two", async () => {
+    const el = await show(a);
+    for (const lane of el.querySelectorAll(".mk-lane:not(:has(.mk-strip))")) {
+      await waitFor(() => expect(lane.querySelector(".kit-ytick")).toBeTruthy());
+      const said = [...lane.querySelectorAll(".kit-ytick")].map((t) => t.textContent);
+      expect([lane.getAttribute("data-lane"), said.length > 1, new Set(said).size]).toEqual([lane.getAttribute("data-lane"), true, said.length]);
+    }
   });
 
   test("every value has its source and age, on screen and in the table", async () => {
@@ -133,6 +143,33 @@ test("cold reads honestly: each chart says why it is empty, and nothing is drawn
   expect(el.querySelectorAll(".kit-blank")).toHaveLength(cold.charts!.length);
   expect(el.querySelectorAll(".mk-cell, .kit-time")).toHaveLength(0);
   expect(made).toHaveLength(0);
+});
+
+test("the page opens on one finding in words, then the figures, each with its source and age", async () => {
+  const el = await show(goldens["./contracts/analysis.market.regular.json"]);
+  expect(el.querySelector(".finding")!.textContent).toBe("Breadth rose in the last 5 sessions.");
+  const said = [...el.querySelectorAll(".figures > div")].map((d) => [d.querySelector("dt")!.textContent, seen(d.querySelector("dd")!), d.querySelector("dd.meta")!.textContent]);
+  expect(said).toEqual([
+    ["Breadth index, 8-day", "0.55+0.05 in 5 sessions", "Monty breadth data 17h"],
+    ["Uptrend ratio, all stocks", "37.9%", "Monty uptrend ratios 17h"],
+    ["Distribution days, 25 sessions", "7SPY7QQQ", "FMP 17h"],
+    ["Crypto regime, BTC", "10.1%above its 50-day mean, volatile", "computed by Powerhouse from your tape 15h"],
+  ]);
+  expect(el.querySelector(".figures .up")!.textContent).toMatch(/^\+0\.05/); // the change, never the level
+});
+
+test.each([
+  ["stale", "hatch", "Wed 25 Nov"],
+  ["blind", "fog", "Mon 30 Nov"],
+])("a %s feed: the finding says so, and the figure and the lane print the word and the day, not the number", async (word, fill, day) => {
+  const el = await show(goldens[`./contracts/analysis.market.${word}.json`]);
+  expect(el.querySelector(".finding")!.textContent).toBe(`Breadth data is ${word}, last from ${day}.`);
+  for (const at of [".figures > div:first-child dd", '.mk-lane[data-lane="breadth_8ma"] .mk-side']) {
+    const box = el.querySelector(at)!;
+    expect(box.querySelector(`.${fill}`)!.textContent!.toLowerCase()).toBe(word);
+    expect(box.querySelector(".pv")).toBeNull();
+  }
+  expect(el.querySelector(".figures .note")!.textContent).toBe(`last from ${day}`);
 });
 
 test("the core not reachable reads as such, with no data", async () => {
@@ -172,13 +209,29 @@ test("the board is one lane per series on one shared axis; the crosshair and bru
 test("each lane says how far back it goes, a shorter one reads no data before it, and the dates span the axis", async () => {
   const el = await show(goldens["./contracts/analysis.market.regular.json"]);
   const lane = (id: string) => el.querySelector(`.mk-lane[data-lane="${id}"]`)!;
-  expect(lane("breadth_8ma").querySelector("h3")!.textContent).toContain("data from Fri 21 Aug");
-  expect(lane("dist_days_spy").querySelector("h3")!.textContent).toContain("data from Mon 2 Nov");
-  expect(lane("crypto_regime").querySelector("h3")!.textContent).not.toContain("data from"); // a word, not a line
+  expect(lane("breadth_8ma").querySelector(".mk-side")!.textContent).toContain("since Fri 21 Aug");
+  expect(lane("dist_days_spy").querySelector(".mk-side")!.textContent).toContain("since Mon 2 Nov");
   expect(lane("breadth_8ma").querySelector(".mk-gap")).toBeNull();
-  expect(lane("dist_days_spy").querySelector(".mk-gap")!.textContent).toBe("no data");
-  // The bottom lane starts in November; its dates are the axis's.
-  expect(lane("btc_vol").querySelector(".kit-xtick")!.textContent).toBe("Fri 21 Aug");
+  expect(lane("dist_days_spy").querySelector(".mk-gap")!.textContent).toBe("no earlier data");
+  // The bottom lane starts in November; its dates are the axis's, one a month, each on its rule.
+  expect([...lane("btc_vol").querySelectorAll(".kit-xtick")].map((t) => t.textContent)).toEqual(["Tue 1 Sept", "Thu 1 Oct", "Sun 1 Nov"]);
+  expect(el.querySelectorAll(".mk-rules i")).toHaveLength(3);
+});
+
+test("a lane of words is a strip: one bar for each stretch, its words named beside it, the latest first", async () => {
+  const el = await show(goldens["./contracts/analysis.market.regular.json"]);
+  const lane = el.querySelector('.mk-lane[data-lane="crypto_regime"]')!;
+  expect([...lane.querySelectorAll(".mk-word")].map((w) => w.textContent!.trim())).toEqual(["above its 50-day mean, volatile", "below its 50-day mean, volatile"]);
+  const bars = [...lane.querySelectorAll<HTMLElement>(".mk-strip i")];
+  expect(bars[0].title).toMatch(/^Sun 1 Nov: above its 50-day mean, volatile, .+ \d+[smhd]$/);
+  expect(new Set(bars.map((b) => b.style.background)).size).toBe(2);
+});
+
+test("the heatmap's columns say the day, the month where it changes, and the whole date to a screen reader", async () => {
+  const el = await show(goldens["./contracts/analysis.market.regular.json"]);
+  const heads = [...el.querySelectorAll(".mk-scroll .mk-col")];
+  expect(heads.slice(0, 4).map((h) => h.textContent)).toEqual(["Aug17", "24", "31", "Sept7"]);
+  expect(heads[1].getAttribute("aria-label")).toBe("Mon 24 Aug");
 });
 
 test("the heatmap prints every value with n hidden rules; a no-data cell is dashed with its word", async () => {

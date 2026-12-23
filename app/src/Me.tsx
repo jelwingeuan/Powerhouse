@@ -1,12 +1,14 @@
 import { useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
+import { nice, ticks } from "d3-array";
 import { Button } from "react-aria-components";
+import { Banner, Figure, Panel, Ramp, toneOf } from "./AnalysisParts";
 import { inspector } from "./inspect";
-import { ChartFrame, MIN_N, signed } from "./kit/ChartFrame";
+import { MIN_N, signed } from "./kit/ChartFrame";
 import { age, fmt, toSec, when } from "./kit/format";
 import { pointAge, pointSource, Value } from "./kit/Provenance";
 import { useRoving } from "./kit/roving";
 import { selection, type Selection } from "./kit/selection";
-import { TimeChart, yRoom } from "./kit/TimeChart";
+import { TimeChart } from "./kit/TimeChart";
 import type { Analysis, Chart, Series } from "./kit/types";
 
 /** One of your positions, from the me view's rows. Its source is the view's journal source. */
@@ -59,7 +61,7 @@ function positions(a: Analysis): Pos[] {
 }
 
 const R = (v: number | null) => (v === null ? "—" : signed(v, { unit: "r", precision: 1 } as Series));
-/** An interval end, at the core's 2 places: −0.06 never rounds to a 0.1. */
+/** At the core's 2 places, for a key figure or an interval end: −0.06 never rounds to a 0.1. */
 const R2 = (v: number) => signed(v, { unit: "r", precision: 2 } as Series);
 const newest = (ps: Pos[]) => ps.reduce((m, p) => (toSec(p.asof) > toSec(m) ? p.asof : m), ps[0]?.asof ?? "");
 /** A journal ref the core can open in full (analysis.REF); other row ids show only what the screen knows. */
@@ -134,17 +136,48 @@ function frame(a: Analysis, id: string, title: string, kind: string, n: number, 
 const step = (v: number, edges: number[]) => edges.filter((e) => Math.abs(v) >= e).length + 1;
 const R_EDGES = [0.25, 0.5, 1, 1.5];
 
-const Ramp = ({ step }: { step?: number | null }) => (
-  <svg className="mk-ramp" aria-hidden="true" preserveAspectRatio="none">
-    {step ? <rect width="100%" height="100%" rx="3" style={{ fill: `var(--ramp-${step})` }} /> : <rect width="100%" height="100%" rx="3" className="mk-dash" />}
-  </svg>
-);
+// ---------------------------------------------------------------- key figures and the equity curve
 
-// ---------------------------------------------------------------- equity, R and drawdown lanes
+const median = (v: number[]) => {
+  const s = [...v].sort((p, q) => p - q);
+  const k = s.length >> 1;
+  return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2;
+};
 
+/** The record in four figures, over the positions the charts show. A share or a middle needs n 30; a sum and a low don't. */
+function KeyFigures({ a, src, ps }: { a: Analysis; src: string; ps: Pos[] }) {
+  const closed = ps.filter(isClosed).sort((p, q) => toSec(p.closed) - toSec(q.closed));
+  if (!closed.length) return null;
+  const n = closed.length;
+  const rs = closed.map((p) => p.r);
+  let [sum, peak, low] = [0, 0, 0];
+  for (const r of rs) {
+    sum += r;
+    peak = Math.max(peak, sum);
+    low = Math.min(low, sum - peak);
+  }
+  const from = { src, age: age(newest(closed), a.as_of) };
+  const figures: [string, string | null][] = [
+    ["Total R", R2(sum)],
+    ["Win rate", n < MIN_N ? null : fmt(winRate({ name: "", ps: closed }), "pct", 0)],
+    ["Median R", n < MIN_N ? null : R2(median(rs))],
+    ["Deepest drawdown", R2(low)],
+  ];
+  return (
+    <dl className="figures lead">
+      {figures.map(([label, text]) => (
+        <Figure key={label} label={label} n={n} {...from}>
+          {text ? <Value className={toneOf(text)} text={text} {...from} /> : <span className="none">{`Needs ${MIN_N}`}</span>}
+        </Figure>
+      ))}
+    </dl>
+  );
+}
+
+/** Cumulative R, with how far under its peak it stood shaded below 0, both in R on one axis. */
 function Equity({ a, src, ps, filtered }: { a: Analysis; src: string; ps: Pos[]; filtered: boolean }) {
   const J = srcKey(a);
-  const { chart, lanes, at } = useMemo(() => {
+  const { chart, at } = useMemo(() => {
     const byT = new Map<number, Closed[]>();
     for (const p of ps.filter(isClosed)) byT.set(toSec(p.closed), [...(byT.get(toSec(p.closed)) ?? []), p]);
     const t = [...byT.keys()].sort((x, y) => x - y);
@@ -162,29 +195,26 @@ function Equity({ a, src, ps, filtered }: { a: Analysis; src: string; ps: Pos[];
       asof.push(newest(here));
     }
     const base = { unit: "r", precision: 1, src: J, t, asof };
-    const cumS: Series = { id: "cum", label: "Cumulative R", ...base, v };
-    const ddS: Series = { id: "dd", label: "Drawdown from peak", ...base, v: dd };
-    const chart = { ...frame(a, "me.equity", "Equity in R", "lanes", t.length, [cumS, ddS], "No closed positions in your journal yet.", filtered), x: { kind: "day" as const, from: t[0], to: t[t.length - 1] } };
-    const lane = (s: Series) => ({ ...chart, id: `me.equity.${s.id}`, title: s.label, headline: null, series: [s] });
-    return { chart, lanes: [lane(cumS), lane(ddS)], at: byT };
+    const lines: Series[] = [{ id: "cum", label: "Cumulative R", ...base, v }, { id: "dd", label: "Drawdown from peak", mark: "area", ...base, v: dd }];
+    return { chart: { ...frame(a, "me.equity", "Equity in R", "lanes", t.length, lines, "No closed positions in your journal yet.", filtered), x: { kind: "day" as const, from: t[0], to: t[t.length - 1] } }, at: byT };
   }, [a, ps, filtered, J]);
-  const right = Math.max(...lanes.map((l) => yRoom(l))); // one time axis
   const open = (x: number) => {
     const here = at.get(x);
     if (here?.length === 1) openPos(a, src, here[0]);
     else if (here) inspector.show({ title: `Closed ${when(x, "day", a.tz)}`, rows: here.map((p) => [`${p.symbol} · ${p.id}`, R(p.r)]) });
   };
   return (
-    <ChartFrame analysis={a} chart={chart} aside="closed positions, cumulative">
-      <p className="meta">Drag across the curve to select a stretch; every chart below follows · double-click resets · Esc clears</p>
-      <div className="me-lane">
-        <TimeChart analysis={a} chart={lanes[0]} height={180} right={right} xAxis={false} onPick={open} />
-      </div>
-      <p className="meta me-lane-label">Drawdown from peak</p>
-      <div className="me-lane">
-        <TimeChart analysis={a} chart={lanes[1]} height={72} right={right} onPick={open} />
-      </div>
-    </ChartFrame>
+    <Panel a={a} chart={{ ...chart, headline: null }} aside={chart.n ? "Drag across it to select a stretch." : undefined}>
+      <TimeChart analysis={a} chart={chart} height={264} onPick={open} />
+      <p className="mk-legend meta">
+        <span>
+          <i className="me-key" /> Cumulative R
+        </span>
+        <span>
+          <i className="me-key shade" /> Drawdown from the peak
+        </span>
+      </p>
+    </Panel>
   );
 }
 
@@ -210,8 +240,10 @@ function Histogram({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps
   };
   const chart = frame(a, id, "R-multiples", "histogram", closed.length, [series], "No closed positions in your journal yet.", filtered, MIN_N);
   const most = Math.max(1, ...bins.map((b) => b.ps.length));
+  const every = Math.ceil(count / 8); // so no two edges touch
+  const edge = (v: number) => Math.round(v / BIN) % every === 0 && <span className="meta me-edge">{R(v)}</span>;
   return (
-    <ChartFrame analysis={a} chart={chart} aside="how each closed position ended, in 0.5R bins">
+    <Panel a={a} chart={chart}>
       <div className="me-hist" role="group" aria-label="R-multiples, one button per bin">
         {bins.map((b) => {
           const words = `R ${label(b)}`;
@@ -228,17 +260,15 @@ function Histogram({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps
               aria-label={`${words}: ${b.ps.length} closed positions. Selects them in every chart.`}
               onClick={() => pick(id, words, b.ps)}
             >
-              <span className="me-bar" style={{ height: `${(b.ps.length / most) * 100}%` }}>
-                <Ramp step={step(b.lo + BIN / 2, R_EDGES)} />
-              </span>
               {b.ps.length > 0 && <Value className="me-count" text={String(b.ps.length)} src={src} age={ag} />}
-              <span className="meta me-edge">{fmt(b.lo, "r", 1)}</span>
+              <span className={`me-bar ${b.lo < 0 ? "down" : "up"}`} style={{ height: `${(b.ps.length / most) * 100}%` }} />
+              {edge(b.lo)}
             </button>
           );
         })}
+        <span className="me-last">{edge(lo + count * BIN)}</span>
       </div>
-      <p className="meta">Bars: closed positions in each bin, grey by size of R either side of 0, every edge printed and signed.</p>
-    </ChartFrame>
+    </Panel>
   );
 }
 
@@ -285,15 +315,30 @@ function groupSeries(a: Analysis, gs: Group[], ci = new Map<string, Ci>()): Seri
   return [{ id: "win", label: "Win rate", unit: "pct", precision: 0, ...base, v: gs.map(winRate) }, exp];
 }
 
+/** What a group came to: mean R, the share won and n, each in its column. */
+const Came = ({ mean, won, n, src, age }: { mean: string; won: number; n: number; src: string; age: string }) => (
+  <span className="me-val">
+    <Value text={mean} src={src} age={age} className={`strong ${toneOf(mean)}`} />{" "}
+    <span>
+      <span className="meta">won </span>
+      <Value text={fmt(won, "pct", 0)} src={src} age={age} />
+    </span>{" "}
+    <span className="meta">n {n}</span>
+  </span>
+);
+
+/** A group too small for a value, and that being why. */
+const Few = ({ n }: { n: number }) => <span className="me-val meta">{`n ${n}, needs ${MIN_N}`}</span>;
+
 /**
- * One bar per group: expectancy on a centred axis, grey by size, with win rate and n printed,
+ * One bar per group: expectancy from 0R, in the signed pair, with win rate and n printed,
  * and, where the core gives one, its 95% interval as a whisker and "edge shown" in words.
  * Under n 30, n only.
  */
 function GroupBars({ a, src, id, what, gs, sel, ci = new Map() }: { a: Analysis; src: string; id: string; what: string; gs: Group[]; sel: Sel; ci?: Map<string, Ci> }) {
-  const shown = gs.filter((g) => g.ps.length >= MIN_N);
-  const most = Math.max(0.1, ...shown.flatMap((g) => [expectancy(g), ci.get(g.name)?.lo ?? 0, ci.get(g.name)?.hi ?? 0].map(Math.abs)));
-  const X = (v: number) => 50 + (v / most) * 50; // % across the bar, 0R in the middle
+  const ends = gs.filter((g) => g.ps.length >= MIN_N).flatMap((g) => [expectancy(g), ci.get(g.name)?.lo ?? 0, ci.get(g.name)?.hi ?? 0]);
+  const [lo, hi] = [Math.min(0, ...ends), Math.max(0.1, ...ends)];
+  const X = (v: number) => ((v - lo) / (hi - lo)) * 100; // % across the bar, whose ends hold every group and 0R
   return (
     <ul className="me-groups">
       {gs.map((g) => {
@@ -304,7 +349,7 @@ function GroupBars({ a, src, id, what, gs, sel, ci = new Map() }: { a: Analysis;
         const e = expectancy(g);
         const c = ok ? ci.get(g.name) : undefined;
         const band = c ? `, 95% interval ${R2(c.lo)} to ${R2(c.hi)}${c.edge ? ", edge shown" : ""}` : "";
-        const said = ok ? `${g.name}: expectancy ${R(e)}${band}, won ${fmt(winRate(g), "pct", 0)}, n ${n}` : `${g.name}: ${n} closed positions, under ${MIN_N}, no value shown`;
+        const said = ok ? `${g.name}: expectancy ${R2(e)}${band}, won ${fmt(winRate(g), "pct", 0)}, n ${n}` : `${g.name}: ${n} closed positions, under ${MIN_N}, no value shown`;
         return (
           <li key={g.name} className="me-group">
             <span className="me-name">{g.name}</span>
@@ -316,30 +361,16 @@ function GroupBars({ a, src, id, what, gs, sel, ci = new Map() }: { a: Analysis;
               aria-label={`${said}, ${src}, ${ag} old. Selects them in every chart.`}
               onClick={() => pick(id, words, g.ps)}
             >
-              {ok ? (
-                <span className="me-fill" style={{ [e < 0 ? "right" : "left"]: "50%", width: `${(Math.abs(e) / most) * 50}%` }}>
-                  <Ramp step={step(e, R_EDGES)} />
-                </span>
-              ) : (
-                <Ramp />
-              )}
-              <span className="me-zero" aria-hidden="true" />
+              {ok && <span className={`me-fill ${e < 0 ? "down" : "up"}`} style={{ left: `${X(Math.min(0, e))}%`, width: `${Math.abs(X(e) - X(0))}%` }} />}
+              <span className="me-zero" aria-hidden="true" style={{ left: `${X(0)}%` }} />
               {c && <span className="me-ci" aria-hidden="true" style={{ left: `${X(c.lo)}%`, width: `${X(c.hi) - X(c.lo)}%` }} />}
             </button>
-            {ok ? (
-              <span className="me-val">
-                <Value text={R(e)} src={src} age={ag} className="strong" /> <span className="meta">a position · won </span>
-                <Value text={fmt(winRate(g), "pct", 0)} src={src} age={ag} /> <span className="meta">· n {n}</span>
-                {c && (
-                  <>
-                    <span className="meta"> · 95% </span>
-                    <Value text={`${R2(c.lo)} to ${R2(c.hi)}`} src={src} age={ag} />
-                    {c.edge && <span className="strong"> · edge shown</span>}
-                  </>
-                )}
+            {ok ? <Came mean={R2(e)} won={winRate(g)} n={n} src={src} age={ag} /> : <Few n={n} />}
+            {c && (
+              <span className="me-band meta">
+                95% interval <Value text={`${R2(c.lo)} to ${R2(c.hi)}`} src={src} age={ag} />
+                {c.edge && <b>, edge shown</b>}
               </span>
-            ) : (
-              <span className="me-val meta">n {n}</span>
             )}
           </li>
         );
@@ -368,8 +399,8 @@ function ByGroup({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps: 
     setBy(k);
   };
   return (
-    <ChartFrame analysis={a} chart={chart} aside={`win rate and expectancy · a group needs n ${MIN_N}`}>
-      <div className="me-seg" role="group" aria-label="Group by">
+    <Panel a={a} chart={chart}>
+      <div className="seg" role="group" aria-label="Group by">
         {kinds.map((k) => (
           <button key={k} type="button" aria-pressed={by === k} onClick={() => to(k)}>
             {k[0].toUpperCase() + k.slice(1)}
@@ -377,7 +408,7 @@ function ByGroup({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps: 
         ))}
       </div>
       <GroupBars a={a} src={src} id={id} what={by} gs={gs} sel={sel} ci={ci} />
-    </ChartFrame>
+    </Panel>
   );
 }
 
@@ -386,9 +417,9 @@ function Overrides({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps
   const gs = groupsOf(ps, (p) => (p.override ? "with a gate override" : "without"));
   const chart = frame(a, id, "Gate overrides against outcome", "bars", gs.reduce((s, g) => s + g.ps.length, 0), groupSeries(a, gs), "No closed positions in your journal yet.", filtered);
   return (
-    <ChartFrame analysis={a} chart={chart} aside={`closed positions, with and without an override · a group needs n ${MIN_N}`}>
+    <Panel a={a} chart={chart}>
       <GroupBars a={a} src={src} id={id} what="" gs={gs} sel={sel} />
-    </ChartFrame>
+    </Panel>
   );
 }
 
@@ -396,7 +427,7 @@ function Overrides({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps
 
 const SW = 560;
 const SH = 240;
-const SP = { l: 8, r: 12, t: 10, b: 10 };
+const SP = { l: 24, r: 12, t: 10, b: 10 };
 type Drag = { lasso: boolean; pts: [number, number][] };
 
 /** Is (x, y) inside the polygon? (ray casting) */
@@ -433,8 +464,8 @@ function Scatter({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps: 
     "No closed positions with excursions yet.",
     filtered,
   );
-  const x0 = Math.min(-0.5, ...pts.map((p) => p.mae));
-  const y1 = Math.max(0.5, ...pts.map((p) => p.mfe));
+  const [x0] = nice(Math.min(-0.5, ...pts.map((p) => p.mae)), 0, 4);
+  const [, y1] = nice(0, Math.max(0.5, ...pts.map((p) => p.mfe)), 4);
   const px = (v: number) => SP.l + ((v - x0) / (0 - x0)) * (SW - SP.l - SP.r);
   const py = (v: number) => SH - SP.b - (v / y1) * (SH - SP.t - SP.b);
   const at = (e: PointerEvent<SVGSVGElement>): [number, number] => {
@@ -475,11 +506,9 @@ function Scatter({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps: 
     } else return;
     e.preventDefault();
   };
-  const xt = [x0, x0 / 2, 0];
-  const yt = [0, y1 / 2, y1];
+  const [xt, yt] = [ticks(x0, 0, 4), ticks(0, y1, 3)];
   return (
-    <ChartFrame analysis={a} chart={chart} aside="worst point (MAE) against best point (MFE), in R">
-      <p className="meta">Drag a box, Shift-draw a loop, or focus and use arrows and Space, to select points; click a point or press Enter to open it</p>
+    <Panel a={a} chart={chart}>
       <div className="me-scatter">
         <svg
           ref={svg}
@@ -501,7 +530,7 @@ function Scatter({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps: 
           <line className="kit-rule" x1={SP.l} x2={SW - SP.r} y1={py(0)} y2={py(0)} />
           <line className="kit-rule" x1={px(0)} x2={px(0)} y1={SP.t} y2={SH - SP.b} />
           {pts.map((p) => (
-            <circle key={p.id} data-id={p.id} className={`me-pt${p.r > 0 ? "" : " hollow"}${ids && !ids.has(p.id) ? " dim" : ""}${p === focused ? " focus" : ""}`} cx={px(p.mae)} cy={py(p.mfe)} r={4.5} />
+            <circle key={p.id} data-id={p.id} className={`me-pt${p.r > 0 ? "" : " hollow"}${ids && !ids.has(p.id) ? " dim" : ""}${p === focused ? " focus" : ""}`} cx={px(p.mae)} cy={py(p.mfe)} r={4} />
           ))}
           {drag && drag.pts.length > 1 &&
             (drag.lasso ? (
@@ -530,22 +559,24 @@ function Scatter({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps: 
           </span>
         ))}
       </div>
-      <p className="meta me-legend">
+      <p className="mk-legend meta">
         <span>
           <svg width="12" height="12" aria-hidden="true">
             <circle className="me-pt" cx="6" cy="6" r="4" />
           </svg>{" "}
-          closed above 0R
+          Closed above 0R
         </span>
         <span>
           <svg width="12" height="12" aria-hidden="true">
             <circle className="me-pt hollow" cx="6" cy="6" r="4" />
           </svg>{" "}
-          closed at or below 0R
+          Closed at or below 0R
         </span>
-        <span>across: worst point · up: best point</span>
+        <span>Across: worst point</span>
+        <span>Up: best point</span>
       </p>
-    </ChartFrame>
+      <p className="meta">Drag a box or Shift-draw a loop to select points, or use arrows and Space. Click or Enter opens one.</p>
+    </Panel>
   );
 }
 
@@ -591,9 +622,9 @@ function EntryTime({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps
   const first = rows.flatMap((r, ri) => cols.map((c, ci) => (cells.has(`${r} ${c}`) ? `${ri}|${ci}` : null))).find(Boolean) ?? "";
   const rv = useRoving(first, a);
   return (
-    <ChartFrame analysis={a} chart={chart} aside={`mean R by weekday and hour of entry, ${tz.replace(/^.*\//, "").replace(/_/g, " ")} · a cell needs n ${MIN_N}`}>
+    <Panel a={a} chart={chart} aside={`${tz.replace(/^.*\//, "").replace(/_/g, " ")} time`}>
       <div className="mk-scroll">
-        <div className="mk-grid" role="grid" aria-label="When you enter" onKeyDown={rv.key} style={{ gridTemplateColumns: `6em repeat(${cols.length}, 64px)` }}>
+        <div className="mk-grid" role="grid" aria-label="When you enter" onKeyDown={rv.key} style={{ gridTemplateColumns: `max-content repeat(${cols.length}, minmax(39px, 1fr))` }}>
           <div role="row" className="mk-tr">
             <span role="columnheader" className="mk-row" />
             {cols.map((c) => (
@@ -614,8 +645,7 @@ function EntryTime({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps
                 const n = cp.length;
                 if (!n)
                   return (
-                    <span key={c} role="gridcell" className="mk-cell dashed" aria-label={`${k}: none`}>
-                      <Ramp />
+                    <span key={c} role="gridcell" className="mk-cell" aria-label={`${k}: none`}>
                       <span className="word">none</span>
                     </span>
                   );
@@ -649,7 +679,7 @@ function EntryTime({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps
           ))}
         </div>
       </div>
-    </ChartFrame>
+    </Panel>
   );
 }
 
@@ -681,7 +711,7 @@ function Calibration({ a, chart }: { a: Analysis; chart: Chart }) {
       </svg>
       <div>
         {tm && (
-          <p className="meta me-legend">
+          <p className="mk-legend meta">
             <span>
               <svg width="12" height="12" aria-hidden="true">
                 <circle className="me-pt" cx="6" cy="6" r="4" />
@@ -697,28 +727,30 @@ function Calibration({ a, chart }: { a: Analysis; chart: Chart }) {
           </p>
         )}
         {all.map((s) => (
-          <ul key={s.id} aria-label={tm ? s.label : undefined}>
+          <ul key={s.id} className="me-held" aria-label={tm ? s.label : undefined}>
             {(s.x ?? []).map((x, i) => {
               const n = s.n?.[i] ?? 0;
               return (
-                <li key={x} className="row">
-                  {tm && <span className="meta">{s === tm ? "Time Machine · " : "posture · "}</span>}
-                  <span className="meta">stated </span>
-                  <Value text={bucket(s, x)} src={src(s, i)} age={ag(s, i)} />
+                <li key={x}>
+                  <span>
+                    <span className="meta">{tm ? (s === tm ? "Time Machine stated " : "posture stated ") : "stated "}</span>
+                    <Value text={bucket(s, x)} src={src(s, i)} age={ag(s, i)} />
+                  </span>{" "}
                   {shownOf(s).includes(i) ? (
-                    <>
-                      <span className="meta"> · held </span>
+                    <span>
+                      <span className="meta">held </span>
                       <Value text={fmt(s.v![i] as number, "pct", s.precision ?? 0)} src={src(s, i)} age={ag(s, i)} className="strong" />
-                      <span className="meta"> · n {n}</span>
-                    </>
+                    </span>
                   ) : (
-                    <span className="meta"> · n {n} (hidden, under {MIN_N})</span>
-                  )}
+                    <span className="meta">hidden, under {MIN_N}</span>
+                  )}{" "}
+                  <span className="meta">n {n}</span>
                 </li>
               );
             })}
           </ul>
         ))}
+        <p className="meta">Across is stated, up is held. Above the line, more held than stated.</p>
       </div>
     </div>
   );
@@ -747,25 +779,24 @@ function Ratings({ a, chart }: { a: Analysis; chart: Chart }) {
           <li key={w} className="me-group">
             <span className="me-name">{w}</span>
             <span
-              className={`me-gbar${ok ? "" : " dashed"}`}
+              className={`me-gbar share${ok ? "" : " dashed"}`}
               title={ok ? `${w}: ${fmt(share, "pct", 0)} useful, n ${n} · ${src} · ${ag}` : `${w}: ${n} ratings, under ${MIN_N}, no value shown · ${src} · ${ag}`}
             >
-              {ok ? (
-                <span className="me-fill" style={{ left: 0, width: `${share}%` }}>
-                  <Ramp step={4} />
-                </span>
-              ) : (
-                <Ramp />
-              )}
+              {ok && <span className="me-fill" style={{ width: `${share}%` }} />}
             </span>
             {ok ? (
               <span className="me-val">
-                <Value text={fmt(share, "pct", 0)} src={src} age={ag} className="strong" /> <span className="meta">useful · </span>
-                <Value text={String(u)} src={src} age={ag} /> <span className="meta">useful, </span>
-                <Value text={String(z)} src={src} age={ag} /> <span className="meta">noise · n {n}</span>
+                <span>
+                  <Value text={fmt(share, "pct", 0)} src={src} age={ag} className="strong" /> <span className="meta">useful</span>
+                </span>{" "}
+                <span>
+                  <Value text={String(u)} src={src} age={ag} /> <span className="meta">useful, </span>
+                  <Value text={String(z)} src={src} age={ag} /> <span className="meta">noise</span>
+                </span>{" "}
+                <span className="meta">n {n}</span>
               </span>
             ) : (
-              <span className="me-val meta">n {n}</span>
+              <Few n={n} />
             )}
           </li>
         );
@@ -779,9 +810,10 @@ function Ratings({ a, chart }: { a: Analysis; chart: Chart }) {
 function JournalList({ a, src, ps, total }: { a: Analysis; src: string; ps: Pos[]; total: number }) {
   const rows = [...ps].sort((p, q) => toSec(q.opened) - toSec(p.opened));
   return (
-    <section className="kit-frame me-journal">
-      <h2 className="label">
-        Journal<span className="aside">{rows.length === total ? `${total} positions, newest first` : `${rows.length} of ${total} positions, newest first`}</span>
+    <section className="me-journal">
+      <h2 className="section-title">
+        Journal {total > 0 && <span className="n">{rows.length}</span>}
+        {total > 0 && <span className="sub">{rows.length === total ? "Newest first." : `Of ${total} positions, newest first.`}</span>}
       </h2>
       {!rows.length ? (
         <p className="kit-blank">{total ? "None of the selected positions." : "No positions yet: they come from Took it on your plans."}</p>
@@ -790,15 +822,21 @@ function JournalList({ a, src, ps, total }: { a: Analysis; src: string; ps: Pos[
           {rows.map((p) => {
             const ag = age(p.asof, a.as_of);
             return (
-              <li key={p.id} className="row me-pos" data-id={p.id}>
+              <li key={p.id} className="me-pos" data-id={p.id}>
                 <Button className="ticker open" onPress={() => openPos(a, src, p)} aria-label={`${p.symbol} ${p.id}, opens it in the inspector`}>
                   {p.symbol}
                 </Button>
-                <span className="meta">{[p.setup, p.regime].filter(Boolean).join(" · ") || "not labelled"}</span>
-                <span className="meta">{when(p.opened, "day", a.tz)}</span>
-                {p.r !== null ? <Value text={R(p.r)} src={src} age={ag} className="strong me-r" /> : <span className="meta me-r">{p.state}</span>}
-                {p.override && <span className="meta">override · {p.override}</span>}
-                <span className="meta">{[a.sources[p.how]?.label ?? src, a.sources[p.how] ? null : p.how, ag, p.id].filter(Boolean).join(" · ")}</span>
+                {p.r !== null ? <Value text={R2(p.r)} src={src} age={ag} className={`strong me-r ${toneOf(R2(p.r))}`} /> : <span className="me-r">{p.state}</span>}
+                <span>{p.setup ?? "not labelled"}</span>
+                <span className="quiet-word">{p.regime}</span>
+                <span className="quiet-word">{p.override && `override: ${p.override}`}</span>
+                <span className="quiet-word">{when(p.opened, "day", a.tz)}</span>
+                <span className="meta">
+                  <span>
+                    {[a.sources[p.how]?.label ?? src, a.sources[p.how] ? null : p.how].filter(Boolean).join(", ")} {ag}
+                  </span>{" "}
+                  <span>{p.id}</span>
+                </span>
               </li>
             );
           })}
@@ -847,14 +885,7 @@ function PracticeBars({ a, chart }: { a: Analysis; chart: Chart }) {
         return (
           <li key={name} className="me-group">
             <span className="me-name">{name}</span>
-            {ok ? (
-              <span className="me-val">
-                <Value text={signed(e, exp)} src={src} age={ag} className="strong" /> <span className="meta">a position · won </span>
-                <Value text={fmt(w, "pct", 0)} src={src} age={ag} /> <span className="meta">· n {n}</span>
-              </span>
-            ) : (
-              <span className="me-val meta">{`n ${n} · a value needs n ${MIN_N}`}</span>
-            )}
+            {ok ? <Came mean={signed(e, exp)} won={w} n={n} src={src} age={ag} /> : <Few n={n} />}
           </li>
         );
       })}
@@ -882,60 +913,61 @@ export default function Me({ a }: { a: Analysis }) {
   const ratings = a.charts?.find((c) => c.id === "me.ratings");
   const practice = a.charts?.find((c) => c.id === "me.practice");
   const clear = () => selection.set({ range: null, ids: null, label: null, from: null });
+  const loose = "Not filtered by a selection.";
   return (
     <div className="me">
-      {a.banner && (
-        <p className="banner hatch" role="status">
-          ◌ {a.banner}
-        </p>
-      )}
-      <p className="meta">
-        {all.length ? `${all.length} positions in your journal, ${all.filter(isClosed).length} closed` : "Your journal has no positions yet."} · select in any chart and every other one follows · Esc clears
-      </p>
+      <Banner text={a.banner} />
+      <KeyFigures a={a} src={src} ps={shown} />
       <p className="sr-only" aria-live="polite">
         {on ? `Showing ${shown.length} of ${all.length} positions: ${words}. Esc clears.` : ""}
       </p>
-      {on && (
-        <div className="me-chips">
-          <Button className="tkc me-chip" onPress={clear} aria-label={`Clear the selection: ${words}, ${shown.length} of ${all.length} positions`}>
-            {`${words} · ${shown.length} of ${all.length}`} <span aria-hidden="true">✕</span>
+      <div className="me-now">
+        {on ? (
+          <Button className="me-chip" onPress={clear} aria-label={`Clear the selection: ${words}, ${shown.length} of ${all.length} positions`}>
+            {`${words}, ${shown.length} of ${all.length}`} <span aria-hidden="true">✕</span>
           </Button>
+        ) : all.length ? (
+          <p>{`${all.length} positions in your journal, ${all.filter(isClosed).length} closed. Select in any chart below and the others follow; Esc clears.`}</p>
+        ) : (
+          <p>Your journal has no positions yet. Took it on a plan records the first one.</p>
+        )}
+      </div>
+      <div className="mk-page">
+        <Equity a={a} src={src} ps={forEquity} filtered={sel.ids !== null && sel.from !== "me.equity"} />
+        <div className="me-column">
+          <Histogram a={a} src={src} ps={keep("me.r_hist")} filtered={on && sel.from !== "me.r_hist"} sel={sel} />
+          <Scatter a={a} src={src} ps={keep("me.mae_mfe")} filtered={on && sel.from !== "me.mae_mfe"} sel={sel} />
+          {cal ? (
+            <Panel a={a} chart={cal} aside={loose}>
+              <Calibration a={a} chart={cal} />
+            </Panel>
+          ) : (
+            <Panel a={a} chart={{ id: "me.calibration", title: "Calibration", kind: "reliability", state: "empty", state_text: "No posture calls scored yet.", n: 0, series: [] }}>
+              {null}
+            </Panel>
+          )}
+          {practice && (
+            <Panel a={a} chart={practice} aside={loose}>
+              <PracticeBars a={a} chart={practice} />
+            </Panel>
+          )}
         </div>
-      )}
-      <Equity a={a} src={src} ps={forEquity} filtered={sel.ids !== null && sel.from !== "me.equity"} />
-      <Histogram a={a} src={src} ps={keep("me.r_hist")} filtered={on && sel.from !== "me.r_hist"} sel={sel} />
-      <ByGroup a={a} src={src} ps={keep(sel.from && BY_IDS.includes(sel.from) ? sel.from : "me.setups")} filtered={on && !(sel.from && BY_IDS.includes(sel.from))} sel={sel} />
-      <Scatter a={a} src={src} ps={keep("me.mae_mfe")} filtered={on && sel.from !== "me.mae_mfe"} sel={sel} />
-      <EntryTime a={a} src={src} ps={keep("me.entry_time")} filtered={on && sel.from !== "me.entry_time"} sel={sel} />
-      <Overrides a={a} src={src} ps={keep("me.overrides")} filtered={on && sel.from !== "me.overrides"} sel={sel} />
-      {cal ? (
-        <ChartFrame
-          analysis={a}
-          chart={cal}
-          aside={`${cal.series.some((s) => s.id === "timemachine") ? "posture calls and Time Machine forecasts" : "posture calls only"} · stated by code, never by the AI · not filtered by a selection`}
-        >
-          <Calibration a={a} chart={cal} />
-        </ChartFrame>
-      ) : (
-        <ChartFrame analysis={a} chart={{ id: "me.calibration", title: "Calibration", kind: "reliability", state: "empty", state_text: "No posture calls scored yet.", n: 0, series: [] }}>
-          {null}
-        </ChartFrame>
-      )}
-      {ratings ? (
-        <ChartFrame analysis={a} chart={ratings} aside="Useful against Noise per watcher · P1 and P2 alerts · not filtered by a selection">
-          <Ratings a={a} chart={ratings} />
-        </ChartFrame>
-      ) : (
-        <ChartFrame analysis={a} chart={{ id: "me.ratings", title: "Alerts you rated", kind: "ratings", state: "empty", state_text: "No alerts rated yet: rate P1 and P2 alerts Useful or Noise on Today.", n: 0, series: [] }}>
-          {null}
-        </ChartFrame>
-      )}
-      {practice && (
-        <ChartFrame analysis={a} chart={practice} aside="replays of past sessions · kept out of your record · not filtered by a selection">
-          <PracticeBars a={a} chart={practice} />
-        </ChartFrame>
-      )}
-      <JournalList a={a} src={src} ps={shown} total={all.length} />
+        <div className="me-column">
+          <ByGroup a={a} src={src} ps={keep(sel.from && BY_IDS.includes(sel.from) ? sel.from : "me.setups")} filtered={on && !(sel.from && BY_IDS.includes(sel.from))} sel={sel} />
+          <EntryTime a={a} src={src} ps={keep("me.entry_time")} filtered={on && sel.from !== "me.entry_time"} sel={sel} />
+          <Overrides a={a} src={src} ps={keep("me.overrides")} filtered={on && sel.from !== "me.overrides"} sel={sel} />
+          {ratings ? (
+            <Panel a={a} chart={ratings} aside={loose}>
+              <Ratings a={a} chart={ratings} />
+            </Panel>
+          ) : (
+            <Panel a={a} chart={{ id: "me.ratings", title: "Alerts you rated", kind: "ratings", state: "empty", state_text: "No alerts rated yet: rate P1 and P2 alerts Useful or Noise on Today.", n: 0, series: [] }}>
+              {null}
+            </Panel>
+          )}
+        </div>
+        <JournalList a={a} src={src} ps={shown} total={all.length} />
+      </div>
     </div>
   );
 }

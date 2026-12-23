@@ -3,7 +3,7 @@
  * Contrast or a Contrast theme clears the cache and tells each chart to redraw. These are the same
  * in both looks, so a change of look doesn't.
  */
-const VARS = { ink: "--ink", ink2: "--ink-2", inkOff: "--ink-off", hairline: "--hairline", content: "--content", accent: "--accent" };
+const VARS = { ink: "--ink", ink2: "--ink-2", inkOff: "--ink-off", hairline: "--hairline", content: "--content", accent: "--accent", shade: "--shade" };
 type Name = keyof typeof VARS;
 export type Tokens = Record<Name, string>;
 

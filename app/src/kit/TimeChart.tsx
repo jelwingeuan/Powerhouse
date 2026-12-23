@@ -120,7 +120,7 @@ export function TimeChart({
         {
           width: el.clientWidth || 600,
           height,
-          padding: [PAD.top, right, PAD.bottom, 0],
+          padding: [PAD.top, right, xAxis ? PAD.bottom : PAD.top, 0],
           legend: { show: false },
           cursor: { show: false },
           select: { show: false, left: 0, top: 0, width: 0, height: 0 },
@@ -132,6 +132,7 @@ export function TimeChart({
               stroke: () => tokens().ink,
               width: 1.5,
               points: { show: false },
+              ...(s.mark === "area" && { width: 0, fill: () => tokens().shade }), // down from 0
               paths: s.mark === "step" || s.mark === "band" ? UPlot.paths.stepped?.({ align: 1 }) : undefined,
             })),
           ],
@@ -172,7 +173,7 @@ export function TimeChart({
       made?.destroy();
       setU(null);
     };
-  }, [series, xs, ys, ranges, height, right, yDomain?.[0], yDomain?.[1]]);
+  }, [series, xs, ys, ranges, height, right, !xAxis, yDomain?.[0], yDomain?.[1]]);
 
   const full = spanOf(chart, xs, from, to);
   // The shared range is the zoom.
