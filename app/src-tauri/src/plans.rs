@@ -84,8 +84,8 @@ pub(crate) fn parse(text: &str) -> Result<Option<At>, String> {
             Event::StreamStart | Event::StreamEnd | Event::DocumentEnd | Event::Nothing => {}
             event => {
                 let (from, to) = (byte(span.start.index()), byte(span.end.index()));
-                if matches!(&event, Event::Scalar(_, style, ..) if *style != ScalarStyle::Plain) {
-                    quoted.push(from..from + text[from..to].trim_end().len()); // some reach past their end
+                if let Event::Scalar(_, style, ..) = &event {
+                    quoted.extend(literal(text, *style, from, to));
                 }
                 events.push((event, from, to));
             }
@@ -100,12 +100,33 @@ pub(crate) fn parse(text: &str) -> Result<Option<At>, String> {
     Ok(build(text, &mut events.into_iter()))
 }
 
+/// The part of a scalar that may hold a tab: what is between its quotes, or a | or > block's
+/// lines. The parser's own end can lie past the closing quote, in the comment after it.
+fn literal(text: &str, style: ScalarStyle, from: usize, to: usize) -> Option<std::ops::Range<usize>> {
+    let quote = match style {
+        ScalarStyle::Plain => return None,
+        ScalarStyle::SingleQuoted => '\'',
+        ScalarStyle::DoubleQuoted => '"',
+        ScalarStyle::Literal | ScalarStyle::Folded => return Some(from + text[from..to].find('\n')?..to),
+    };
+    let open = from + text[from..].find(quote)?;
+    let mut rest = text[open + 1..].char_indices().peekable();
+    while let Some((i, c)) = rest.next() {
+        if c == '\\' && quote == '"' || c == quote && quote == '\'' && rest.peek().is_some_and(|n| n.1 == quote) {
+            rest.next();
+        } else if c == quote {
+            return Some(open..open + 1 + i);
+        }
+    }
+    None
+}
+
 /// The first line with a tab outside quotes and comments: this parser takes it, the engine's doesn't.
 fn tabbed(text: &str, quoted: &[std::ops::Range<usize>]) -> Option<usize> {
     let free = |i: usize| !quoted.iter().any(|q| q.contains(&i));
     let mut at = 0;
     for (n, line) in text.split_inclusive('\n').enumerate() {
-        let comment = line.match_indices('#').map(|(i, _)| i).find(|&i| free(at + i) && (i == 0 || line[..i].ends_with([' ', '\t'])));
+        let comment = line.match_indices('#').map(|(i, _)| i).find(|&i| free(at + i) && (i == 0 || line[..i].ends_with([' ', '\t', '\u{feff}'])));
         if line[..comment.unwrap_or(line.len())].match_indices('\t').any(|(i, _)| free(at + i)) {
             return Some(n + 1);
         }

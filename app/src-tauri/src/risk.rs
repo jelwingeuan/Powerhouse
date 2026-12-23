@@ -151,10 +151,10 @@ mod tests {
 
     #[test]
     fn a_tab_the_engine_cannot_read_is_named_and_the_others_stay() {
-        for text in ["a:\t1\n", "a: 1\t# c\n", "a: 1\t\n", "\t# c\n", "a: b\tc\n", "é: 'x'\t\n"] {
+        for text in ["a:\t1\n", "a: 1\t# c\n", "a: 1\t\n", "\t# c\n", "a: b\tc\n", "é: 'x'\t\n", "a: \"x\"\t# c\n", "a: |\t\n  x\n"] {
             assert!(named(set(text, [10.0, 1.0]).unwrap_err()).starts_with("rules.yaml has a tab on line 1,"), "{text:?}");
         }
-        for text in ["# a\tb\n", "a: 'x\ty'\n", "a: 1 # x\ty\n", "a: |\n  x\ty\n"] {
+        for text in ["# a\tb\n", "a: 'x\ty'\n", "a: 1 # x\ty\n", "a: |\n  x\ty\t\n", "a: 'it''s\t' # c\t\n", "a: \"\\\"\t\"\n"] {
             assert_eq!(set(text, [10.0, 1.0]).unwrap(), format!("{text}account_size: 10\nrisk_pct: 1\n"));
         }
     }
