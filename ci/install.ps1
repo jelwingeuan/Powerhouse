@@ -51,12 +51,13 @@ foreach ($dir in 'work', 'brain', 'state') {
 icacls "$data\logs" /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' 'NT SERVICE\Powerhouse:(OI)(CI)M' '*S-1-5-32-545:(OI)(CI)RX' /T /C | Out-Null; Check 'icacls logs'
 sc.exe start Powerhouse | Out-Null; Check 'sc.exe start'
 
-# plans.yaml and watchlist.yaml are the owner's: the user who ran this edits them without an
+# plans.yaml, watchlist.yaml and rules.yaml are the owner's: the user who ran this edits them without an
 # elevated editor, and the service only reads them. As ph install does: a link or a folder
 # is left as it is.
 $headers = @{
     'plans.yaml'     = "# Your plans. The app changes this file only when you save a plan there. A YAML list, one plan a line:`n# - {id: P-1, symbol: TICKER, entry: [LOW, HIGH], stop: STOP}`n# Optional: side, target, invalidation, expiry_day, thesis, setup, skill."
     'watchlist.yaml' = "# Your watchlist. Powerhouse reads this file and never writes it. A YAML list of tickers:`n# - TICKER"
+    'rules.yaml'     = "# Your rules. The app changes this file only when you save Settings. One name and value a line:`n# account_size: DOLLARS`n# risk_pct: PERCENT"
 }
 foreach ($f in $headers.Keys) {
     $p = "$data\$f"

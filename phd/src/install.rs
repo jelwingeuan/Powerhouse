@@ -35,7 +35,7 @@ const PLIST: &str = "/Library/LaunchDaemons/com.powerhouse.phd.plist";
 const SERVICE: &str = "Powerhouse";
 /// The owner's files in <data>, with the header each gets when missing. The core only reads
 /// them; the person who installed Powerhouse edits them without sudo or an elevated editor.
-const OWNER_FILES: [(&str, &str); 2] = [
+const OWNER_FILES: [(&str, &str); 3] = [
     (
         "plans.yaml",
         "# Your plans. The app changes this file only when you save a plan there. A YAML list, one plan a line:\n\
@@ -46,6 +46,12 @@ const OWNER_FILES: [(&str, &str); 2] = [
         "watchlist.yaml",
         "# Your watchlist. Powerhouse reads this file and never writes it. A YAML list of tickers:\n\
          # - TICKER\n",
+    ),
+    (
+        "rules.yaml",
+        "# Your rules. The app changes this file only when you save Settings. One name and value a line:\n\
+         # account_size: DOLLARS\n\
+         # risk_pct: PERCENT\n",
     ),
 ];
 
@@ -1142,8 +1148,9 @@ mod tests {
         install(&f.job, &Fake::new(&f)).unwrap();
         assert_eq!(f.read("plans.yaml"), "- {id: P-1}\n");
         assert!(f.read("watchlist.yaml").starts_with("# Your watchlist."));
+        assert!(f.read("rules.yaml").starts_with("# Your rules."));
         #[cfg(unix)]
-        for name in ["plans.yaml", "watchlist.yaml"] {
+        for name in ["plans.yaml", "watchlist.yaml", "rules.yaml"] {
             use std::os::unix::fs::PermissionsExt;
             let mode = fs::metadata(f.job.data.join(name))
                 .unwrap()

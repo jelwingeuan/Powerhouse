@@ -89,12 +89,12 @@ if [ -n "${PH_FEEDS:-}" ]; then
 fi
 launchctl bootstrap system "$plist"
 
-# plans.yaml and watchlist.yaml are the owner's: 0664, group admin, owned by the console
+# plans.yaml, watchlist.yaml and rules.yaml are the owner's: 0664, group admin, owned by the console
 # user (root when no one is logged in, as in CI), who edits them without sudo. The core only
 # reads them.
 # As ph install does: a link, a folder or a file with a second hard link is left as it is.
 owner=$(stat -f %Su /dev/console 2>/dev/null || echo root)
-for f in plans.yaml watchlist.yaml; do
+for f in plans.yaml watchlist.yaml rules.yaml; do
   p="$data/$f"
   if [ -n "$(find "$data" -maxdepth 1 -name "$f" \( ! -type f -o -links +1 \))" ]; then
     echo "warning: $p is not a plain file, left as it is"
@@ -105,6 +105,10 @@ for f in plans.yaml watchlist.yaml; do
       '# Your plans. The app changes this file only when you save a plan there. A YAML list, one plan a line:' \
       '# - {id: P-1, symbol: TICKER, entry: [LOW, HIGH], stop: STOP}' \
       '# Optional: side, target, invalidation, expiry_day, thesis, setup, skill.' ;;
+    rules.yaml) printf '%s\n' \
+      '# Your rules. The app changes this file only when you save Settings. One name and value a line:' \
+      '# account_size: DOLLARS' \
+      '# risk_pct: PERCENT' ;;
     *) printf '%s\n' \
       '# Your watchlist. Powerhouse reads this file and never writes it. A YAML list of tickers:' \
       '# - TICKER' ;;
