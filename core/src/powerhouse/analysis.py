@@ -1162,7 +1162,7 @@ def _moomoo_dates(data: Path, names: list[str]) -> tuple[dict[str, date], list[s
 
 def _events(data, now, today, plans, watch, status, feeds) -> tuple:
     """The next 14 days of earnings dates and whose names they touch: Finnhub's on your tape, and
-    moomoo's calendar for the names Finnhub wasn't asked. (chart, its sources)."""
+    moomoo's calendar for the names a current Finnhub answer lacks. (chart, its sources)."""
     seen, window = {}, None
     for day in _span(today - timedelta(days=31), now.astimezone(UTC).date()):
         for rec in bars.records(data, "finnhub", day, feed="earnings") + bars.records(
@@ -1187,7 +1187,7 @@ def _events(data, now, today, plans, watch, status, feeds) -> tuple:
                             "watchlist": [sym] if sym in watch else []}}
 
     markers = []
-    for day, rec in seen.values():
+    for day, rec in seen.values() if window else ():
         p = rec["payload"]
         try:
             when = date.fromisoformat(p["date"])
@@ -1199,13 +1199,18 @@ def _events(data, now, today, plans, watch, status, feeds) -> tuple:
                             bars.ref("finnhub", day, rec["sha256"]), HOUR.get(p.get("hour"), "")))
     names = list(dict.fromkeys([*(s for _, s in plans), *watch]))
     pairs = {s.replace("/", "-") for n in render.CRYPTO for s in feeds[n].get("symbols") or []}
-    asked = set(window["payload"].get("symbols") or []) if window else set()
+    limit = timedelta(days=2)
+    fresh = window and now < render._ts(window["received_ts"]) + limit
+    asked = set(window["payload"].get("symbols") or []) if fresh else set()
     rest = [s for s in names if s not in asked and s not in pairs]
+    dates, came, whole, waiting = _moomoo_dates(data, rest) if rest or not fresh else (
+        {}, [], True, [])
+    markers = [m for m in markers if m["symbols"][0] not in dates] + [
+        mark(s, d, "moomoo_cal", min(came), None) for s, d in dates.items() if today <= d <= last]
     sources, old = {}, []
 
-    def told(key: str, received: str, note: str | None) -> None:
-        name = "finnhub" if key == "finnhub_cal" else "moomoo"
-        stale_at = render._ts(received) + timedelta(days=2)
+    def told(key: str, name: str, received: str, note: str | None) -> None:
+        stale_at = render._ts(received) + limit
         stale = now >= stale_at
         if stale:
             old.append(render._ts(received).date())
@@ -1215,16 +1220,12 @@ def _events(data, now, today, plans, watch, status, feeds) -> tuple:
                               since=stale_at.isoformat() if stale else None,
                               licence=_lic(feeds, name), note=note)
 
-    if window:
-        told("finnhub_cal", window["received_ts"], "purged if the Finnhub key is cancelled")
-    waiting = []
-    if rest or not window:
-        dates, came, whole, waiting = _moomoo_dates(data, rest)
-        if came:
-            told("moomoo_cal", min(came),
-                 None if whole else "moomoo's answer may have been cut short")
-            markers += [mark(s, d, "moomoo_cal", min(came), None) for s, d in dates.items()
-                        if today <= d <= last]
+    if window and (fresh or not came or any(m["src"] == "finnhub_cal" for m in markers)):
+        told("finnhub_cal", "finnhub", window["received_ts"],
+             "purged if the Finnhub key is cancelled")
+    if came:
+        told("moomoo_cal", "moomoo", min(came),
+             None if whole else "moomoo's answer may have been cut short")
     markers.sort(key=lambda m: (m["t"], m["symbols"][0]))
     if sources:
         touch = sum(bool(m["touches"]["plans"]) for m in markers)

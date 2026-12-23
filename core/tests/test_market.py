@@ -443,6 +443,31 @@ def test_earnings_come_from_each_calendar_that_has_the_name(tmp_path):
     assert {"moomoo_cal", "finnhub_cal"} <= m["sources"].keys()
 
 
+def test_one_date_a_name_when_finnhub_no_longer_asks_for_it(tmp_path):
+    feeds(tmp_path, moomoo=(3, 600, "ok"))
+    names(tmp_path, ["BBB"], "AAA")  # AAA left the watchlist, its plan is still open
+    earnings(tmp_path, [("AAA", "2026-12-08", "amc"), ("BBB", "2026-12-09", "")], ["BBB"])
+    path = tmp_path / moomoo_lists.EARNINGS
+    path.parent.mkdir(parents=True)
+
+    def said(now: datetime, dates: dict) -> tuple:
+        path.write_text(json.dumps({"US": {"ts": (now - timedelta(hours=1)).isoformat(),
+                                           "whole": True, "dates": dates}}))
+        m = analysis.market(tmp_path, now)
+        c = chart(m, "market.events")
+        return ([(e["label"], e["t"], e["src"]) for e in c["markers"]],
+                sorted(k for k in m["sources"] if k.endswith("_cal")), c["headline"][:5])
+
+    moved, bbb = ("AAA earnings", "2026-12-07", "moomoo_cal"), "BBB earnings"
+    assert said(NOW, {"AAA": "2026-12-07", "BBB": "2026-12-10"}) == (
+        [moved, (bbb, "2026-12-09", "finnhub_cal")], ["finnhub_cal", "moomoo_cal"], "2 ear")
+    later = NOW + timedelta(days=4)  # Finnhub went quiet: moomoo's answer stands for both
+    assert said(later, {"AAA": "2026-12-07", "BBB": "2026-12-10"}) == (
+        [moved, (bbb, "2026-12-10", "moomoo_cal")], ["moomoo_cal"], "2 ear")
+    assert said(later, {"AAA": "2026-12-07"}) == (  # and what only Finnhub had is shown as old
+        [moved, (bbb, "2026-12-09", "finnhub_cal")], ["finnhub_cal", "moomoo_cal"], "Stale")
+
+
 # ---------------------------------------------------------------- the adapter
 
 
