@@ -489,10 +489,11 @@ def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None
     at, ref = _iso(p["written_ts"]), f"plan:{plan_id}@{p['version']}"
     written = render._ts(p["written_ts"]).astimezone(zone).date()
     long = p["side"] == "LONG"
-    # Whole days after it was written, by the prices that printed: your stop is no adjusted price.
-    printed = [r.get("printed") or (r["h"], r["l"]) for r in rows
+    # Whole days after it was written, by the prices that printed: your stop is no adjusted
+    # price. A day known only adjusted says nothing.
+    printed = [r.get("printed", (r["h"], r["l"])) for r in rows
                if date.fromisoformat(r["day"]) > written]
-    breached = any(lo <= p["stop"] if long else hi >= p["stop"] for hi, lo in printed)
+    breached = any(x[1] <= p["stop"] if long else x[0] >= p["stop"] for x in printed if x)
     mine = {"src": "plan", "asof": at, "ref": ref}
     levels = [{"kind": "entry_zone", "lo": p["entry_lo"], "hi": p["entry_hi"],
                "label": "your entry zone", **mine},

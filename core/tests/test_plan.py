@@ -352,7 +352,8 @@ def test_moomoos_daily_history_fills_the_chart_and_the_tape_only_the_days_it_lac
     folder.mkdir(parents=True)
     before = analysis.stamp(tmp_path)
     (folder / "EXMP.json").write_text(json.dumps({"symbol": "EXMP", "ts": NOW.isoformat(), "bars": [
-        {"date": d, "open": 10, "high": 11, "low": 7.5, "close": 10.5, "volume": 1}
+        {"date": d, "open": 10, "high": 11, "low": 7.5, "close": 10.5, "volume": 1,
+         "printed": [11, 7.5]}
         for d in ("2026-11-25", "2026-11-27", "2026-11-30")]}))
     assert analysis.stamp(tmp_path) != before  # the app's cached answer is built again
     a = analysis.plan(tmp_path, NOW, plan_id="P-1")
@@ -374,11 +375,11 @@ def test_a_dividend_never_reads_as_your_stop_crossed(tmp_path):
     feeds(tmp_path, moomoo=(3, 600, "ok"))
     folder = tmp_path / moomoo_history.DAILY
     folder.mkdir(parents=True)
-    for printed, crossed in (([94.0, 90.4], False), ([94.0, 89.9], True), (None, True)):
+    for printed, crossed in (([94.0, 90.4], False), ([94.0, 89.9], True), (None, False)):
         bar = {"date": "2026-11-25", "open": 92, "high": 93, "low": 89.4, "close": 92, "volume": 1}
         (folder / "EXMP.json").write_text(json.dumps({
             "symbol": "EXMP", "ts": NOW.isoformat(),
-            "bars": [bar | ({"printed": printed} if printed else {})]}))
+            "bars": [bar | {"printed": printed}]}))
         a = analysis.plan(tmp_path, NOW, plan_id="P-1")
         assert ("your stop was crossed" in a["charts"][0]["headline"]) is crossed
         assert a["charts"][0]["series"][0]["l"] == [89.4]

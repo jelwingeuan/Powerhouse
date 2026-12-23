@@ -38,6 +38,7 @@ class Bars:
         self.days, self.left, self.page, self.bad = days, left, page, dict(bad)
         self.price = price or (lambda code, i: 100 + i * 0.1)
         self.seen, self.calls, self.quota, self.pages = set(), [], 0, 0
+        self.raw = []  # the same of the unadjusted reads, whose prices are 5 higher
 
     def get_history_kl_quota(self, get_detail=False):
         self.quota += 1
@@ -46,9 +47,10 @@ class Bars:
 
     def request_history_kline(self, code, start=None, end=None, ktype=None, autype=None,
                               max_count=1000, page_req_key=None):
-        assert (ktype, autype) == ("K_DAY", "qfq")
+        assert ktype == "K_DAY" and autype in ("qfq", "None")
+        paid = 0 if autype == "qfq" else 5
         if page_req_key is None:
-            self.calls.append((code, start, end))
+            (self.raw if paid else self.calls).append((code, start, end))
         self.pages += 1
         if code in self.bad:
             return -1, self.bad[code], None
@@ -57,7 +59,7 @@ class Bars:
             self.left -= 1
         rows = [{"code": code, "name": "N/A", "time_key": f"{d} 00:00:00",
                  "open": self.price(code, i) - 0.5, "close": self.price(code, i),
-                 "high": self.price(code, i) + 1, "low": self.price(code, i) - 1,
+                 "high": self.price(code, i) + 1 + paid, "low": self.price(code, i) - 1 + paid,
                  "pe_ratio": 0.0, "volume": 1000 + i}
                 for i, d in enumerate(self.days) if start <= d <= end]
         at = page_req_key or 0
@@ -119,12 +121,25 @@ def test_a_dividend_that_moved_the_adjusted_past_reads_the_whole_range_again(tmp
     bars = history.read(tmp_path, "SPY")["bars"]
     assert len(bars) == history.KEEP and all(b["close"] == pytest.approx(
         (100 + days.index(b["date"]) * 0.1) * 0.997) for b in bars)
-    raw = 100 + days.index(LAST) * 0.1  # what printed is kept, through a second dividend too
-    assert bars[-2]["printed"] == pytest.approx([raw + 1, raw - 1]) and "printed" not in bars[-1]
-    again = Bars(sessions(date(2026, 12, 24), 801), price=lambda code, i: (99.9 + i * 0.1) * 0.99)
-    history.step(again, tmp_path, NOW + timedelta(hours=32))
-    kept = {b["date"]: b.get("printed") for b in history.read(tmp_path, "SPY")["bars"]}
-    assert kept[LAST] == pytest.approx([raw + 1, raw - 1]) and kept["2026-12-24"] is None
+
+
+def test_a_plans_symbol_keeps_the_prices_that_printed(tmp_path):
+    days = sessions(date(2026, 12, 23), 800)
+    bars = lambda: history.read(tmp_path, "SPY")["bars"]  # noqa: E731
+    right = lambda: all(b["printed"] == pytest.approx([b["high"] + 5, b["low"] + 5])  # noqa: E731
+                        for b in bars())
+    ctx = Bars(days)
+    fill(ctx, tmp_path)
+    assert ctx.raw == [] and "printed" not in bars()[-1]
+    at = NOW + timedelta(minutes=9)  # SPY gets a plan: its whole range is read again, once
+    assert history.step(ctx, tmp_path, at, ["SPY"]) is True and len(bars()) == history.KEEP
+    assert [c for c, *_ in ctx.raw] == ["US.SPY"] and right()
+    assert history.step(ctx, tmp_path, at + timedelta(minutes=1), ["SPY"]) is False
+    assert history.step(ctx, tmp_path, NOW + timedelta(hours=8), ["SPY"]) is True
+    assert ctx.raw[-1] == ("US.SPY", LAST, "2026-12-23") and right()  # then only the new day
+    paid = Bars(sessions(date(2026, 12, 24), 801), price=lambda code, i: 90 + i * 0.1)
+    history.step(paid, tmp_path, NOW + timedelta(hours=32), ["SPY"])
+    assert len(paid.raw) == 1 and right() and len(bars()) == history.KEEP
 
 
 def test_a_used_up_quota_stops_with_one_line_and_what_was_asked_stays_free(tmp_path, caplog):

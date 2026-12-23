@@ -5,8 +5,8 @@ bars (forward adjusted) of up to PER_STEP of SYMBOLS, SPY and QQQ first, then th
 cache/moomoo/daily/<SYMBOL>.json: {symbol, ts, bars: [{date, open, high, low, close, volume}]},
 oldest first and only closed sessions. A stored symbol is asked again once a session, SETTLE
 after its market's close, from its last stored day on; only when that day's close came back changed
-(a dividend or split re-based the adjusted prices) is its whole range read again; "printed" then
-keeps each day's [high, low] as first read, which a plan's stop is judged by.
+(a dividend or split re-based the adjusted prices) is its whole range read again. A plan's
+symbol is read unadjusted too: each bar's "printed" [high, low], which its stop is judged by.
 OpenD allows a number of symbols per 7 days (a repeat inside them is free): with none left,
 the symbols that need a new one wait. An error ends the step and rests that symbol for REST,
 so one bad symbol never holds up the others; too many calls only ends the step.
@@ -98,13 +98,13 @@ def _say(text: str) -> None:
         log.warning("moomoo history: %s", text)
 
 
-def _fetch(ctx, symbol: str, start: date | str, end: date) -> list[dict]:
+def _fetch(ctx, symbol: str, start: date | str, end: date, autype: str = "qfq") -> list[dict]:
     """Daily bars from start to end, both included, every page; a day without all of its prices
     is a missing day. OSError with OpenD's text."""
     bars, page = [], None
     while True:
         ret, data, page = ctx.request_history_kline(
-            _code(symbol), start=str(start), end=str(end), ktype="K_DAY", autype="qfq",
+            _code(symbol), start=str(start), end=str(end), ktype="K_DAY", autype=autype,
             max_count=1000, page_req_key=page)
         if ret != OK:
             raise OSError(str(data))
@@ -116,18 +116,24 @@ def _fetch(ctx, symbol: str, start: date | str, end: date) -> list[dict]:
             return bars
 
 
-def _update(ctx, data: Path, symbol: str, day: date, now: datetime) -> bool:
+def _lacks(doc: dict | None) -> bool:
+    """Whether a plan's symbol was stored while it was none: without its printed prices."""
+    return bool(doc) and "printed" not in doc["bars"][-1]
+
+
+def _update(ctx, data: Path, symbol: str, day: date, now: datetime, printed: bool) -> bool:
     """Stores a symbol's bars up to day; True when they reach a new day."""
-    have = (read(data, symbol) or {"bars": []})["bars"]
+    doc = read(data, symbol)
+    have = [] if not doc or printed and _lacks(doc) else doc["bars"]
     whole = day - timedelta(days=KEEP * 3 // 2)  # calendar days, holidays included
     new = _fetch(ctx, symbol, have[-1]["date"] if have else whole, day)
     if have and new and (new[0]["date"] != have[-1]["date"]
                          or abs(new[0]["close"] - have[-1]["close"]) > MOVED * new[0]["close"]):
-        was = {b["date"]: b.get("printed") or [b["high"], b["low"]] for b in have}
         have, new = [], _fetch(ctx, symbol, whole, day)
-        for b in new:
-            if b["date"] in was:
-                b["printed"] = was[b["date"]]
+    if printed and new:
+        raw = {b["date"]: [b["high"], b["low"]]
+               for b in _fetch(ctx, symbol, new[0]["date"], day, "None")}
+        new = [{**b, "printed": raw.get(b["date"])} for b in new]
     bars = [b for b in have if not new or b["date"] < new[0]["date"]] + new
     if not bars:
         raise OSError("no daily bars")
@@ -148,8 +154,9 @@ def step(ctx, data_dir: Path, now: datetime, plans=(), watch=()) -> bool:
     due = []
     for s in names:
         doc = read(data, s)
-        if doc and (doc["bars"][-1]["date"] >= session(now, s).isoformat()
-                    or now - datetime.fromisoformat(doc["ts"]) < AGAIN):
+        if doc and not (s in plans and _lacks(doc)) and (
+                doc["bars"][-1]["date"] >= session(now, s).isoformat()
+                or now - datetime.fromisoformat(doc["ts"]) < AGAIN):
             continue
         if now >= _rest.get((data, s), now):
             due.append(s)
@@ -168,7 +175,7 @@ def step(ctx, data_dir: Path, now: datetime, plans=(), watch=()) -> bool:
     stored = False
     for s in [s for s in due if s not in wait][:PER_STEP]:
         try:
-            stored |= _update(ctx, data, s, session(now, s), now)
+            stored |= _update(ctx, data, s, session(now, s), now, s in plans)
         except Exception as e:
             if not BUSY.search(str(e)):
                 _rest[data, s] = now + REST
