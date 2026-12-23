@@ -119,6 +119,12 @@ def test_a_dividend_that_moved_the_adjusted_past_reads_the_whole_range_again(tmp
     bars = history.read(tmp_path, "SPY")["bars"]
     assert len(bars) == history.KEEP and all(b["close"] == pytest.approx(
         (100 + days.index(b["date"]) * 0.1) * 0.997) for b in bars)
+    raw = 100 + days.index(LAST) * 0.1  # what printed is kept, through a second dividend too
+    assert bars[-2]["printed"] == pytest.approx([raw + 1, raw - 1]) and "printed" not in bars[-1]
+    again = Bars(sessions(date(2026, 12, 24), 801), price=lambda code, i: (99.9 + i * 0.1) * 0.99)
+    history.step(again, tmp_path, NOW + timedelta(hours=32))
+    kept = {b["date"]: b.get("printed") for b in history.read(tmp_path, "SPY")["bars"]}
+    assert kept[LAST] == pytest.approx([raw + 1, raw - 1]) and kept["2026-12-24"] is None
 
 
 def test_a_used_up_quota_stops_with_one_line_and_what_was_asked_stays_free(tmp_path, caplog):
@@ -128,7 +134,7 @@ def test_a_used_up_quota_stops_with_one_line_and_what_was_asked_stays_free(tmp_p
         history.step(ctx, tmp_path, NOW + timedelta(minutes=9))
     assert [c for c, _, _ in ctx.calls] == ["US.SPY", "US.QQQ", "US.RSP"]
     assert [r.getMessage() for r in caplog.records] == [
-        "moomoo history: 7-day quota used up on 2026-12-22: 32 of 35 symbols wait"]
+        "moomoo history: 7-day quota low on 2026-12-22: 32 of 35 symbols wait"]
     assert history.ready(tmp_path, NOW) == {"ftd-detector"}
     ctx.calls.clear()  # the next session's bar of a symbol already asked needs no quota
     assert history.step(ctx, tmp_path, NOW + timedelta(hours=8)) is True
@@ -193,6 +199,20 @@ def test_the_plans_names_come_after_the_markets_each_by_its_own_exchange(tmp_pat
     ctx.calls.clear()
     assert not history.step(ctx, tmp_path, now + timedelta(hours=2), ["NVDA", "HK.00700"])
     assert ctx.calls == []
+
+
+def test_the_watchlist_never_takes_the_quota_kept_for_plans(tmp_path):
+    days = sessions(date(2026, 12, 23), 260)
+    ctx = Bars(days, left=len(history.SYMBOLS) + history.KEPT + 2)
+    watch = [f"W{i}" for i in range(9)]
+    fill_with = lambda at, **own: [history.step(ctx, tmp_path, at + timedelta(minutes=k), **own)  # noqa: E731
+                                   for k in range(3)]
+    fill_with(NOW, watch=watch)
+    asked = {c for c, *_ in ctx.calls}
+    assert {f"US.{s}" for s in history.SYMBOLS} < asked and ctx.left == history.KEPT
+    assert asked & {f"US.{w}" for w in watch} == {"US.W0", "US.W1"}
+    fill_with(NOW + timedelta(minutes=5), plans=["NVDA"], watch=watch)
+    assert "US.NVDA" in {c for c, *_ in ctx.calls} and ctx.left == history.KEPT - 1
 
 
 def test_opend_down_asks_nothing(tmp_path):

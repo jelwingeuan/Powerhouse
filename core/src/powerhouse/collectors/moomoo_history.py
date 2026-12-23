@@ -5,7 +5,8 @@ bars (forward adjusted) of up to PER_STEP of SYMBOLS, SPY and QQQ first, then th
 cache/moomoo/daily/<SYMBOL>.json: {symbol, ts, bars: [{date, open, high, low, close, volume}]},
 oldest first and only closed sessions. A stored symbol is asked again once a session, SETTLE
 after its market's close, from its last stored day on; only when that day's close came back changed
-(a dividend or split re-based the adjusted prices) is its whole range read again.
+(a dividend or split re-based the adjusted prices) is its whole range read again; "printed" then
+keeps each day's [high, low] as first read, which a plan's stop is judged by.
 OpenD allows a number of symbols per 7 days (a repeat inside them is free): with none left,
 the symbols that need a new one wait. An error ends the step and rests that symbol for REST,
 so one bad symbol never holds up the others; too many calls only ends the step.
@@ -22,6 +23,7 @@ from pathlib import Path
 from powerhouse.clock import HONG_KONG, NEW_YORK, add_trading_days, regular_hours
 
 DAILY = Path("cache") / "moomoo" / "daily"
+KEPT = 20  # of the 7-day quota: never spent on the watchlist, for plans to come
 PER_STEP = 40  # the whole first load in one step: OpenD takes 60 history calls in 30 s
 KEEP = 700  # sessions: the 600 macro-regime-detector reads, as of any of the last 90
 SETTLE = timedelta(hours=1)  # after the close, for the day's final volume
@@ -121,7 +123,11 @@ def _update(ctx, data: Path, symbol: str, day: date, now: datetime) -> bool:
     new = _fetch(ctx, symbol, have[-1]["date"] if have else whole, day)
     if have and new and (new[0]["date"] != have[-1]["date"]
                          or abs(new[0]["close"] - have[-1]["close"]) > MOVED * new[0]["close"]):
+        was = {b["date"]: b.get("printed") or [b["high"], b["low"]] for b in have}
         have, new = [], _fetch(ctx, symbol, whole, day)
+        for b in new:
+            if b["date"] in was:
+                b["printed"] = was[b["date"]]
     bars = [b for b in have if not new or b["date"] < new[0]["date"]] + new
     if not bars:
         raise OSError("no daily bars")
@@ -134,10 +140,11 @@ def _update(ctx, data: Path, symbol: str, day: date, now: datetime) -> bool:
     return not have or bars[-1]["date"] > have[-1]["date"]
 
 
-def step(ctx, data_dir: Path, now: datetime, own=()) -> bool:
-    """A few due symbols' bars from OpenD, own being the owner's names, plans first; True when a
-    new daily bar set was stored."""
-    data, names = Path(data_dir), tuple(dict.fromkeys((*SYMBOLS, *own)))
+def step(ctx, data_dir: Path, now: datetime, plans=(), watch=()) -> bool:
+    """A few due symbols' bars from OpenD: SYMBOLS, the open plans' names, then the watchlist's.
+    True when a new daily bar set was stored."""
+    data, first = Path(data_dir), tuple(dict.fromkeys((*SYMBOLS, *plans)))
+    names = tuple(dict.fromkeys((*first, *watch)))
     due = []
     for s in names:
         doc = read(data, s)
@@ -153,9 +160,11 @@ def step(ctx, data_dir: Path, now: datetime, own=()) -> bool:
         return False
     _, left, detail = quota
     free = {d["code"] for d in detail}  # asked in the last 7 days: no new quota
-    wait = [s for s in due if _code(s) not in free][max(left, 0):]
+    new, left = [s for s in due if _code(s) not in free], max(left, 0)
+    must = [s for s in new if s in first]
+    wait = must[left:] + [s for s in new if s not in first][max(left - len(must) - KEPT, 0):]
     if wait:
-        _say(f"7-day quota used up on {session(now)}: {len(wait)} of {len(names)} symbols wait")
+        _say(f"7-day quota low on {session(now)}: {len(wait)} of {len(names)} symbols wait")
     stored = False
     for s in [s for s in due if s not in wait][:PER_STEP]:
         try:

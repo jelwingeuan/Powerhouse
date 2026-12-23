@@ -420,6 +420,29 @@ def test_moomoo_alone_fills_correlation_and_the_next_two_weeks(tmp_path):
     assert board["state_text"].count("50 days of recording") == 1
 
 
+def test_earnings_come_from_each_calendar_that_has_the_name(tmp_path):
+    feeds(tmp_path, moomoo=(3, 600, "ok"))
+    names(tmp_path, ["AAA", "HK.00700", "BTC-USD"], None)
+    path = tmp_path / moomoo_lists.EARNINGS
+    path.parent.mkdir(parents=True)
+    cal = {"ts": "2026-12-01T09:00:00+00:00", "from": "2026-12-01", "to": "2026-12-31",
+           "whole": True, "undated": []}
+    us, hk = cal | {"dates": {"AAA": "2026-12-09"}}, cal | {"dates": {"HK.00700": "2026-12-03"}}
+    said = lambda: chart(analysis.market(tmp_path, NOW), "market.events")  # noqa: E731
+    for broken in ({}, {"HK": None}, {"HK": cal | {"dates": {"HK.00700": "soon"}}}):
+        path.write_text(json.dumps({"US": us} | broken))  # one market's answer never hides another's
+        assert [e["label"] for e in said()["markers"]] == ["AAA earnings"]
+        assert said()["state"] == "partial" and said()["headline"].endswith(
+            " · HK dates aren't in yet")
+    path.write_text(json.dumps({"US": us, "HK": hk}))
+    earnings(tmp_path, [("AAA", "2026-12-08", "amc")], ["AAA"])  # Finnhub has no Hong Kong names
+    m = analysis.market(tmp_path, NOW)
+    assert [(e["label"], e["src"]) for e in chart(m, "market.events")["markers"]] == [
+        ("HK.00700 earnings", "moomoo_cal"), ("AAA earnings, after the close", "finnhub_cal")]
+    assert chart(m, "market.events")["state"] == "ok"
+    assert {"moomoo_cal", "finnhub_cal"} <= m["sources"].keys()
+
+
 # ---------------------------------------------------------------- the adapter
 
 

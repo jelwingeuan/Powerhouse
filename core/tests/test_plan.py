@@ -365,3 +365,20 @@ def test_moomoos_daily_history_fills_the_chart_and_the_tape_only_the_days_it_lac
     assert "since Wed 25 Nov 2026" in later["charts"][0]["headline"]  # last year's says so
     assert a["sources"]["moomoo"]["feed"] == analysis.ADJUSTED
     assert a["sources"]["moomoo"]["state"] == "ok"
+
+
+def test_a_dividend_never_reads_as_your_stop_crossed(tmp_path):
+    """The chart is adjusted, your stop isn't: a low of 90.40 stays above 90 after a $1 dividend."""
+    journal(tmp_path, {"id": "P-1", "symbol": "EXMP", "entry": [94, 95], "stop": 90},
+            "2026-11-20T15:00:00+00:00")
+    feeds(tmp_path, moomoo=(3, 600, "ok"))
+    folder = tmp_path / moomoo_history.DAILY
+    folder.mkdir(parents=True)
+    for printed, crossed in (([94.0, 90.4], False), ([94.0, 89.9], True), (None, True)):
+        bar = {"date": "2026-11-25", "open": 92, "high": 93, "low": 89.4, "close": 92, "volume": 1}
+        (folder / "EXMP.json").write_text(json.dumps({
+            "symbol": "EXMP", "ts": NOW.isoformat(),
+            "bars": [bar | ({"printed": printed} if printed else {})]}))
+        a = analysis.plan(tmp_path, NOW, plan_id="P-1")
+        assert ("your stop was crossed" in a["charts"][0]["headline"]) is crossed
+        assert a["charts"][0]["series"][0]["l"] == [89.4]

@@ -161,7 +161,7 @@ def _history(ctx, data_dir: Path, crypto: set[str], now: datetime) -> None:
     want = moomoo_quota.wanted(data_dir, crypto, {}, now)
     watch = [s for s, why, _ in want if why.startswith("watchlist")]
     plans = [s for s, why, _ in want if not why.startswith("watchlist")]
-    moomoo_history.step(ctx, data_dir, now, [*plans, *watch[:PAST_NAMES]])
+    moomoo_history.step(ctx, data_dir, now, plans, watch[:PAST_NAMES])
 
 
 async def run(net, tape, health, cfg: dict, stop) -> None:

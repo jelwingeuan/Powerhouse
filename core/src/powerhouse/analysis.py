@@ -397,7 +397,8 @@ def _history(data: Path, symbol: str, frm: date, to: date) -> list[dict]:
         return []
     shut = closes(frm, to, "XHKG" if symbol.startswith("HK.") else "XNYS")
     return [{"day": b["date"], "o": b["open"], "h": b["high"], "l": b["low"], "c": b["close"],
-             "asof": _iso(shut[day].isoformat()), "src": "moomoo", "ref": None}
+             "asof": _iso(shut[day].isoformat()), "src": "moomoo", "ref": None,
+             "printed": b.get("printed")}
             for b in doc["bars"] if (day := date.fromisoformat(b["date"])) in shut]
 
 
@@ -488,8 +489,10 @@ def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None
     at, ref = _iso(p["written_ts"]), f"plan:{plan_id}@{p['version']}"
     written = render._ts(p["written_ts"]).astimezone(zone).date()
     long = p["side"] == "LONG"
-    breached = any(r["l"] <= p["stop"] if long else r["h"] >= p["stop"] for r in rows
-                   if date.fromisoformat(r["day"]) > written)  # whole days after it was written
+    # Whole days after it was written, by the prices that printed: your stop is no adjusted price.
+    printed = [r.get("printed") or (r["h"], r["l"]) for r in rows
+               if date.fromisoformat(r["day"]) > written]
+    breached = any(lo <= p["stop"] if long else hi >= p["stop"] for hi, lo in printed)
     mine = {"src": "plan", "asof": at, "ref": ref}
     levels = [{"kind": "entry_zone", "lo": p["entry_lo"], "hi": p["entry_hi"],
                "label": "your entry zone", **mine},
@@ -1136,22 +1139,29 @@ def _sectors(rows: list, frm: date, to: date, state: str, said: str | None) -> d
             "markers": [], "table": {"caption": "Sectors by week"}}
 
 
-def _moomoo_dates(data: Path, names: list[str]) -> tuple[dict[str, str], str | None, bool]:
-    """names' next report in moomoo's calendar, {symbol: ISO date}; when the oldest answer it
-    rests on came (None: not in yet); and whether every answer was whole."""
-    markets = {"HK" if s.startswith("HK.") else "US" for s in names} or {"US"}
+def _moomoo_dates(data: Path, names: list[str]) -> tuple[dict[str, date], list[str], bool, list]:
+    """names' next report in moomoo's calendar, {symbol: day}; when each market's answer came;
+    whether they were whole; and the markets of names whose answer isn't in, or can't be read."""
+    dates, came, whole, waiting = {}, [], True, []
     try:
         doc = json.loads((data / moomoo_lists.EARNINGS).read_bytes())
-        cals = [doc[m] for m in sorted(markets)]
-        return ({s: c["dates"][s] for c in cals for s in names if s in c["dates"]},
-                min(c["ts"] for c in cals), all(c["whole"] for c in cals))
-    except (OSError, ValueError, KeyError, TypeError):
-        return {}, None, False
+    except (OSError, ValueError):
+        doc = {}
+    for m in sorted({"HK" if s.startswith("HK.") else "US" for s in names} or {"US"}):
+        try:
+            cal = doc[m]
+            mine = {s: date.fromisoformat(cal["dates"][s]) for s in names if s in cal["dates"]}
+            whole &= bool(cal["whole"])
+            came.append(_iso(cal["ts"]))
+            dates |= mine
+        except (KeyError, TypeError, ValueError):
+            waiting.append(m)
+    return dates, came, whole, waiting
 
 
 def _events(data, now, today, plans, watch, status, feeds) -> tuple:
-    """The next 14 days of earnings dates and whose names they touch: Finnhub's on your tape, or
-    moomoo's calendar without them. (chart, source key, source)."""
+    """The next 14 days of earnings dates and whose names they touch: Finnhub's on your tape, and
+    moomoo's calendar for the names Finnhub wasn't asked. (chart, its sources)."""
     seen, window = {}, None
     for day in _span(today - timedelta(days=31), now.astimezone(UTC).date()):
         for rec in bars.records(data, "finnhub", day, feed="earnings") + bars.records(
@@ -1186,41 +1196,58 @@ def _events(data, now, today, plans, watch, status, feeds) -> tuple:
             continue
         markers.append(mark(p["symbol"], when, "finnhub_cal", rec["received_ts"],
                             bars.ref("finnhub", day, rec["sha256"]), HOUR.get(p.get("hour"), "")))
-    key, name, licence = "finnhub_cal", "Finnhub", _lic(feeds, "finnhub")
-    received = window["received_ts"] if window else None
-    note = "purged if the Finnhub key is cancelled"
-    if not window:
-        dates, received, whole = _moomoo_dates(data, [*(s for _, s in plans), *watch])
-        key, name, licence = "moomoo_cal", "moomoo", _lic(feeds, "moomoo")
-        note = None if whole else "moomoo's answer may have been cut short"
-        markers = [mark(s, date.fromisoformat(d), key, received, None) for s, d in dates.items()
-                   if today.isoformat() <= d <= last.isoformat()]
-    markers.sort(key=lambda m: (m["t"], m["symbols"][0]))
-    if received:
+    names = list(dict.fromkeys([*(s for _, s in plans), *watch]))
+    pairs = {s.replace("/", "-") for n in render.CRYPTO for s in feeds[n].get("symbols") or []}
+    asked = set(window["payload"].get("symbols") or []) if window else set()
+    rest = [s for s in names if s not in asked and s not in pairs]
+    sources, old = {}, []
+
+    def told(key: str, received: str, note: str | None) -> None:
+        name = "finnhub" if key == "finnhub_cal" else "moomoo"
         stale_at = render._ts(received) + timedelta(days=2)
         stale = now >= stale_at
-        src = source(name, "earnings calendar, 30 days ahead", _iso(received), now,
-                     limit="2 days", stale_at=stale_at, state="stale" if stale else "ok",
-                     since=stale_at.isoformat() if stale else None, licence=licence, note=note)
+        if stale:
+            old.append(render._ts(received).date())
+        sources[key] = source(render.LABEL[name], "earnings calendar, 30 days ahead",
+                              _iso(received), now, limit="2 days", stale_at=stale_at,
+                              state="stale" if stale else "ok",
+                              since=stale_at.isoformat() if stale else None,
+                              licence=_lic(feeds, name), note=note)
+
+    if window:
+        told("finnhub_cal", window["received_ts"], "purged if the Finnhub key is cancelled")
+    waiting = []
+    if rest or not window:
+        dates, came, whole, waiting = _moomoo_dates(data, rest)
+        if came:
+            told("moomoo_cal", min(came),
+                 None if whole else "moomoo's answer may have been cut short")
+            markers += [mark(s, d, "moomoo_cal", min(came), None) for s, d in dates.items()
+                        if today <= d <= last]
+    markers.sort(key=lambda m: (m["t"], m["symbols"][0]))
+    if sources:
         touch = sum(bool(m["touches"]["plans"]) for m in markers)
         head = (f"{_n(len(markers), 'earnings date')} in the next 2 weeks, "
                 + (f"{touch} touching your plans" if touch else "none touching your plans")
                 if markers else "No earnings dates for your names in the next 2 weeks")
-        if stale:
-            head = f"Stale · calendar from {_day(render._ts(received).date())} · {head}"
-        state, text = "ok", ONLY_EARNINGS
+        if waiting:
+            head += f" · {' and '.join(waiting)} dates aren't in yet"
+        if old:
+            head = f"Stale · calendar from {_day(min(old))} · {head}"
+        state, text = "partial" if waiting else "ok", ONLY_EARNINGS
     else:
         why = "the earnings calendar isn't in yet" if status.keys() & {"finnhub", "moomoo"} else \
             "earnings dates come once moomoo OpenD is signed in"
-        src = source(name, "earnings calendar, 30 days ahead", None, now, limit="2 days",
-                     state="no data", licence=licence, note=why)
+        sources["moomoo_cal"] = source("moomoo", "earnings calendar, 30 days ahead", None, now,
+                                       limit="2 days", state="no data",
+                                       licence=_lic(feeds, "moomoo"), note=why)
         head, state, text = f"Next 2 weeks: {why}", "empty", why
     chart = {"id": "market.events", "title": "Next 2 weeks", "headline": head,
              "kind": "timeline", "x": {"kind": "day", "from": today.isoformat(),
                                        "to": last.isoformat()},
              "state": state, "state_text": text, "n": len(markers), "series": [],
              "markers": markers, "table": {"caption": "Events by day"}}
-    return chart, key, src
+    return chart, sources
 
 
 def market(data_dir: Path, now: datetime, frm: date | None = None,
@@ -1315,8 +1342,8 @@ def market(data_dir: Path, now: datetime, frm: date | None = None,
     watch = collectors.watchlist(data)
     names = list(dict.fromkeys([s for _, s in plans] + watch))
     corr, sources["tape_closes"] = _correlation(data, now, to, names, feeds, live)
-    events, key, src = _events(data, now, today, plans, watch, status, feeds)
-    sources[key] = src
+    events, calendars = _events(data, now, today, plans, watch, status, feeds)
+    sources |= calendars
     sectors = _sectors(csv_rows["uptrend"], frm, to, states["uptrend"], lead("uptrend"))
     return envelope("market", now, frm, to, render._banner(status, lag), sources,
                     [board, sectors, corr, events])
