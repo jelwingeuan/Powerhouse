@@ -164,6 +164,15 @@ def test_sizing_needs_an_account_size_then_uses_the_calculator(ctx):
     assert "size is not confirmed within plan" in rows["discipline"][1]
 
 
+def test_a_hong_kong_plan_is_sized_in_hong_kong_dollars(ctx):
+    (ctx["data_dir"] / "plans.yaml").write_text(
+        "- {id: P-9, symbol: HK.00700, entry: [600, 610], stop: 590}\n")
+    ctx["journal"].sync_plans()
+    ctx["rules"] = {"account_size": 10000, "risk_pct": 1}  # 1R is $100: HK$775 at 7.75
+    rows = by_gate(gates.check_plan(ctx["journal"].plan("P-9"), ctx))
+    assert rows["sizing"] == (True, "38 sh · worst case HK$760.00 · 0.98R")  # 610 - 590 a share
+
+
 def test_crypto_sizes_in_fractional_units_and_scores_on_utc_days(ctx):
     ctx["rules"] = {"account_size": 50000, "risk_pct": 1}
     rows = by_gate(gates.check_plan(ctx["journal"].plan("P-3"), ctx))
