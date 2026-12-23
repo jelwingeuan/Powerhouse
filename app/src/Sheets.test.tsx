@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { answerEod, coreGet, recordFill, recordSkip, stampCopy } from "./core";
 import { Journal } from "./Journal";
 import { Plan } from "./PlanDetail";
-import { EditSheet, fillTime, SkipSheet, TookItSheet } from "./Sheets";
+import { fillTime, SkipSheet, TookItSheet } from "./Sheets";
 import { Today } from "./Today";
 import type { Analysis } from "./kit/types";
 import type { TodayModel } from "./useToday";
@@ -140,12 +140,6 @@ test("Skip journals an optional reason, empty as none, and says why when refused
   fireEvent.click(screen.getByRole("button", { name: "Journal skip" }));
   await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Not journalled: core not reachable"));
   expect(recordSkip).toHaveBeenLastCalledWith("P-0142", "earnings too close");
-});
-
-test("Edit says where the plan is written and writes nothing", () => {
-  render(<EditSheet plan="P-0142" onClose={() => {}} />);
-  expect(screen.getByRole("dialog").textContent).toContain("plans.yaml");
-  expect(said(screen.getByRole("dialog"))).not.toMatch(BANNED);
 });
 
 describe("the end-of-day sheet", () => {

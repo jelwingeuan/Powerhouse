@@ -102,7 +102,7 @@ for f in plans.yaml watchlist.yaml; do
   fi
   if [ ! -e "$p" ] && ! case $f in
     plans.yaml) printf '%s\n' \
-      '# Your plans. Powerhouse reads this file and never writes it. A YAML list, one plan a line:' \
+      '# Your plans. The app changes this file only when you save a plan there. A YAML list, one plan a line:' \
       '# - {id: P-1, symbol: TICKER, entry: [LOW, HIGH], stop: STOP}' \
       '# Optional: side, target, invalidation, expiry_day, thesis, setup, skill.' ;;
     *) printf '%s\n' \

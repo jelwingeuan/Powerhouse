@@ -55,7 +55,7 @@ sc.exe start Powerhouse | Out-Null; Check 'sc.exe start'
 # elevated editor, and the service only reads them. As ph install does: a link or a folder
 # is left as it is.
 $headers = @{
-    'plans.yaml'     = "# Your plans. Powerhouse reads this file and never writes it. A YAML list, one plan a line:`n# - {id: P-1, symbol: TICKER, entry: [LOW, HIGH], stop: STOP}`n# Optional: side, target, invalidation, expiry_day, thesis, setup, skill."
+    'plans.yaml'     = "# Your plans. The app changes this file only when you save a plan there. A YAML list, one plan a line:`n# - {id: P-1, symbol: TICKER, entry: [LOW, HIGH], stop: STOP}`n# Optional: side, target, invalidation, expiry_day, thesis, setup, skill."
     'watchlist.yaml' = "# Your watchlist. Powerhouse reads this file and never writes it. A YAML list of tickers:`n# - TICKER"
 }
 foreach ($f in $headers.Keys) {

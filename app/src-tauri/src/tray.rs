@@ -19,8 +19,8 @@ pub enum Icon {
 }
 
 /// The model's tray state, tooltip and title -> (icon, tooltip, title). No model means
-/// the core can't be reached: blind, never calm; if the service was never installed, the
-/// tooltip says so. Windows can't show text beside a tray
+/// the core hasn't answered for a while: blind, never calm; if the service was never installed,
+/// the tooltip says so. Windows can't show text beside a tray
 /// icon, so there the title is None and its words go in the tooltip.
 pub fn tray_state(
     state: Option<&str>,
@@ -31,7 +31,7 @@ pub fn tray_state(
 ) -> (Icon, String, Option<String>) {
     let Some(state) = state else {
         let tooltip = if installed {
-            "Blind · core not reachable"
+            "Powerhouse's background service isn't answering"
         } else {
             "Not installed · run ph install"
         };
@@ -102,7 +102,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .build(app)?;
-    apply(app, None, None, None)
+    apply(app, Some("blind"), Some("Starting…"), None) // until the app says more (useToday.ts)
 }
 
 fn apply(
@@ -208,7 +208,7 @@ mod tests {
     fn no_core_is_blind_and_a_missing_install_says_how() {
         assert_eq!(
             tray_state(None, None, None, false, true),
-            (Icon::Blind, "Blind · core not reachable".into(), None)
+            (Icon::Blind, "Powerhouse's background service isn't answering".into(), None)
         );
         assert_eq!(
             tray_state(None, None, None, false, false),
