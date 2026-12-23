@@ -203,3 +203,32 @@ def test_serve_journals_plans_checks_each_new_version_and_runs_posture_and_outco
     beat.unlink()
     asyncio.run(go(beat.exists, linger=0.5))  # a posture job would start on the first tick
     assert postured == [tmp_path / "skills"] and len(checked) == 2
+
+
+def test_changed_rules_check_every_live_plan_again_and_unchanged_ones_do_not(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("PH_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(core, "datetime", Tuesday)
+    monkeypatch.setattr(core, "WATCH_S", 0)
+    (tmp_path / "plans.yaml").write_text("- {id: P-1, symbol: EXMP, entry: 10, stop: 9}\n")
+    checked = []
+    monkeypatch.setitem(sys.modules, "powerhouse.gates", types.SimpleNamespace(
+        check_plan=lambda plan, ctx: checked.append((plan["id"], ctx["rules"]))))
+    monkeypatch.setitem(sys.modules, "powerhouse.posture", types.SimpleNamespace(
+        run=lambda *a: None, again=lambda *a: False, fill_past=lambda *a, **k: 0))
+
+    async def go():
+        stop = asyncio.Event()
+        serving = asyncio.create_task(core.serve(tmp_path, {}, stop))
+        await until(lambda: len(checked) == 2)  # the new plan's, then the one after posture
+        await asyncio.sleep(1.5)  # a tick with the same rules checks nothing
+        assert checked == 2 * [("P-1", {})]
+        (tmp_path / "rules.yaml").write_text("account_size: 10000\nrisk_pct: 1\n")
+        await until(lambda: len(checked) == 3)
+        await asyncio.sleep(1.5)
+        stop.set()
+        await asyncio.wait_for(serving, 5)
+
+    asyncio.run(go())
+    assert checked[2:] == [("P-1", {"account_size": 10000, "risk_pct": 1})]

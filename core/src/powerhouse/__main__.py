@@ -152,6 +152,14 @@ def _rules(data_dir: Path) -> dict:
     return doc if isinstance(doc, dict) else {}
 
 
+def _ruled(data_dir: Path) -> int | None:
+    """When rules.yaml was last written; None without one."""
+    try:
+        return (data_dir / "rules.yaml").stat().st_mtime_ns
+    except OSError:
+        return None
+
+
 async def _job(name: str, fn, *args) -> None:
     """Journal work in a thread, with its own connection: skill runs must not stall the tick."""
     try:
@@ -171,14 +179,18 @@ def _posture(data_dir: Path, now: datetime) -> None:
             posture.run(data_dir, journal, data_dir / "skills", now)
     except Exception:
         log.exception("posture failed")
-    today = now.astimezone(NEW_YORK).date().isoformat()
     with closing(Journal(data_dir)) as journal:
-        live = [r[0] for r in journal.db.execute(
-            "SELECT id FROM plans p WHERE stage != 'invalidated' AND expiry_day >= ?"
-            " AND version = (SELECT max(version) FROM plans WHERE id = p.id) ORDER BY id",
-            (today,),
-        )]
+        live = _live(journal, now)
     _check_plans(data_dir, live, now)
+
+
+def _live(journal: Journal, now: datetime) -> list[str]:
+    """The ids of the plans still in force."""
+    return [r[0] for r in journal.db.execute(
+        "SELECT id FROM plans p WHERE stage != 'invalidated' AND expiry_day >= ?"
+        " AND version = (SELECT max(version) FROM plans WHERE id = p.id) ORDER BY id",
+        (now.astimezone(NEW_YORK).date().isoformat(),),
+    )]
 
 
 def _posture_more(data_dir: Path, now: datetime, halt) -> None:
@@ -265,6 +277,7 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
     next_beat = next_check = next_route = next_watch = next_quality = next_more = 0.0
     next_drift = loop.time() + DRIFT_S
     compacted = filled = barred = None
+    ruled = _ruled(data_dir)
     armed = False  # a live plan has a trigger or a flat_by: nothing runs until one does
     # One posture a New York trading day, at POSTURE_AT or the first start after it, unless one
     # was made that day already: a restart adds no second scored call. Between them, one more
@@ -294,6 +307,8 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
                     quiet = quiet_hours(data_dir)
                     watch.refresh()
                     changed = journal.sync_plans()
+                    if (written := _ruled(data_dir)) != ruled:  # new rules: every plan again
+                        ruled, changed = written, _live(journal, now)
                     if changed:
                         spawn(_job("rule check", _check_plans, data_dir, changed, now))
                     armed = bool(triggers.live(journal, now.astimezone(NEW_YORK).date()))
