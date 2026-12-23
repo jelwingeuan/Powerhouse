@@ -60,9 +60,11 @@ fn set(text: &str, values: [f64; 2]) -> Result<String, String> {
             _ => {
                 let nl = plans::newline(text);
                 let indent = " ".repeat(if before.is_empty() { 0 } else { plans::column(text, root.as_ref().map_or(0, |r| r.from)) });
-                let gap = if text.is_empty() || text.ends_with('\n') { "" } else { nl };
+                // Before the "..." a file may end with: after it a second one would begin.
+                let end = if text.starts_with("...") { 0 } else { text.find("\n...").map_or(text.len(), |i| i + 1) };
+                let gap = if text[..end].is_empty() || text[..end].ends_with('\n') { "" } else { nl };
                 let lines: String = added.iter().map(|a| format!("{indent}{a}{nl}")).collect();
-                cuts.push((text.len(), text.len(), format!("{gap}{lines}")));
+                cuts.push((end, end, format!("{gap}{lines}")));
             }
         }
     }
@@ -89,7 +91,7 @@ fn file() -> PathBuf {
 
 /// plans.rs names its own file in its reasons.
 fn named(e: String) -> String {
-    e.replace("plans.yaml", NAME)
+    if e == plans::NOT_A_LIST { NOT_RULES.into() } else { e.replace("plans.yaml", NAME) }
 }
 
 #[tauri::command]
@@ -144,5 +146,21 @@ mod tests {
             assert!(set("", values).is_err(), "{values:?}");
         }
         assert!(named(set("a: 1\nb: [\n", [10.0, 1.0]).unwrap_err()).starts_with("rules.yaml has a mistake"));
+        assert_eq!(named(set("a: 1\n---\nb: 2\n", [10.0, 1.0]).unwrap_err()), NOT_RULES);
+    }
+
+    #[test]
+    fn a_tab_the_engine_cannot_read_is_named_and_the_others_stay() {
+        for text in ["a:\t1\n", "a: 1\t# c\n", "a: 1\t\n", "\t# c\n", "a: b\tc\n", "é: 'x'\t\n"] {
+            assert!(named(set(text, [10.0, 1.0]).unwrap_err()).starts_with("rules.yaml has a tab on line 1,"), "{text:?}");
+        }
+        for text in ["# a\tb\n", "a: 'x\ty'\n", "a: 1 # x\ty\n", "a: |\n  x\ty\n"] {
+            assert_eq!(set(text, [10.0, 1.0]).unwrap(), format!("{text}account_size: 10\nrisk_pct: 1\n"));
+        }
+    }
+
+    #[test]
+    fn a_files_end_mark_stays_its_end() {
+        assert_eq!(set("a: 1\n...\n", [10.0, 1.0]).unwrap(), "a: 1\naccount_size: 10\nrisk_pct: 1\n...\n");
     }
 }

@@ -17,7 +17,7 @@ use tauri::Manager;
 use crate::{data_dir, js, main_only, object};
 
 const NAME: &str = "plans.yaml";
-const NOT_A_LIST: &str = "plans.yaml isn't a list of plans. Fix it in a text editor first; nothing was changed";
+pub(crate) const NOT_A_LIST: &str = "plans.yaml isn't a list of plans. Fix it in a text editor first; nothing was changed";
 pub(crate) const BY_HAND: &str = "plans.yaml is laid out in a way this sheet can't change safely. Edit it in a text editor; nothing was changed";
 
 /// Where a value stands in the text: `from..to`. Two are equal when they say the same.
@@ -73,7 +73,7 @@ pub(crate) fn parse(text: &str) -> Result<Option<At>, String> {
     // The parser counts characters; the cuts are in bytes.
     let bytes: Vec<usize> = text.char_indices().map(|(i, _)| i).chain([text.len()]).collect();
     let byte = |i: usize| bytes.get(i).copied().unwrap_or(text.len());
-    let (mut events, mut documents) = (Vec::new(), 0);
+    let (mut events, mut documents, mut quoted) = (Vec::new(), 0, Vec::new());
     for e in Parser::new_from_str(text) {
         let (event, span) = e.map_err(|e| {
             format!("plans.yaml has a mistake on line {}: {}. Fix it in a text editor first; nothing was changed", e.marker().line(), e.info())
@@ -82,13 +82,36 @@ pub(crate) fn parse(text: &str) -> Result<Option<At>, String> {
             Event::DocumentStart(_) => documents += 1,
             Event::Alias(_) => return Err(BY_HAND.into()), // changing the plan it repeats would change two
             Event::StreamStart | Event::StreamEnd | Event::DocumentEnd | Event::Nothing => {}
-            event => events.push((event, byte(span.start.index()), byte(span.end.index()))),
+            event => {
+                let (from, to) = (byte(span.start.index()), byte(span.end.index()));
+                if matches!(&event, Event::Scalar(_, style, ..) if *style != ScalarStyle::Plain) {
+                    quoted.push(from..from + text[from..to].trim_end().len()); // some reach past their end
+                }
+                events.push((event, from, to));
+            }
         }
+    }
+    if let Some(line) = tabbed(text, &quoted) {
+        return Err(format!("plans.yaml has a tab on line {line}, where only spaces can be read. Fix it in a text editor first; nothing was changed"));
     }
     if documents > 1 {
         return Err(NOT_A_LIST.into());
     }
     Ok(build(text, &mut events.into_iter()))
+}
+
+/// The first line with a tab outside quotes and comments: this parser takes it, the engine's doesn't.
+fn tabbed(text: &str, quoted: &[std::ops::Range<usize>]) -> Option<usize> {
+    let free = |i: usize| !quoted.iter().any(|q| q.contains(&i));
+    let mut at = 0;
+    for (n, line) in text.split_inclusive('\n').enumerate() {
+        let comment = line.match_indices('#').map(|(i, _)| i).find(|&i| free(at + i) && (i == 0 || line[..i].ends_with([' ', '\t'])));
+        if line[..comment.unwrap_or(line.len())].match_indices('\t').any(|(i, _)| free(at + i)) {
+            return Some(n + 1);
+        }
+        at += line.len();
+    }
+    None
 }
 
 /// The next value; None at the end of the list or map it is asked for.
