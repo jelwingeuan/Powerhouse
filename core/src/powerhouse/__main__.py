@@ -160,6 +160,15 @@ def _ruled(data_dir: Path) -> int | None:
         return None
 
 
+def _checked(data_dir: Path, journal: Journal) -> int | None:
+    """The rules.yaml the plans were last checked by; None when it was written since, as when
+    Settings saves it while the engine is off."""
+    ruled = _ruled(data_dir)
+    (last,) = journal.db.execute("SELECT max(ts) FROM calls WHERE kind = 'rule_check'").fetchone()
+    late = ruled and last and ruled / 1e9 > datetime.fromisoformat(last).timestamp()
+    return None if late else ruled
+
+
 async def _job(name: str, fn, *args) -> None:
     """Journal work in a thread, with its own connection: skill runs must not stall the tick."""
     try:
@@ -277,7 +286,7 @@ async def serve(data_dir: Path, feeds: dict, stop: asyncio.Event) -> None:
     next_beat = next_check = next_route = next_watch = next_quality = next_more = 0.0
     next_drift = loop.time() + DRIFT_S
     compacted = filled = barred = None
-    ruled = _ruled(data_dir)
+    ruled = _checked(data_dir, journal)
     armed = False  # a live plan has a trigger or a flat_by: nothing runs until one does
     # One posture a New York trading day, at POSTURE_AT or the first start after it, unless one
     # was made that day already: a restart adds no second scored call. Between them, one more

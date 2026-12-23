@@ -175,6 +175,7 @@ def test_serve_journals_plans_checks_each_new_version_and_runs_posture_and_outco
     monkeypatch.setitem(sys.modules, "powerhouse.posture", types.SimpleNamespace(
         run=run, again=lambda *a: False, fill_past=lambda *a, **k: 0))
     wed = datetime(2026, 11, 25, 15, tzinfo=UTC)
+    os.utime(tmp_path / "rules.yaml", (wed.timestamp(), wed.timestamp()))
     with contextlib.closing(Journal(tmp_path, now=lambda: wed)) as j:  # +1 due on Friday
         j.add_outcome_slots(j.record_call("rule_check", "ZZZZ", "green", "", [], []), wed.date())
 
@@ -232,3 +233,17 @@ def test_changed_rules_check_every_live_plan_again_and_unchanged_ones_do_not(
 
     asyncio.run(go())
     assert checked[2:] == [("P-1", {"account_size": 10000, "risk_pct": 1})]
+
+
+def test_rules_saved_while_the_engine_was_off_check_the_plans_again(tmp_path):
+    rules = tmp_path / "rules.yaml"
+    (tmp_path / "state").mkdir()
+    with contextlib.closing(Journal(tmp_path)) as j:
+        assert core._checked(tmp_path, j) is None  # no rules yet
+        rules.write_text("risk_pct: 1\n")
+        assert core._checked(tmp_path, j) == core._ruled(tmp_path)  # no plan was checked yet
+        j.record_call("rule_check", "ZZZZ", "green", "", [], [])
+        for later, seen in ((60, None), (-60, core._ruled(tmp_path))):
+            at = datetime.now(UTC).timestamp() + later
+            os.utime(rules, (at, at))
+            assert core._checked(tmp_path, j) == (seen and core._ruled(tmp_path))
