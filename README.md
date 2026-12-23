@@ -163,7 +163,8 @@ the same careful way, and your rules check every live plan again within a minute
 plan is sized in Hong Kong dollars, at 7.75 to the US dollar: the strong end of the official
 band, so never more shares than your risk allows. Sizes are single shares, not board lots. The
 optional `desk:` limits in `rules.yaml` are still read as if a Hong Kong plan were priced in US
-dollars, so there they are stricter than you set.
+dollars, so there they are stricter than you set. After a stock split, edit your plan's prices:
+they still mean the old shares.
 
 From v1.1.1, every `ph install` creates them if missing, with a short commented example, and
 hands them to you, so the app, and an editor that saves in place (VS Code, nano, vim), can save
