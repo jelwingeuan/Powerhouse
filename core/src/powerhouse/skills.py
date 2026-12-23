@@ -62,7 +62,8 @@ def _env(name: str, offline: bool = False) -> dict:
     env = {k: v for k, v in os.environ.items() if k not in hidden and k.lower() not in proxied}
     proxy = {k: NO_NETWORK if offline else PROXY
              for k in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy")}
-    return env | proxy | {"PYTHONUTF8": "1"}
+    # No bytecode: nothing is written beside a skill.
+    return env | proxy | {"PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
 
 
 def prune_runs(data_dir: Path, today: date) -> int:
