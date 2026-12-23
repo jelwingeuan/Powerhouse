@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-23
+
 ### Added
 
 - **Sign in to moomoo OpenD and Today fills itself**, with no other key: the market verdict and its
@@ -46,7 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A Hong Kong plan was sized as if its prices were US dollars, about 8 times too few shares. It is
   now sized in Hong Kong dollars.
-- The approach look's posture chart showed over an open sheet.
+- A comma typed as a decimal point was dropped, so a fill of "0,5" was logged as 5. It is now
+  refused, and a comma only groups thousands.
 
 ## [1.2.5] - 2026-12-19
 
@@ -174,7 +177,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back if the new version fails its heartbeat.
 - Mac DMGs (ad hoc signed) and a Windows NSIS installer, built by local scripts.
 
-[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.5...HEAD
+[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.5...v1.3.0
 [1.2.5]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.2...v1.2.3
