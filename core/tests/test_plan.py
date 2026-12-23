@@ -361,5 +361,7 @@ def test_moomoos_daily_history_fills_the_chart_and_the_tape_only_the_days_it_lac
     assert s["c"] == [10.5, 10.5, 10.5, 12.0] and s["refs"][:3] == [None] * 3 and s["refs"][3]
     assert s["asof"][1] == "2026-11-27T18:00:00+00:00"  # a half day's close, 13:00 in New York
     assert chart["headline"] == "EXMP: 4 days since Wed 25 Nov · your stop was crossed"
+    later = analysis.plan(tmp_path, datetime(2027, 1, 4, 15, tzinfo=UTC), plan_id="P-1")
+    assert "since Wed 25 Nov 2026" in later["charts"][0]["headline"]  # last year's says so
     assert a["sources"]["moomoo"]["feed"] == analysis.ADJUSTED
     assert a["sources"]["moomoo"]["state"] == "ok"

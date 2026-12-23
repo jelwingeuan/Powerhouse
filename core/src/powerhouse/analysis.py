@@ -524,8 +524,9 @@ def plan(data_dir: Path, now: datetime, frm: date | None = None, to: date | None
               "asof": [r["asof"] for r in rows], "srcs": srcs if len(set(srcs)) > 1 else None,
               "refs": [r["ref"] for r in rows], "flag": flag if any(flag) else None}
     if rows:
+        began = date.fromisoformat(rows[0]["day"])
         head = f"{symbol}: {_n(len(rows), 'day')}{'' if past else ' on your tape'} since " \
-            f"{_day(date.fromisoformat(rows[0]['day']))}"
+            f"{_day(began)}{'' if began.year == now.year else f' {began.year}'}"
         if breached:
             head += " · your stop was crossed"
         if said:
