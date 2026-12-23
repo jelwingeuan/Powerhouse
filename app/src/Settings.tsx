@@ -99,7 +99,7 @@ function Risk({ onClose, onDone }: { onClose: () => void; onDone: (said: string)
         <Typed
           label="Risk per idea, in percent"
           hint={ok.account && ok.percent ? `1R is ${fmt((account * percent) / 100, "usd", 2)}: what one idea loses if it exits at its stop` : "The part of the account one idea loses if it exits at its stop: your 1R"}
-          f={{ value: typed.percent, set: (v) => setTyped({ ...typed, percent: v }), error: tried && !ok.percent ? "Type a percent above 0, up to 100." : undefined }}
+          f={{ value: typed.percent, set: (v) => setTyped({ ...typed, percent: v }), error: tried && !ok.percent ? "Type a percent above 0, up to 100, like 0.5." : undefined }}
           isRequired
         />
         <Foot label="Save settings" busy={busy} why={why} />

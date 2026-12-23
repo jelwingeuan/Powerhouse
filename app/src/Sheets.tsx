@@ -66,7 +66,8 @@ export function useWrite(onDone: (said: string) => void) {
   return { busy, why, run };
 }
 
-export const number = (s: string) => (/^\s*\d[\d,]*(\.\d+)?\s*$|^\s*\.\d+\s*$/.test(s) ? Number(s.replace(/[,\s]/g, "")) : NaN);
+/** A typed number. A comma only groups thousands: "0,5" is refused, never read as 5. */
+export const number = (s: string) => (/^\s*(\d+|[1-9]\d{0,2}(,\d{3})+)?(\.\d+)?\s*$/.test(s) && /\d/.test(s) ? Number(s.replace(/[,\s]/g, "")) : NaN);
 const pad = (n: number) => String(n).padStart(2, "0");
 const localNow = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 

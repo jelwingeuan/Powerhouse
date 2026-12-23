@@ -64,10 +64,10 @@ test("⌘, opens it with what the file says; a wrong number is not saved and say
   await waitFor(() => expect(field(ACCOUNT).value).toBe("10000.00"));
   expect(field(RISK).value).toBe("1.0");
   type(ACCOUNT, "0");
-  type(RISK, "101");
+  type(RISK, "0,5"); // a comma is no decimal point: 5% would be ten times the risk
   press("Save settings");
   expect(screen.getByText("Type your account size, a number above 0.")).toBeTruthy();
-  expect(screen.getByText("Type a percent above 0, up to 100.")).toBeTruthy();
+  expect(screen.getByText("Type a percent above 0, up to 100, like 0.5.")).toBeTruthy();
   expect(riskSave).not.toHaveBeenCalled();
 });
 

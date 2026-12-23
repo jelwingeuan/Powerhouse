@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { answerEod, coreGet, recordFill, recordSkip, stampCopy } from "./core";
 import { Journal } from "./Journal";
 import { Plan } from "./PlanDetail";
-import { fillTime, SkipSheet, TookItSheet } from "./Sheets";
+import { fillTime, number, SkipSheet, TookItSheet } from "./Sheets";
 import { Today } from "./Today";
 import type { Analysis } from "./kit/types";
 import type { TodayModel } from "./useToday";
@@ -271,4 +271,9 @@ describe("the Journal place", () => {
     render(<Journal asOf="" />);
     expect(await screen.findByText("Journal not read: not found")).toBeTruthy();
   });
+});
+
+test("a comma groups thousands and never stands for a decimal point", () => {
+  for (const [typed, want] of [["1,250.5", 1250.5], ["10,000", 10000], ["12000", 12000], [" .5 ", 0.5], ["0.25", 0.25]] as const) expect(number(typed)).toBe(want);
+  for (const typed of ["0,5", "1,5", "0,25", "0,500", "1,00,0", "12,3456", "", " ", ".", "1.", "-1", "1e3"]) expect(number(typed)).toBeNaN();
 });
