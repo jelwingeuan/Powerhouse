@@ -116,15 +116,13 @@ def _fetch(ctx, symbol: str, start: date | str, end: date, autype: str = "qfq") 
             return bars
 
 
-def _lacks(doc: dict | None) -> bool:
-    """Whether a plan's symbol was stored while it was none: without its printed prices."""
-    return bool(doc) and "printed" not in doc["bars"][-1]
-
-
-def _update(ctx, data: Path, symbol: str, day: date, now: datetime, printed: bool) -> bool:
-    """Stores a symbol's bars up to day; True when they reach a new day."""
-    doc = read(data, symbol)
-    have = [] if not doc or printed and _lacks(doc) else doc["bars"]
+def _update(ctx, data: Path, symbol: str, day: date, now: datetime, plan: bool) -> bool:
+    """Stores a symbol's bars up to day; True when they reach a new day. Once a plan needed its
+    printed prices they are kept up, for the plan's page after it ends."""
+    have = (read(data, symbol) or {"bars": []})["bars"]
+    printed = plan or any("printed" in b for b in have)
+    if printed and any("printed" not in b for b in have):  # stored before the plan, or in part
+        have = []
     whole = day - timedelta(days=KEEP * 3 // 2)  # calendar days, holidays included
     new = _fetch(ctx, symbol, have[-1]["date"] if have else whole, day)
     if have and new and (new[0]["date"] != have[-1]["date"]
@@ -133,7 +131,9 @@ def _update(ctx, data: Path, symbol: str, day: date, now: datetime, printed: boo
     if printed and new:
         raw = {b["date"]: [b["high"], b["low"]]
                for b in _fetch(ctx, symbol, new[0]["date"], day, "None")}
-        new = [{**b, "printed": raw.get(b["date"])} for b in new]
+        new = [{**b, "printed": raw[b["date"]]} if b["date"] in raw else b for b in new]
+        if any("printed" not in b for b in new):  # asked again, but not each minute
+            _rest[data, symbol] = now + AGAIN
     bars = [b for b in have if not new or b["date"] < new[0]["date"]] + new
     if not bars:
         raise OSError("no daily bars")
@@ -154,7 +154,7 @@ def step(ctx, data_dir: Path, now: datetime, plans=(), watch=()) -> bool:
     due = []
     for s in names:
         doc = read(data, s)
-        if doc and not (s in plans and _lacks(doc)) and (
+        if doc and not (s in plans and any("printed" not in b for b in doc["bars"])) and (
                 doc["bars"][-1]["date"] >= session(now, s).isoformat()
                 or now - datetime.fromisoformat(doc["ts"]) < AGAIN):
             continue

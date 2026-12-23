@@ -39,6 +39,7 @@ class Bars:
         self.price = price or (lambda code, i: 100 + i * 0.1)
         self.seen, self.calls, self.quota, self.pages = set(), [], 0, 0
         self.raw = []  # the same of the unadjusted reads, whose prices are 5 higher
+        self.unprinted = ()  # days they lack
 
     def get_history_kl_quota(self, get_detail=False):
         self.quota += 1
@@ -61,7 +62,8 @@ class Bars:
                  "open": self.price(code, i) - 0.5, "close": self.price(code, i),
                  "high": self.price(code, i) + 1 + paid, "low": self.price(code, i) - 1 + paid,
                  "pe_ratio": 0.0, "volume": 1000 + i}
-                for i, d in enumerate(self.days) if start <= d <= end]
+                for i, d in enumerate(self.days) if start <= d <= end
+                and not (paid and d in self.unprinted)]
         at = page_req_key or 0
         more = at + self.page < len(rows)
         return 0, pd.DataFrame(rows[at:at + self.page]), at + self.page if more else None
@@ -138,8 +140,25 @@ def test_a_plans_symbol_keeps_the_prices_that_printed(tmp_path):
     assert history.step(ctx, tmp_path, NOW + timedelta(hours=8), ["SPY"]) is True
     assert ctx.raw[-1] == ("US.SPY", LAST, "2026-12-23") and right()  # then only the new day
     paid = Bars(sessions(date(2026, 12, 24), 801), price=lambda code, i: 90 + i * 0.1)
-    history.step(paid, tmp_path, NOW + timedelta(hours=32), ["SPY"])
+    history.step(paid, tmp_path, NOW + timedelta(hours=32))  # the plan ended, its page stays
     assert len(paid.raw) == 1 and right() and len(bars()) == history.KEEP
+
+
+def test_printed_prices_that_came_in_part_are_asked_again_once_an_hour(tmp_path):
+    ctx = Bars(sessions(date(2026, 12, 23), 800))
+    ctx.unprinted = ctx.days[-20:]
+    lacks = lambda: sum("printed" not in b for b in history.read(  # noqa: E731
+        tmp_path, "NVDA")["bars"])
+
+    def half_an_hour(at: datetime) -> None:
+        for m in range(30):
+            history.step(ctx, tmp_path, at + timedelta(minutes=m), ["NVDA"])
+
+    half_an_hour(NOW)
+    assert lacks() == 19 and len(ctx.raw) == 1  # to the 22nd
+    ctx.unprinted = ()
+    half_an_hour(NOW + timedelta(minutes=61))
+    assert lacks() == 0 and len(ctx.raw) == 2
 
 
 def test_a_used_up_quota_stops_with_one_line_and_what_was_asked_stays_free(tmp_path, caplog):
