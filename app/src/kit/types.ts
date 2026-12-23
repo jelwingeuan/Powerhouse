@@ -69,6 +69,8 @@ export type Marker = {
   /** A flip's verdicts, before and after. */
   from?: string;
   to?: string;
+  /** What each rule a rule check failed says. */
+  failed?: string[];
   src: string;
   asof: When;
   /** null: from moomoo's calendar, which has no record of its own to open. */

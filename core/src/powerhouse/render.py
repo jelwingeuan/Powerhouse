@@ -312,6 +312,14 @@ def _alerts(data: Path, now: datetime) -> tuple[list, list, list]:
     return needs, since, p0
 
 
+def failed(gates: list[dict]) -> list[str]:
+    """What each gate a rule check failed says, in GATES order: "earnings gate · date unknown"."""
+    bad = sorted((g for g in gates if not g["ok"]),
+                 key=lambda g: GATES.index(g["gate"]) if g["gate"] in GATES else len(GATES))
+    return [f"{g['gate']} gate · {_say(REASON.get(g['reason'], g['reason']).replace('_', ' '))}"
+            for g in bad]
+
+
 def _gates(journal: Path, plans: list[dict], now: datetime) -> list[dict]:
     """One row per live plan whose latest rule check failed a gate."""
     want, found = {p["id"]: p for p in plans}, {}
@@ -328,16 +336,15 @@ def _gates(journal: Path, plans: list[dict], now: datetime) -> list[dict]:
             found.setdefault(plan, (r, body))
     out = []
     for pid, (r, body) in sorted(found.items()):
-        bad = sorted((g for g in body["gates"] if not g["ok"]),
-                     key=lambda g: GATES.index(g["gate"]) if g["gate"] in GATES else len(GATES))
+        bad = failed(body["gates"])
         if not bad:
             continue
-        reason = _say(REASON.get(bad[0]["reason"], bad[0]["reason"]).replace("_", " "))
         more = f" · +{len(bad) - 1} more" if len(bad) > 1 else ""
-        unknown = all(g["reason"] == UNKNOWN for g in bad)  # reads "!", as in /plan
+        # Reads "!", as in /plan.
+        unknown = all(g["ok"] or g["reason"] == UNKNOWN for g in body["gates"])
         out.append({
             "id": f"gate:{pid}", "glyph": "!" if unknown else "✕",
-            "text": f"{want[pid]['symbol']} · {pid} · {bad[0]['gate']} gate · {reason}{more}",
+            "text": f"{want[pid]['symbol']} · {pid} · {bad[0]}{more}",
             "source": "rule check", "age": age((now - _ts(r["ts"])).total_seconds()),
             "row": f"J-{r['id']}", "ack": False,
         })

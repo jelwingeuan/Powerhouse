@@ -365,27 +365,30 @@ def _tape_markers(data: Path, symbol: str, frm: date, x_to: date, now: datetime)
 
 
 def _journal_markers(journal: Path, versions: list, frm: date, x_to: date) -> list:
-    """Each plan version, rule check and override of the plan, from your journal."""
+    """Each plan version, rule check (with what it `failed`) and override, from your journal."""
     pid, symbol = versions[-1]["id"], versions[-1]["symbol"]
     out = []
     for v in versions:
         label = "plan written" if v["version"] == 1 else (
             "plan removed from plans.yaml" if v["stage"] == "invalidated"
             else f"plan edited, version {v['version']}")
-        out.append(("journal", v["written_ts"], label, f"plan:{pid}@{v['version']}"))
+        out.append(("journal", v["written_ts"], label, f"plan:{pid}@{v['version']}", []))
     for r in render._rows(journal, "SELECT id, ts, verdict, reasoning FROM calls"
                           " WHERE kind = 'rule_check' AND subject = ? ORDER BY id", (symbol,)):
         try:
-            if json.loads(r["reasoning"]).get("plan") != pid:
+            body = json.loads(r["reasoning"])
+            if body.get("plan") != pid:
                 continue
         except (ValueError, TypeError, AttributeError):
             continue
-        out.append(("journal", r["ts"], f"rule check, {r['verdict']}", f"J-{r['id']}"))
+        out.append(("journal", r["ts"], f"rule check, {r['verdict']}", f"J-{r['id']}",
+                    render.failed(body.get("gates") or [])))
     for r in render._rows(journal, "SELECT id, ts, gate FROM overrides WHERE plan_id = ?"
                           " ORDER BY id", (pid,)):
-        out.append(("override", r["ts"], f"override, {r['gate']} gate", f"override:{r['id']}"))
+        out.append(("override", r["ts"], f"override, {r['gate']} gate", f"override:{r['id']}", []))
     return [{"t": _iso(ts), "kind": kind, "label": label, "src": "journal", "asof": _iso(ts),
-             "ref": ref, "symbols": [symbol]} for kind, ts, label, ref in out
+             "ref": ref, "symbols": [symbol], **({"failed": failed} if failed else {})}
+            for kind, ts, label, ref, failed in out
             if frm.isoformat() <= _iso(ts)[:10] <= x_to.isoformat()]
 
 
