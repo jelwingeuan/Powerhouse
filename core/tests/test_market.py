@@ -443,6 +443,16 @@ def test_earnings_come_from_each_calendar_that_has_the_name(tmp_path):
     assert {"moomoo_cal", "finnhub_cal"} <= m["sources"].keys()
 
 
+def test_with_only_crypto_names_a_calendar_that_is_in_says_so(tmp_path):
+    feeds(tmp_path, moomoo=(3, 600, "ok"))
+    names(tmp_path, ["BTC-USD"], None)
+    path = tmp_path / moomoo_lists.EARNINGS
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"US": {"ts": NOW.isoformat(), "whole": True, "dates": {}}}))
+    c = chart(analysis.market(tmp_path, NOW), "market.events")
+    assert c["headline"] == "No earnings dates for your names in the next 2 weeks"
+
+
 def test_one_date_a_name_when_finnhub_no_longer_asks_for_it(tmp_path):
     feeds(tmp_path, moomoo=(3, 600, "ok"))
     names(tmp_path, ["BBB"], "AAA")  # AAA left the watchlist, its plan is still open
@@ -450,8 +460,8 @@ def test_one_date_a_name_when_finnhub_no_longer_asks_for_it(tmp_path):
     path = tmp_path / moomoo_lists.EARNINGS
     path.parent.mkdir(parents=True)
 
-    def said(now: datetime, dates: dict) -> tuple:
-        path.write_text(json.dumps({"US": {"ts": (now - timedelta(hours=1)).isoformat(),
+    def said(now: datetime, dates: dict, came: datetime | None = None) -> tuple:
+        path.write_text(json.dumps({"US": {"ts": (came or now - timedelta(hours=1)).isoformat(),
                                            "whole": True, "dates": dates}}))
         m = analysis.market(tmp_path, now)
         c = chart(m, "market.events")
@@ -459,9 +469,13 @@ def test_one_date_a_name_when_finnhub_no_longer_asks_for_it(tmp_path):
                 sorted(k for k in m["sources"] if k.endswith("_cal")), c["headline"][:5])
 
     moved, bbb = ("AAA earnings", "2026-12-07", "moomoo_cal"), "BBB earnings"
-    assert said(NOW, {"AAA": "2026-12-07", "BBB": "2026-12-10"}) == (
-        [moved, (bbb, "2026-12-09", "finnhub_cal")], ["finnhub_cal", "moomoo_cal"], "2 ear")
-    later = NOW + timedelta(days=4)  # Finnhub went quiet: moomoo's answer stands for both
+    kept = [("AAA earnings, after the close", "2026-12-08", "finnhub_cal"),
+            (bbb, "2026-12-09", "finnhub_cal")]
+    assert said(NOW, {"AAA": "2026-12-07", "BBB": "2026-12-10"}) == (kept, ["finnhub_cal"], "2 ear")
+    later = NOW + timedelta(days=4)
+    for dates in ({}, {"AAA": "2026-11-10", "BBB": "2026-11-11"}):  # moomoo's is older than that
+        assert said(later, dates, came=NOW - timedelta(days=20)) == (kept, ["finnhub_cal"], "Stale")
+    # Finnhub went quiet and moomoo answered since: its answer stands for both.
     assert said(later, {"AAA": "2026-12-07", "BBB": "2026-12-10"}) == (
         [moved, (bbb, "2026-12-10", "moomoo_cal")], ["moomoo_cal"], "2 ear")
     assert said(later, {"AAA": "2026-12-07"}) == (  # and what only Finnhub had is shown as old
