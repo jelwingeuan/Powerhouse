@@ -7,6 +7,7 @@ import json
 import math
 import os
 import random
+import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -351,6 +352,7 @@ def test_moomoos_daily_history_fills_the_chart_and_the_tape_only_the_days_it_lac
     folder = tmp_path / moomoo_history.DAILY
     folder.mkdir(parents=True)
     before = analysis.stamp(tmp_path)
+    time.sleep(0.05)  # Windows' file times move in steps of 16 ms
     (folder / "EXMP.json").write_text(json.dumps({"symbol": "EXMP", "ts": NOW.isoformat(), "bars": [
         {"date": d, "open": 10, "high": 11, "low": 7.5, "close": 10.5, "volume": 1,
          "printed": [11, 7.5]}
