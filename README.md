@@ -161,7 +161,9 @@ the sizing rule needs: your account size in US dollars and your risk per idea in
 both are set, a plan stays blocked with "Set 1R in Settings". The app writes them to `rules.yaml`
 the same careful way, and your rules check every live plan again within a minute. A Hong Kong
 plan is sized in Hong Kong dollars, at 7.75 to the US dollar: the strong end of the official
-band, so never more shares than your risk allows. Sizes are single shares, not board lots.
+band, so never more shares than your risk allows. Sizes are single shares, not board lots. The
+optional `desk:` limits in `rules.yaml` are still read as if a Hong Kong plan were priced in US
+dollars, so there they are stricter than you set.
 
 From v1.1.1, every `ph install` creates them if missing, with a short commented example, and
 hands them to you, so the app, and an editor that saves in place (VS Code, nano, vim), can save
