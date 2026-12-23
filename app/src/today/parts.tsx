@@ -7,6 +7,7 @@ import { read } from "../kit/railmath";
 import { Ring } from "../kit/Ring";
 import { MORPH, planName, reduced, spring, useReducedMotion, useVisible } from "../motion";
 import { planSheet } from "../PlanSheet";
+import { settings } from "../Settings";
 import { EodSheet } from "../Sheets";
 import type { Price, Rating, TodayModel } from "../useToday";
 import { quietDay, type Need, type Seen } from "./words";
@@ -99,11 +100,17 @@ export function Source({ of }: { of: Need | Seen }) {
   );
 }
 
-/** What a needs-you row asks for: Acknowledge, Answer… or Open plan. One button, then its error if it fails. */
+/** What a needs-you row asks for: Acknowledge, Answer…, Open Settings or Open plan. One button, then its error if it fails. */
 export function NeedAction({ of, onPlan }: { of: Need; onPlan?: OpenPlan }) {
   const say = sayId(of.id);
   if (of.ack) return <AckButton id={of.id} describedBy={say} />;
   if (of.sheet) return <EodButton n={of} describedBy={say} />;
+  if (of.kind === "gate" && /\bin Settings\b/.test(of.what))
+    return (
+      <Button className="action" aria-describedby={say} onPress={settings.open}>
+        Open Settings
+      </Button>
+    );
   if (of.plan && onPlan)
     return (
       <Button className="action" aria-describedby={say} onPress={(e) => onPlan(of.plan!, e.pointerType === "keyboard")}>

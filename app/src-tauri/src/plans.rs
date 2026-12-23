@@ -18,19 +18,19 @@ use crate::{data_dir, js, main_only, object};
 
 const NAME: &str = "plans.yaml";
 const NOT_A_LIST: &str = "plans.yaml isn't a list of plans. Fix it in a text editor first; nothing was changed";
-const BY_HAND: &str = "plans.yaml is laid out in a way this sheet can't change safely. Edit it in a text editor; nothing was changed";
+pub(crate) const BY_HAND: &str = "plans.yaml is laid out in a way this sheet can't change safely. Edit it in a text editor; nothing was changed";
 
 /// Where a value stands in the text: `from..to`. Two are equal when they say the same.
 #[derive(Debug)]
-struct At {
-    from: usize,
-    to: usize,
-    flow: bool,
-    node: Node,
+pub(crate) struct At {
+    pub(crate) from: usize,
+    pub(crate) to: usize,
+    pub(crate) flow: bool,
+    pub(crate) node: Node,
 }
 
 #[derive(Debug, PartialEq)]
-enum Node {
+pub(crate) enum Node {
     /// Its text, and whether it was plain (null is only null without quotes).
     Text(String, bool),
     List(Vec<At>),
@@ -45,22 +45,22 @@ impl PartialEq for At {
 
 impl At {
     /// A scalar's text; None for null, a list or a map.
-    fn text(&self) -> Option<&str> {
+    pub(crate) fn text(&self) -> Option<&str> {
         match &self.node {
             Node::Text(t, true) if matches!(t.as_str(), "" | "~" | "null" | "Null" | "NULL") => None,
             Node::Text(t, _) => Some(t.trim()),
             _ => None,
         }
     }
-    fn price(&self) -> Option<f64> {
+    pub(crate) fn price(&self) -> Option<f64> {
         self.text()?.parse().ok()
     }
     /// A plan's field and its name; of two with one name the last counts, as in the core.
-    fn pair(&self, key: &str) -> Option<&(At, At)> {
+    pub(crate) fn pair(&self, key: &str) -> Option<&(At, At)> {
         let Node::Map(pairs) = &self.node else { return None };
         pairs.iter().rev().find(|(k, _)| k.text() == Some(key))
     }
-    fn field(&self, key: &str) -> Option<&At> {
+    pub(crate) fn field(&self, key: &str) -> Option<&At> {
         self.pair(key).map(|(_, v)| v)
     }
     fn id(&self) -> Option<&str> {
@@ -69,7 +69,7 @@ impl At {
 }
 
 /// The file as one value; None when it holds only comments, or nothing.
-fn parse(text: &str) -> Result<Option<At>, String> {
+pub(crate) fn parse(text: &str) -> Result<Option<At>, String> {
     // The parser counts characters; the cuts are in bytes.
     let bytes: Vec<usize> = text.char_indices().map(|(i, _)| i).chain([text.len()]).collect();
     let byte = |i: usize| bytes.get(i).copied().unwrap_or(text.len());
@@ -134,7 +134,7 @@ fn line_end(text: &str, i: usize) -> usize {
     text[i..].find('\n').map_or(text.len(), |n| i + text[i..i + n].trim_end_matches('\r').len())
 }
 
-fn newline(text: &str) -> &'static str {
+pub(crate) fn newline(text: &str) -> &'static str {
     if text.contains("\r\n") { "\r\n" } else { "\n" }
 }
 
@@ -298,7 +298,7 @@ fn add(text: &str, id: &str, plan: &Plan) -> Result<String, String> {
 }
 
 /// How many characters stand before `i` on its line.
-fn column(text: &str, i: usize) -> usize {
+pub(crate) fn column(text: &str, i: usize) -> usize {
     text[text[..i].rfind('\n').map_or(0, |n| n + 1)..i].trim_start_matches('\u{feff}').chars().count()
 }
 
@@ -393,7 +393,7 @@ fn next_id<'a>(texts: impl Iterator<Item = &'a str>) -> String {
     format!("P-{}", highest.unwrap_or(0) + 1)
 }
 
-fn read(path: &Path) -> Result<String, String> {
+pub(crate) fn read(path: &Path) -> Result<String, String> {
     match fs::symlink_metadata(path) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(String::new()),
         Ok(m) if !m.is_file() => return Err("plans.yaml is a link or a folder, not a plain file. Nothing was changed".into()),
@@ -411,7 +411,7 @@ fn refused(e: std::io::Error) -> String {
             } else {
                 "sudo /Applications/Powerhouse.app/Contents/MacOS/ph install in Terminal"
             };
-            format!("this user may not change plans.yaml. Run {how} once, which hands the file to you, then save again")
+            format!("this user may not change plans.yaml yet. Press Update service… on Today if it shows, or run {how} once: either hands the file to you. Then save again")
         }
         ErrorKind::NotFound => "Powerhouse's background service isn't set up on this computer yet".into(),
         _ => format!("plans.yaml: {e}"),
@@ -420,10 +420,11 @@ fn refused(e: std::io::Error) -> String {
 
 /// Written into the same file, since only root can add one to its folder. The new text goes over
 /// the old before the length is set, so the file is never empty on the way.
-fn write(path: &Path, kept: &Path, old: &str, new: &str) -> Result<(), String> {
+pub(crate) fn write(path: &Path, kept: &Path, old: &str, new: &str) -> Result<(), String> {
     let mut f = fs::OpenOptions::new().write(true).create(true).truncate(false).open(path).map_err(refused)?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
-    let copy = kept.join(format!("plans-{now}.yaml")); // a few KB each, never deleted
+    let name = path.file_stem().unwrap_or_default().display();
+    let copy = kept.join(format!("{name}-{now}.yaml")); // a few KB each, never deleted
     fs::create_dir_all(kept)
         .and_then(|()| fs::write(&copy, old))
         .map_err(|e| format!("the text before the change couldn't be kept, so nothing was changed: {e}"))?;

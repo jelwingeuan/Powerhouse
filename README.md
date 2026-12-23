@@ -143,8 +143,8 @@ the service, and the new version sets it up fresh; the data is kept either way.
 non-zero with the reason. If `ph install` itself is killed halfway, the next run
 refuses until `<data folder>/rollback` is moved back or deleted.
 
-**Your plans and watchlist.** They are two files in the data folder, `plans.yaml` and
-`watchlist.yaml`: `/Library/Application Support/Powerhouse/` on Mac,
+**Your plans, watchlist and rules.** They are three files in the data folder, `plans.yaml`,
+`watchlist.yaml` and `rules.yaml`: `/Library/Application Support/Powerhouse/` on Mac,
 `%ProgramData%\Powerhouse\` (usually `C:\ProgramData\Powerhouse\`) on Windows. The core
 only reads them. **Write a plan** on Today (beside each name on your watchlist) or in Your
 plans adds one to `plans.yaml`; **Edit…** on a plan changes or removes it. You type every
@@ -154,13 +154,20 @@ are, and first keeps the text as it was in the app's own data folder
 (`~/Library/Application Support/app.powerhouse.personal/plans/` on Mac,
 `%APPDATA%\app.powerhouse.personal\plans\` on Windows). Removing a plan takes its own lines,
 comments on them included; your journal keeps its history. A file that isn't a valid list, or a
-link in its place, is left alone and the sheet says why. You can still edit either file by hand.
+link in its place, is left alone and the sheet says why. You can still edit each file by hand.
+
+**Settings** (⌘, on Mac, Ctrl+, on Windows, and at the foot of the sidebar) holds the two numbers
+the sizing rule needs: your account size in US dollars and your risk per idea in percent. Until
+both are set, a plan stays blocked with "Set 1R in Settings". The app writes them to `rules.yaml`
+the same careful way, and your rules check every live plan again within a minute. A Hong Kong
+plan is sized in Hong Kong dollars, at 7.75 to the US dollar: the strong end of the official
+band, so never more shares than your risk allows. Sizes are single shares, not board lots.
 
 From v1.1.1, every `ph install` creates them if missing, with a short commented example, and
 hands them to you, so the app, and an editor that saves in place (VS Code, nano, vim), can save
 them without sudo or admin rights. On Mac the folder itself stays root's, so an editor that
 saves by replacing the file can't. On Mac they belong to the logged-in user, group admin, mode 664; on Windows
-the installing user gets Modify on just those two files and the service reads them only.
+the installing user gets Modify on just those files and the service reads them only.
 A link in their place is left as it is, with a warning. If you delete `plans.yaml`, the
 next `ph install` puts back the empty example, which closes any plans still open.
 

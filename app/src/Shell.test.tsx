@@ -29,7 +29,7 @@ test("the sidebar lists the ten places in the spec's order, Today first", () => 
   render(<Shell model={model} />);
   const nav = screen.getByRole("navigation", { name: "Sidebar" });
   expect(PLACES.map((p) => p.name)).toEqual(["Today", "Your plans", "Ideas", "Holdings", "Events", "Journal", "Analysis", "Review", "Practice", "Health"]);
-  expect(within(nav).getAllByRole("button").map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual([...PLACES.map((_, i) => `Meta+${(i + 1) % 10}`), null, null]); // then Look and Keys
+  expect(within(nav).getAllByRole("button").map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual([...PLACES.map((_, i) => `Meta+${(i + 1) % 10}`), "Meta+,", null, null]); // then Settings, Look and Keys
   expect(current()).toContain("Today");
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(model.verdict.text); // Today, unchanged
 });
@@ -75,7 +75,7 @@ test("? opens the sheet with every key, in words with no banned verb", async () 
   press("?");
   const sheet = await screen.findByRole("dialog", undefined, { timeout: 5000 }); // a lazy chunk, slow under a full run
   const text = sheet.textContent!;
-  for (const k of ["⌘1–⌘9, ⌘0", "J K", "Hold ⌥", "Tab", "← →", "+ − 0", "Esc", "T", "Look", "?"]) expect(text).toContain(k);
+  for (const k of ["⌘1–⌘9, ⌘0", "⌘,", "J K", "Hold ⌥", "Tab", "← →", "+ − 0", "Esc", "T", "Look", "?"]) expect(text).toContain(k);
   for (const p of PLACES) expect(text).toContain(p.name);
   expect(text).not.toMatch(BANNED);
   fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));

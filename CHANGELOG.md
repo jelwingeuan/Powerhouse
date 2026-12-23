@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   share and the reward to risk. Edit… opens the same sheet, where Remove… asks once. The app
   changes only that plan in `plans.yaml`, keeps your comments and other plans as they are, and
   keeps the earlier text in its own data folder.
+- **Settings** (⌘, or Ctrl+,): your account size and risk per idea, which the sizing rule needs. A
+  plan blocked for want of them has an **Open Settings** button. Before, they could only be set in
+  a `rules.yaml` made by hand with admin rights. A change checks every live plan again within a
+  minute. `ph install` creates the file and hands it to you.
 - **Your watchlist** on Today: each name's last price, its change from the previous close, source
   and age. With no plans yet it fills the place of Closest to trigger.
 - Once moomoo is allowed, Today shows how far the setup is and the one next step, in place of the
@@ -30,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A Hong Kong plan was sized as if its prices were US dollars, about 8 times too few shares. It is
+  now sized in Hong Kong dollars.
 - The approach look's posture chart showed over an open sheet.
 
 ## [1.2.5] - 2026-12-19

@@ -51,6 +51,12 @@ export const planSave = (id: string | null, p: PlanFields) => invoke<string>("pl
 /** Takes a plan out of plans.yaml; the journal keeps its history. */
 export const planRemove = (id: string) => invoke<string>("plan_remove", { id });
 
+/** The account size and risk per idea in rules.yaml, as the file has them (main window only, as the next). */
+export type RiskText = { account?: string; percent?: string };
+export const riskRead = () => invoke<string>("risk_read").then((body) => JSON.parse(body) as RiskText);
+/** Writes both into rules.yaml, or a plain reason with nothing changed. */
+export const riskSave = (account: number, percent: number) => invoke<void>("risk_save", { account, percent });
+
 export const openMain = () => invoke<void>("open_main");
 
 /** Quits the app; the core and phd keep running. */

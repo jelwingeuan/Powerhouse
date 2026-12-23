@@ -7,6 +7,7 @@ import { LOOKS, useLook, type Look } from "./look";
 import { move, PLACE } from "./motion";
 import { Plans } from "./Plans";
 import { PlanSheet } from "./PlanSheet";
+import { settings, SettingsSheet } from "./Settings";
 import { Disclaimer, DISCLAIMER, Ring, ServiceLine, Today } from "./Today";
 import { linkOf, type Link, type TodayModel } from "./useToday";
 import "./shell.css";
@@ -134,6 +135,12 @@ export function Shell({ model, link = linkOf(model) }: { model: TodayModel | nul
         requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
         return;
       }
+      if (mod && !e.altKey && e.key === ",") {
+        e.preventDefault();
+        setDigits(false);
+        settings.open();
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
       if (e.key === "Escape") inspector.close();
       else if (e.key === "?") {
@@ -222,6 +229,11 @@ export function Shell({ model, link = linkOf(model) }: { model: TodayModel | nul
           </div>
         ))}
         <div className="side-foot">
+          <button type="button" className="loc" aria-keyshortcuts={`${windows() ? "Control" : "Meta"}+,`} onClick={settings.open}>
+            <Icon name="settings" />
+            <span className="name">Settings</span>
+            {now === "gauge" && <span className="kd">{mod},</span>}
+          </button>
           <LookSwitch now={now} />
           <button type="button" className="loc" onClick={() => setSheet(true)}>
             <Icon name="keyboard" />
@@ -241,6 +253,7 @@ export function Shell({ model, link = linkOf(model) }: { model: TodayModel | nul
       </div>
       <Inspector />
       <PlanSheet model={model} />
+      <SettingsSheet />
       {sheet && (
         <Suspense>
           <KeySheet mod={mod} onClose={() => setSheet(false)} />
