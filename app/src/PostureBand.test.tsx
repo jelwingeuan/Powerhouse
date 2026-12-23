@@ -15,7 +15,7 @@ const golden = (name: string) => goldens[`./contracts/analysis.posture.${name}.j
 const BANNED = /buy|sell|trade|send|execute|place/i;
 const model = today as unknown as TodayModel;
 
-beforeEach(() => vi.mocked(coreGet).mockReset());
+beforeEach(() => void vi.mocked(coreGet).mockReset()); // void: a returned function runs after the test
 afterEach(() => {
   cleanup();
   selection.clear();
@@ -202,5 +202,27 @@ test("the view is read again when the verdict or as_of changes, at most once a m
   await act(async () => vi.advanceTimersByTimeAsync(600_000)); // nothing changed: no reads
   expect(coreGet).toHaveBeenCalledTimes(3);
   expect(store).not.toHaveBeenCalled();
+  vi.useRealTimers();
+});
+
+test("a failed read is tried again in seconds, and the chart read before stays meanwhile", async () => {
+  vi.useFakeTimers();
+  const read = vi.mocked(coreGet);
+  read.mockReset().mockRejectedValue("core not reachable");
+  const { rerender } = render(<PostureBand today={{ ...model, as_of: "2026-12-01T14:42:00+00:00" }} />);
+  await act(() => vi.advanceTimersByTimeAsync(10));
+  expect(screen.getByText("Waiting for the background service…")).toBeTruthy();
+  read.mockResolvedValue(golden("regular"));
+  // The core is back and says a new as_of at once: still seconds, not the rest of the minute.
+  rerender(<PostureBand today={{ ...model, as_of: "2026-12-01T14:43:00+00:00" }} />);
+  await act(() => vi.advanceTimersByTimeAsync(3100));
+  expect(screen.queryByText("Waiting for the background service…")).toBeNull();
+  expect(read).toHaveBeenCalledTimes(2);
+
+  read.mockRejectedValue("core not reachable");
+  rerender(<PostureBand today={{ ...model, as_of: "2026-12-01T14:44:00+00:00" }} />);
+  await act(() => vi.advanceTimersByTimeAsync(61_000));
+  expect(read.mock.calls.length).toBeGreaterThan(2);
+  expect(screen.queryByText("Waiting for the background service…")).toBeNull();
   vi.useRealTimers();
 });

@@ -4,6 +4,7 @@ import type { Analysis } from "./kit/types";
 import type { TodayModel } from "./useToday";
 
 const MIN_MS = 60_000;
+const RETRY_MS = 3000; // after a failed read, as when the service restarts
 
 export type Posture = { data: Analysis } | { error: string } | null;
 
@@ -13,7 +14,8 @@ export type Posture = { data: Analysis } | { error: string } | null;
  */
 export const usePosture = (today: TodayModel): Posture => useAnalysis("/analysis/posture", `${today.verdict.text}\n${today.as_of}`);
 
-/** Any analysis view, the same way: read again when `key` changes, at most once a minute. */
+/** Any analysis view, the same way: read again when `key` changes, at most once a minute. A failed
+ *  read is tried again soon, and meanwhile what was read before stays. */
 export function useAnalysis(path: string, key: string): Posture {
   const [got, setGot] = useState<Posture>(null);
   const last = useRef(-Infinity);
@@ -26,17 +28,25 @@ export function useAnalysis(path: string, key: string): Posture {
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(
-      () => {
-        last.current = Date.now();
-        coreGet<Analysis>(path).then(
-          (data) => alive.current && setGot({ data }),
-          (e) => alive.current && setGot({ error: String(e) }),
-        );
-      },
-      Math.max(0, last.current + MIN_MS - Date.now()),
-    );
-    return () => clearTimeout(timer);
+    let timer: ReturnType<typeof setTimeout>;
+    let current = true;
+    const read = () => {
+      last.current = Date.now();
+      coreGet<Analysis>(path).then(
+        (data) => alive.current && setGot({ data }),
+        (e) => {
+          if (!alive.current) return;
+          setGot((was) => (was && "data" in was ? was : { error: String(e) }));
+          last.current = Date.now() - MIN_MS + RETRY_MS; // a new key needn't wait out the minute either
+          if (current) timer = setTimeout(read, RETRY_MS);
+        },
+      );
+    };
+    timer = setTimeout(read, Math.max(0, last.current + MIN_MS - Date.now()));
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
   }, [path, key]);
 
   return got;

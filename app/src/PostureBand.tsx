@@ -50,7 +50,7 @@ export function PostureBand({ today }: { today: TodayModel }) {
   return (
     <section className="kit-frame">
       <h2 className="label">{LABEL}</h2>
-      <p className="kit-blank">{got ? `not shown · ${"error" in got ? got.error : "no posture chart"}` : ""}</p>
+      <p className="kit-blank">{!got ? "" : "error" in got && got.error === "core not reachable" ? "Waiting for the background service…" : `not shown · ${"error" in got ? got.error : "no posture chart"}`}</p>
     </section>
   );
 }
