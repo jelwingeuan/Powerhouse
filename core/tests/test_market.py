@@ -15,7 +15,7 @@ import pytest
 
 from powerhouse import analysis
 from powerhouse.clock import NEW_YORK, add_trading_days
-from powerhouse.collectors import monty
+from powerhouse.collectors import monty, moomoo_history, moomoo_lists
 from powerhouse.feeds import load_feeds
 from powerhouse.health import Health
 from powerhouse.journal import Journal
@@ -254,8 +254,7 @@ def test_regular_states_its_findings():
     board, sectors, corr, events = m["charts"]
     assert board["headline"].startswith("Breadth index ")
     assert "distribution day" in board["headline"] and "BTC " in board["headline"]
-    assert board["state"] == "partial"
-    assert board["state_text"] == "Follow-through state: " + analysis.FTD_OFF
+    assert board["state"] == "ok" and board["state_text"] is None
     assert m["sources"]["breadth_csv"]["licence"] == {
         "personal_ok": True, "no_train": True, "purge_on_cancel": False}
     assert m["sources"]["crypto_regime"]["label"] == "computed by Powerhouse from your tape"
@@ -274,7 +273,8 @@ def test_regular_states_its_findings():
         "NVDA earnings, after the close"]
     assert events["markers"][2]["touches"] == {"holdings": [], "plans": ["P-0301"],
                                                "watchlist": ["NVDA"]}
-    assert events["headline"].endswith(analysis.MACRO_OFF)
+    assert events["headline"] == "3 earnings dates in the next 2 weeks, 1 touching your plans"
+    assert events["state"] == "ok" and events["state_text"] == analysis.ONLY_EARNINGS
 
 
 def test_only_the_live_tail_is_flagged_blind_or_stale():
@@ -294,13 +294,13 @@ def test_cold_is_honest():
     m = golden("cold")
     board, sectors, corr, events = m["charts"]
     assert board["state"] == "empty" and board["headline"] == (
-        "Not enough market data yet · breadth CSVs not fetched · crypto regime: too little"
-        " history: 5 of 50 days")
+        "Not enough market data yet · breadth CSVs not fetched · Bitcoin's regime starts after"
+        " 50 days of recording, 5 so far")
     assert m["sources"]["breadth_csv"]["note"] == analysis.NO_CSV
     assert sectors["state"] == "empty" and sectors["headline"].startswith("Sectors: no uptrend")
     assert corr["state"] == "empty" and corr["headline"].startswith("Correlation: fewer than 2")
     assert events["state"] == "empty" and events["headline"] == (
-        "Next 2 weeks: Finnhub is off: no key · " + analysis.MACRO_OFF)
+        "Next 2 weeks: earnings dates come once moomoo OpenD is signed in")
     assert m["sources"]["fmp_eod"]["note"] == (
         "no SPY or QQQ end-of-day bars: they come once moomoo OpenD is signed in")
 
@@ -330,7 +330,7 @@ def test_crypto_regime_rule(tmp_path):
     btc(tmp_path, 49 + 1)  # 49 whole days before today: too little
     s = {x["id"]: x for x in chart(analysis.market(tmp_path, NOW), "market.breadth")["series"]}
     assert s["crypto_regime"]["v"] == [] and s["crypto_regime"]["note"] == (
-        "too little history: 49 of 50 days")
+        "starts after 50 days of recording, 49 so far")
     btc(tmp_path / "b", 60)
     s = {x["id"]: x for x in chart(analysis.market(tmp_path / "b", NOW),
                                    "market.breadth")["series"]}
@@ -358,7 +358,7 @@ def test_crypto_regime_needs_consecutive_days(tmp_path):
     s = {x["id"]: x for x in chart(analysis.market(tmp_path / "a", NOW),
                                    "market.breadth")["series"]}
     assert s["crypto_regime"]["v"] == [] and s["crypto_regime"]["note"] == (
-        "gap in your tape: needs 50 consecutive days")
+        "waits for 50 days in a row, your tape has a gap")
     s = {x["id"]: x for x in chart(analysis.market(tmp_path / "b", NOW),
                                    "market.breadth")["series"]}
     first = date(2026, 12, 1) - timedelta(days=80 - 1 - 62)  # the 50th day after the hole
@@ -387,6 +387,37 @@ def test_correlation_needs_30_shared_sessions(tmp_path):
     got = {(a, b): (v, n) for a, b, v, n in zip(s["a"], s["b"], s["v"], s["n"])}
     assert got["AAA", "BBB"][1] == 30 and got["AAA", "BBB"][0] is not None
     assert got["AAA", "CCC"] == (None, 29) and got["BBB", "CCC"] == (None, 29)
+
+
+def test_moomoo_alone_fills_correlation_and_the_next_two_weeks(tmp_path):
+    """The owner's first day: signed in to moomoo, nothing on the tape, no key."""
+    feeds(tmp_path, moomoo=(3, 600, "ok"))
+    names(tmp_path, ["AAA", "BBB", "HK.00700"], None)
+    first = chart(analysis.market(tmp_path, NOW), "market.events")
+    assert first["headline"] == "Next 2 weeks: the earnings calendar isn't in yet"
+    cal = {"ts": "2026-12-01T09:00:00+00:00", "from": "2026-12-01", "to": "2026-12-31",
+           "whole": True, "undated": []}
+    folder = tmp_path / moomoo_history.DAILY
+    folder.mkdir(parents=True)
+    (tmp_path / moomoo_lists.EARNINGS).write_text(json.dumps({
+        "US": cal | {"dates": {"AAA": "2026-12-09", "BBB": "2026-12-28", "ZZZ": "2026-12-02"}},
+        "HK": cal | {"dates": {"HK.00700": "2026-12-03"}}}))
+    for j, s in enumerate(("AAA", "BBB", "HK.00700")):
+        (folder / f"{s}.json").write_text(json.dumps({"symbol": s, "ts": NOW.isoformat(), "bars": [
+            {"date": d.isoformat(), "open": 9, "high": 12, "low": 8, "volume": 1,
+             "close": round(10 + math.sin(k / 3 + j), 2)} for k, d in enumerate(sessions(70, LAST))
+        ]}))
+    m = analysis.market(tmp_path, NOW)
+    events, corr = chart(m, "market.events"), chart(m, "market.correlation")
+    assert [(e["t"], e["label"], e["ref"]) for e in events["markers"]] == [
+        ("2026-12-03", "HK.00700 earnings", None), ("2026-12-09", "AAA earnings", None)]
+    assert events["markers"][1]["touches"]["watchlist"] == ["AAA"] and events["state"] == "ok"
+    assert m["sources"]["moomoo_cal"]["state"] == "ok" and "finnhub_cal" not in m["sources"]
+    assert corr["state"] == "ok" and min(corr["series"][0]["n"]) >= 55  # Hong Kong's own holidays
+    assert m["sources"]["tape_closes"]["feed"].startswith(analysis.ADJUSTED)
+    board = chart(m, "market.breadth")  # no day of Bitcoin yet: said once, no empty lanes
+    assert "crypto_regime" not in m["sources"]
+    assert board["state_text"].count("50 days of recording") == 1
 
 
 # ---------------------------------------------------------------- the adapter

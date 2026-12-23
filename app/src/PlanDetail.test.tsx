@@ -149,7 +149,7 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
       fireEvent.click(pills[0]);
       const insp = screen.getByLabelText("Inspector");
       expect(insp.querySelector("h2")!.textContent).toBe(m.label);
-      expect(vi.mocked(coreGet)).toHaveBeenCalledWith(`/record/${encodeURIComponent(m.ref)}`);
+      expect(vi.mocked(coreGet)).toHaveBeenCalledWith(`/record/${encodeURIComponent(m.ref!)}`);
       const s = a.sources[m.src];
       // From the view at once: source, as of and licence; then the record itself.
       expect(insp.textContent).toContain(s.label);
@@ -352,7 +352,7 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
     const m = markers.find((m) => m.kind === "halt")!;
     fireEvent.click(screen.getByRole("button", { name: `${m.label}, opens its record in the inspector` }));
     expect(screen.getByLabelText("Inspector").textContent).toContain(a.sources[m.src].label);
-    expect(vi.mocked(coreGet)).toHaveBeenCalledWith(`/record/${encodeURIComponent(m.ref)}`);
+    expect(vi.mocked(coreGet)).toHaveBeenCalledWith(`/record/${encodeURIComponent(m.ref!)}`);
   });
 
   test("your edited levels are read at once, a moved price not: the text to copy never lags", async () => {

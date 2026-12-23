@@ -43,6 +43,7 @@ LISTS_S = 600.0
 RETRY_S = 60.0  # the lists again after OpenD refused them
 EARNINGS_RETRY_S = 3600.0
 HISTORY_S = 60.0
+PAST_NAMES = 30  # watchlist names with past bars; the 35 funds and these leave a third for plans
 KEEP = ("code", "name", "update_time", "last_price", "open_price", "high_price", "low_price",
         "prev_close_price", "volume", "turnover", "suspension", "sec_status")
 LAST = Path("cache") / "moomoo" / "last.json"
@@ -158,8 +159,9 @@ def _history(ctx, data_dir: Path, crypto: set[str], now: datetime) -> None:
     from powerhouse.collectors import moomoo_history  # here, so its trouble stays its own
 
     want = moomoo_quota.wanted(data_dir, crypto, {}, now)
+    watch = [s for s, why, _ in want if why.startswith("watchlist")]
     plans = [s for s, why, _ in want if not why.startswith("watchlist")]
-    moomoo_history.step(ctx, data_dir, now, plans)
+    moomoo_history.step(ctx, data_dir, now, [*plans, *watch[:PAST_NAMES]])
 
 
 async def run(net, tape, health, cfg: dict, stop) -> None:

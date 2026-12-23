@@ -87,7 +87,7 @@ function Board({ a, chart }: { a: Model; chart: Chart }) {
       {!!chart.markers?.length && (
         <ul className="mk-marks">
           {chart.markers.map((m) => (
-            <li key={m.ref + m.t} className="row" data-item tabIndex={-1}>
+            <li key={`${m.ref}${m.t}`} className="row" data-item tabIndex={-1}>
               <Button className="kit-link" onPress={() => openMarker(a, m, chart.x?.kind)} aria-label={`${m.label}, opens its record in the inspector`}>
                 {m.label}
               </Button>
@@ -283,7 +283,7 @@ function Events({ a, chart, onPlan }: { a: Model; chart: Chart; onPlan: (id: str
         const t = m.touches ?? { holdings: [], plans: [], watchlist: [] };
         const none = !t.holdings.length && !t.plans.length && !t.watchlist.length;
         return (
-          <li key={m.ref + m.t} className="row mk-ev" data-item tabIndex={-1} data-ref={m.ref} data-title={m.label}>
+          <li key={m.t + m.label} className="row mk-ev" data-item tabIndex={-1} data-ref={m.ref ?? undefined} data-title={m.label}>
             <span className="mk-when meta">{when(m.t, chart.x?.kind, a.tz)}</span>
             <span className="mk-what">
               <Button className="kit-link" onPress={() => openMarker(a, m, chart.x?.kind)} aria-label={`${m.label}, opens its record in the inspector`}>

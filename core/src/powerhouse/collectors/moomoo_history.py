@@ -1,7 +1,7 @@
 """moomoo daily bars for the posture skills and the owner's plans, from their own OpenD: no key.
 
 step() is called by the moomoo collector at most once a minute and asks OpenD for the daily
-bars (forward adjusted) of up to PER_STEP of SYMBOLS, SPY and QQQ first, then the plans', into
+bars (forward adjusted) of up to PER_STEP of SYMBOLS, SPY and QQQ first, then the owner's, into
 cache/moomoo/daily/<SYMBOL>.json: {symbol, ts, bars: [{date, open, high, low, close, volume}]},
 oldest first and only closed sessions. A stored symbol is asked again once a session, SETTLE
 after its market's close, from its last stored day on; only when that day's close came back changed
@@ -134,10 +134,10 @@ def _update(ctx, data: Path, symbol: str, day: date, now: datetime) -> bool:
     return not have or bars[-1]["date"] > have[-1]["date"]
 
 
-def step(ctx, data_dir: Path, now: datetime, plans=()) -> bool:
-    """A few due symbols' bars from OpenD, plans being the open plans' symbols; True when a new
-    daily bar set was stored."""
-    data, names = Path(data_dir), tuple(dict.fromkeys((*SYMBOLS, *plans)))
+def step(ctx, data_dir: Path, now: datetime, own=()) -> bool:
+    """A few due symbols' bars from OpenD, own being the owner's names, plans first; True when a
+    new daily bar set was stored."""
+    data, names = Path(data_dir), tuple(dict.fromkeys((*SYMBOLS, *own)))
     due = []
     for s in names:
         doc = read(data, s)

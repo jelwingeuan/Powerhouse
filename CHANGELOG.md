@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A plan's chart has a year of daily history as soon as you write the plan, from your moomoo.
   Before, it only had the days since Powerhouse was installed. Each new name uses one of the 100
   history names moomoo allows in 7 days.
+- **Market fills in from moomoo**: the correlation of your names from their daily history, and
+  the next 2 weeks of earnings dates from moomoo's calendar. Neither needs a Finnhub key or 30 days
+  of recording any more. The follow-through line, which was never built, is gone.
 
 ### Fixed
 

@@ -89,24 +89,6 @@
       "expires": null,
       "note": "BTC's close against its 50-day mean, and its 20-day realised volatility a year against 60%"
     },
-    "ftd": {
-      "label": "follow-through state",
-      "feed": "not built",
-      "as_of": null,
-      "received": null,
-      "age": null,
-      "limit": null,
-      "ring": 1.0,
-      "state": "no data",
-      "since": null,
-      "licence": {
-        "personal_ok": true,
-        "no_train": false,
-        "purge_on_cancel": false
-      },
-      "expires": null,
-      "note": "not built: needs your OK to compute in the core"
-    },
     "tape_closes": {
       "label": "your tape",
       "feed": "your tape, last print per session (crypto: per UTC day)",
@@ -125,8 +107,8 @@
       "expires": null,
       "note": "a pair needs 30 shared sessions; nothing is estimated"
     },
-    "finnhub_cal": {
-      "label": "Finnhub",
+    "moomoo_cal": {
+      "label": "moomoo",
       "feed": "earnings calendar, 30 days ahead",
       "as_of": null,
       "received": null,
@@ -141,14 +123,14 @@
         "purge_on_cancel": true
       },
       "expires": null,
-      "note": "Finnhub is off: no key"
+      "note": "earnings dates come once moomoo OpenD is signed in"
     }
   },
   "charts": [
     {
       "id": "market.breadth",
       "title": "Breadth and regime",
-      "headline": "Not enough market data yet · breadth CSVs not fetched · crypto regime: too little history: 5 of 50 days",
+      "headline": "Not enough market data yet · breadth CSVs not fetched · Bitcoin's regime starts after 50 days of recording, 5 so far",
       "kind": "lanes",
       "x": {
         "kind": "day",
@@ -156,7 +138,7 @@
         "to": "2026-12-01"
       },
       "state": "empty",
-      "state_text": "Breadth index, 8-day: no CSV fetched yet · Uptrend ratio, all stocks: no CSV fetched yet · Distribution days, SPY (25 sessions): no SPY end-of-day bars · Distribution days, QQQ (25 sessions): no QQQ end-of-day bars · Follow-through state: not built: needs your OK to compute in the core · Crypto regime, computed by Powerhouse from your tape: too little history: 5 of 50 days · BTC against its 50-day mean: too little history: 5 of 50 days · BTC 20-day realised volatility, a year: too little history: 5 of 50 days",
+      "state_text": "Breadth index, 8-day: no CSV fetched yet · Uptrend ratio, all stocks: no CSV fetched yet · Distribution days, SPY (25 sessions): no SPY end-of-day bars · Distribution days, QQQ (25 sessions): no QQQ end-of-day bars · Bitcoin's regime starts after 50 days of recording, 5 so far",
       "n": 0,
       "series": [
         {
@@ -216,18 +198,6 @@
           "note": "no QQQ end-of-day bars"
         },
         {
-          "id": "ftd",
-          "label": "Follow-through state",
-          "mark": "state",
-          "src": "ftd",
-          "t": [],
-          "v": [],
-          "asof": [],
-          "srcs": null,
-          "flag": null,
-          "note": "not built: needs your OK to compute in the core"
-        },
-        {
           "id": "crypto_regime",
           "label": "Crypto regime, computed by Powerhouse from your tape",
           "mark": "state",
@@ -237,7 +207,7 @@
           "asof": [],
           "srcs": null,
           "flag": null,
-          "note": "too little history: 5 of 50 days"
+          "note": "starts after 50 days of recording, 5 so far"
         },
         {
           "id": "btc_vs_mean",
@@ -251,7 +221,7 @@
           "asof": [],
           "srcs": null,
           "flag": null,
-          "note": "too little history: 5 of 50 days"
+          "note": "starts after 50 days of recording, 5 so far"
         },
         {
           "id": "btc_vol",
@@ -265,7 +235,7 @@
           "asof": [],
           "srcs": null,
           "flag": null,
-          "note": "too little history: 5 of 50 days"
+          "note": "starts after 50 days of recording, 5 so far"
         }
       ],
       "markers": [],
@@ -322,7 +292,7 @@
         "values": []
       },
       "state": "empty",
-      "state_text": "plan symbols and watchlist names, daily closes from your tape",
+      "state_text": "plan symbols and watchlist names, daily closes",
       "n": 0,
       "series": [
         {
@@ -350,7 +320,7 @@
     {
       "id": "market.events",
       "title": "Next 2 weeks",
-      "headline": "Next 2 weeks: Finnhub is off: no key · macro calendar not connected yet",
+      "headline": "Next 2 weeks: earnings dates come once moomoo OpenD is signed in",
       "kind": "timeline",
       "x": {
         "kind": "day",
@@ -358,7 +328,7 @@
         "to": "2026-12-15"
       },
       "state": "empty",
-      "state_text": "Finnhub is off: no key · macro calendar not connected yet",
+      "state_text": "earnings dates come once moomoo OpenD is signed in",
       "n": 0,
       "series": [],
       "markers": [],

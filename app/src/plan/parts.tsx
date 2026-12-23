@@ -379,7 +379,7 @@ export function Pills({ c, right }: { c: PlanChart; right: number }) {
     return [];
   });
   const rows = Math.max(1, ...placed.map((p) => p.row + 1));
-  const key = (ms: Marker[]) => ms.map((m) => m.ref + m.t).join();
+  const key = (ms: Marker[]) => ms.map((m) => `${m.ref}${m.t}`).join();
   return (
     <div ref={c.box} className="plan-pills" style={{ marginRight: right, height: 8 + 24 * rows }}>
       {placed.map(({ ms, at, row }) => (
@@ -406,7 +406,7 @@ export function MarkerList({ a, markers }: { a: Analysis; markers: Marker[] }) {
   return (
     <ul>
       {markers.map((m) => (
-        <li key={m.ref + m.t} className="row" data-item tabIndex={-1}>
+        <li key={`${m.ref}${m.t}`} className="row" data-item tabIndex={-1}>
           <Button className="kit-link" onPress={() => openMarker(a, m)} aria-label={`${m.label}, opens its record in the inspector`}>
             {m.label}
           </Button>

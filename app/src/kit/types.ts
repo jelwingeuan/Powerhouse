@@ -71,7 +71,8 @@ export type Marker = {
   to?: string;
   src: string;
   asof: When;
-  ref: string;
+  /** null: from moomoo's calendar, which has no record of its own to open. */
+  ref: string | null;
   symbols: string[];
   /** An event's reach into your names (the market view's timeline). Plans are plan ids. */
   touches?: { holdings: string[]; plans: string[]; watchlist: string[] };
