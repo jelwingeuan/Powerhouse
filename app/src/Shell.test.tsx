@@ -34,13 +34,13 @@ test("the sidebar lists the ten places in the spec's order, Today first", () => 
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(model.verdict.text); // Today, unchanged
 });
 
-test("⌘1–9 and ⌘0 go to each place; the ones not built yet say so, with no data", () => {
+test("⌘1–9 and ⌘0 go to each place; each says what it is, with the disclaimer", () => {
   render(<Shell model={model} />);
   PLACES.forEach((p, i) => {
     press(String((i + 1) % 10), { metaKey: true });
     expect(current()).toContain(p.name);
-    if (i > 1 && !["Analysis", "Journal", "Practice"].includes(p.name)) {
-      expect(screen.getByText("Coming in a later step.")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/later step/i);
+    if (["Ideas", "Holdings", "Events", "Review"].includes(p.name)) {
       expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(p.name);
       expect(screen.getByText("Analysis and education, not financial advice.")).toBeTruthy();
     }
@@ -49,6 +49,19 @@ test("⌘1–9 and ⌘0 go to each place; the ones not built yet say so, with no
   expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(`Your plans ${model.closest.length}`);
   press("1", { ctrlKey: true }); // Ctrl is Windows' key, not the Mac's
   expect(current()).toContain("Your plans");
+});
+
+test.each([
+  ["3", "Powerhouse doesn't look for ideas yet.", "Open Today", "Today"],
+  ["4", "Powerhouse doesn't read your holdings yet.", "Open Your plans", "Your plans"],
+  ["8", "Powerhouse doesn't write a review yet.", "Open Analysis", "Analysis"],
+])("⌘%s has no data yet: it says so, and a button goes to what does its job today", (key, says, button, to) => {
+  render(<Shell model={model} />);
+  press(key, { metaKey: true });
+  expect(screen.getByText(says)).toBeTruthy();
+  expect(document.querySelector("main")!.textContent).not.toMatch(BANNED);
+  fireEvent.click(screen.getByRole("button", { name: button }));
+  expect(current()).toContain(to);
 });
 
 test("on Windows it is Ctrl+1–9 and holding Ctrl shows the digits", () => {

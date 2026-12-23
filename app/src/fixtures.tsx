@@ -3,7 +3,7 @@
  * ./contracts, never live data or a real core (UI spec ruling 13); used for the README
  * screenshots. Not a Vite build input, so it never ships.
  *
- * ?at=<1-10> opens a sidebar place as ⌘1–9, ⌘0 do; with at=2 the row whose symbol matches the
+ * ?at=<1-9, 0 or 10> opens a sidebar place as ⌘1–9, ⌘0 do; with at=2 the row whose symbol matches the
  * plan fixture opens in Plan detail; ?tab=Me opens Analysis › Me; ?look=gauge|approach is the look.
  * ?day=first|starting is the first day, set up or still setting up. ?write=<symbol> opens Write a
  * plan with levels made up here. ?link=starting|held|out is a core that never answers, or goes away.
@@ -11,16 +11,21 @@
  * ?last=58640 moves its last close, past the stop or the target or into the zone; ?gate=1 blocks it;
  * ?gone=1 takes it off today's closest once it is open, so its price is the last on your record;
  * ?plan=none stays on the list.
+ * ?health=loggedout|starved|cold is Health in that state; ?events adds made-up events to today's.
+ * ?press=<name>, as often as needed, presses the buttons whose names start so, in turn: a sheet, a
+ * practice replay (press=Resume), the Keys. ?row=<n> focuses a list's nth row, so its record opens.
+ * ?state=blind|cold|quiet|scored|stale is Analysis, both tabs, on that golden where there is one.
  */
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { fmt, when } from "./kit/format";
 import cold from "./contracts/health.cold.json";
+import loggedout from "./contracts/health.loggedout.json";
 import health from "./contracts/health.regular.json";
-import market from "./contracts/analysis.market.regular.json";
-import me from "./contracts/analysis.me.regular.json";
+import starved from "./contracts/health.starved.json";
 import postureCold from "./contracts/analysis.posture.cold.json";
 import posturePast from "./contracts/analysis.posture.past.json";
 import posture from "./contracts/analysis.posture.regular.json";
+import replay from "./contracts/practice.replay.json";
 import practice from "./contracts/practice.sessions.json";
 import timemachine from "./contracts/analysis.timemachine.regular.json";
 import first from "./contracts/today.firstday.json";
@@ -41,10 +46,57 @@ const plan = planFixture(q.get("plan") ?? "regular", Number(q.get("last")));
 const link = q.get("link");
 let up = link !== "starting"; // false: the core doesn't answer
 
+/** GET /journal, made up: every kind the core lists, in its words. */
+const journal = {
+  as_of: today.as_of,
+  entries: [
+    ["plan:P-14@1", "plan", "TSLA · P-14 · plan written", "plans.yaml", "35m"],
+    ["event:31", "copy", "NVDA · P-12 · plan text copied", "you, in the app", "41m"],
+    ["eod:22", "end of day", "Mon 30 Nov · How did you feel? Focused", "you, in the app", "17h"],
+    ["eod:21", "end of day", "Mon 30 Nov · Why? The range held twice, so I waited for the third test before I did anything.", "you, in the app", "17h"],
+    ["eod:20", "end of day", "Mon 30 Nov · did you enter AAPL? As planned", "you, in the app", "17h"],
+    ["excursion:9", "MAE/MFE", "AAPL · P-9 · closed · MAE −0.40R · MFE +1.80R", "tape: finnhub", "18h"],
+    ["fill:18", "fill", "AAPL · P-9 · exit 40 at 193.80 · Mon 30 Nov 15:12 ET · fees 1.00", "you, in the app", "18h"],
+    ["fill:17", "correction", "AAPL · P-9 · entry 40 at 190.45 · Mon 30 Nov 10:08 ET · fees 1.00 · corrects fill:16", "you, in the app", "23h"],
+    ["fill:16", "fill", "AAPL · P-9 · entry 40 at 190.54 · Mon 30 Nov 10:08 ET · fees 1.00", "you, via Telegram", "23h"],
+    ["plan:P-12@2", "plan", "NVDA · P-12 · plan edited, version 2", "plans.yaml", "3d"],
+    ["event:28", "skip", "MSFT · P-8 · skipped: earnings too close", "you, via Telegram", "3d"],
+    ["plan:P-12@1", "plan", "NVDA · P-12 · plan written", "plans.yaml", "4d"],
+    ["plan:P-11@1", "plan", "BTC-USD · P-11 · plan written", "plans.yaml", "4d"],
+  ].map(([ref, kind, text, source, age]) => ({ ref, kind, text, source, age })),
+};
+/** GET /record/<ref>, made up: a fill as the journal keeps it. */
+const record = {
+  ref: "fill:18", source: "your journal", feed: "journal", as_of: "2026-11-30T20:12:00+00:00", received_ts: "2026-11-30T20:14:31+00:00",
+  licence: { personal_ok: true, no_train: false, purge_on_cancel: false }, sha256: "9a1e5f2c7b40d8e36c12", note: null,
+  payload: { plan_id: "P-9", kind: "exit", qty: 40, price: 193.8, fees: 1 },
+};
+if (q.has("events")) today.events = [{ at: "08:30", text: "US payrolls" }, { at: "14:00", text: "Fed minutes" }];
+/** GET /replay/<sym>/<day>?until=: the golden's first bars, then a made-up walk to the clock that's asked for. */
+const replayTo = (path: string) => {
+  const [h, m] = (new URLSearchParams(path.split("?")[1]).get("until") ?? "09:30").split(":").map(Number);
+  const open = Date.parse(replay.open);
+  const bars = Array.from({ length: (h * 60 + m - 570) / 5 }, (_, i) => {
+    const c = (k: number) => 102.9 + 4 * Math.sin((k - 5) / 9) + 0.6 * Math.sin((k - 5) * 1.7);
+    const [o, cl] = [c(i - 1), c(i)];
+    const at = (k: number) => new Date(open + k * 300_000).toISOString();
+    return replay.bars[i] ?? { ...replay.bars[5], start: at(i), asof: at(i + 1), o, c: cl, h: Math.max(o, cl) + 0.3, l: Math.min(o, cl) - 0.3 };
+  });
+  return { ...replay, bars, until: new Date(open + bars.length * 300_000).toISOString(), time: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`, opening_range: bars.length > 2 ? replay.opening_range : null };
+};
+const healths: Record<string, unknown> = { cold, loggedout, starved };
+
+const goldens = import.meta.glob("./contracts/analysis.{market,me}.*.json", { eager: true, import: "default" });
+const golden = (view: string) => goldens[`./contracts/analysis.${view}.${q.get("state")}.json`] ?? goldens[`./contracts/analysis.${view}.regular.json`];
+
 const GET: [RegExp, unknown][] = [
-  [/^\/analysis\/health$/, day === "starting" ? cold : health],
-  [/^\/analysis\/market$/, market],
-  [/^\/analysis\/me$/, me],
+  [/^\/analysis\/health$/, healths[q.get("health") ?? (day === "starting" ? "cold" : "")] ?? health],
+  [/^\/journal$/, journal],
+  [/^\/record\//, record],
+  [/^\/replay\/[^/]+$/, { symbol: replay.symbol, days: ["2026-11-25", "2026-11-27", "2026-11-30"] }],
+  [/^\/replay\//, replayTo],
+  [/^\/analysis\/market$/, golden("market")],
+  [/^\/analysis\/me$/, golden("me")],
   [/^\/analysis\/posture$/, day === "first" ? posturePast : day === "starting" ? postureCold : posture],
   [/^\/analysis\/plan\//, plan],
   [/^\/analysis\/timemachine\//, timemachine],
@@ -58,7 +110,7 @@ mockIPC(
     if (cmd === "core_get") {
       const path = (args as { path: string }).path;
       const hit = GET.find(([re]) => re.test(path));
-      return hit ? JSON.stringify(hit[1]) : Promise.reject("no fixture for " + path);
+      return hit ? JSON.stringify(typeof hit[1] === "function" ? hit[1](path) : hit[1]) : Promise.reject("no fixture for " + path);
     }
     return Promise.reject("fixtures only");
   },
@@ -136,7 +188,7 @@ const until = (find: () => HTMLElement | null | undefined, then: (el: HTMLElemen
   if (el) then(el);
   else if (tries) setTimeout(() => until(find, then, tries - 1), 50);
 };
-if (place >= 1 && place <= 10)
+if (q.has("at") && place >= 0 && place <= 10)
   until(
     () => document.querySelector<HTMLElement>(".sidebar"),
     () => setTimeout(() => {
@@ -154,6 +206,14 @@ if (place >= 1 && place <= 10)
       if (q.get("tab")) until(() => document.getElementById(`an-tab-${q.get("tab")}`), (b) => b.click());
     }, 100),
   );
+
+// One at a time, each once the one before has shown its button.
+const byName = (name: string) => [...document.querySelectorAll<HTMLElement>("button")].reverse().find((b) => (b.getAttribute("aria-label") ?? b.textContent)!.startsWith(name));
+const press = ([name, ...rest]: string[]) => name && until(() => byName(name), (b) => (b.click(), setTimeout(() => press(rest), 100)));
+setTimeout(() => {
+  press(q.getAll("press"));
+  if (q.has("row")) until(() => document.querySelectorAll<HTMLElement>(".content [data-item]")[Number(q.get("row")) - 1], (el) => el.focus());
+}, 600);
 
 const write = q.get("write");
 if (write) {

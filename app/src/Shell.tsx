@@ -1,4 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, ViewTransition, type FocusEvent, type ReactNode } from "react";
+import { Button } from "react-aria-components";
+import { Events } from "./Events";
+import { Health } from "./Health";
 import { inspector, useInspected } from "./inspect";
 import { Inspector } from "./Inspector";
 import { Journal } from "./Journal";
@@ -39,12 +42,28 @@ const digit = (i: number) => (i + 1) % 10;
 export const windows = () => document.documentElement.dataset.os === "windows";
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input, textarea, select, [contenteditable], [role=menu]");
 
-function Later({ name }: { name: string }) {
+/** The places the core has no data for yet: that, in one line, and what does its job today, a press away. */
+const LATER: Record<string, { not: string; use: string; at: number }> = {
+  Ideas: { not: "Powerhouse doesn't look for ideas yet.", use: "Your watchlist on Today has the names you follow, with their last prices. A plan starts from any of them.", at: 0 },
+  Holdings: { not: "Powerhouse doesn't read your holdings yet.", use: "Your plans show how far each price is from your entry, stop and target, and keep the fills you record.", at: 1 },
+  Review: { not: "Powerhouse doesn't write a review yet.", use: "Analysis has a Me tab: how your plans turned out in R, by setup, and how often your calls held.", at: 6 },
+};
+
+function Later({ name, onGo }: { name: string; onGo: (at: number, keyboard: boolean) => void }) {
+  const { not, use, at } = LATER[name];
   return (
-    <main className="later">
-      <h1 className="section-title">{name}</h1>
-      <p className="kit-blank">Coming in a later step.</p>
-      <Disclaimer />
+    <main className="page">
+      <header className="top">
+        <h1 className="section-title">{name}</h1>
+        <p className="big">{not}</p>
+        <p className="lead">{use}</p>
+        <Button className="action primary" onPress={(e) => onGo(at, e.pointerType === "keyboard")}>
+          {`Open ${PLACES[at].name}`}
+        </Button>
+      </header>
+      <div className="board">
+        <Disclaimer />
+      </div>
     </main>
   );
 }
@@ -185,20 +204,32 @@ export function Shell({ model, link = linkOf(model) }: { model: TodayModel | nul
         <Plans key={plan ?? ""} model={model} initial={plan} />
       </>
     );
-  else if (at === 5) body = <Journal asOf={model?.as_of ?? ""} />;
   else if (at === 6)
     body = (
       <Suspense fallback={<p className="meta pad">Reading the market view…</p>}>
         <Analysis asOf={model?.as_of ?? ""} onPlan={openPlan} />
       </Suspense>
     );
-  else if (place === "Practice")
+  else
     body = (
-      <Suspense fallback={<p className="meta pad">Reading your practice sessions…</p>}>
-        <Practice />
-      </Suspense>
+      <>
+        {/* Only whether the service answers: what a feed is up to is Today's and Health's to say. */}
+        <ServiceLine model={model && { ...model, banner: null }} link={link} />
+        {place === "Events" ? (
+          <Events model={model} onPlan={openPlan} />
+        ) : place === "Journal" ? (
+          <Journal asOf={model?.as_of ?? ""} />
+        ) : place === "Health" ? (
+          <Health model={model} />
+        ) : place === "Practice" ? (
+          <Suspense fallback={<p className="meta pad">Reading your practice sessions…</p>}>
+            <Practice />
+          </Suspense>
+        ) : (
+          <Later name={place} onGo={setAt} />
+        )}
+      </>
     );
-  else body = <Later name={place} />;
 
   return (
     <div className={`shell${digits ? " digits" : ""}${inspecting ? " inspecting" : ""}${held ? " held" : ""}`}>

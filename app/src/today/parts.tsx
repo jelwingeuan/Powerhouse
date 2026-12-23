@@ -496,7 +496,7 @@ function EodButton({ n, describedBy }: { n: TodayModel["needs_you"][number]; des
   );
 }
 
-/* The flyout's and Your plans' rows, until they move to kit/Rail. */
+/* Your plans' rows, until they move to kit/Rail. */
 
 const along = (x: number) => `${Math.min(1, Math.max(0, x)) * 100}%`;
 
@@ -531,21 +531,6 @@ function Quote({ symbol, price }: { symbol: string; price: Price }) {
       <Ring fill={price.ring} blind={price.blind} />
       <span className={`meta age${live && price.ring > 0.5 ? " ageing" : ""}`}>{price.blind ? "" : price.age}</span>
     </Group>
-  );
-}
-
-/** The flyout's P0: always an open alert, so only Acknowledge. */
-export function AlertRow({ n }: { n: TodayModel["needs_you"][number] }) {
-  const tid = useId(); // names which alert its Acknowledge clears
-  return (
-    <li className="row alert" data-item tabIndex={-1}>
-      <span className="glyph critical" role="img" aria-label="P0">
-        {n.glyph}
-      </span>
-      <span className="text" id={tid}>{n.text}</span>
-      <span className="meta">{`${n.source} · ${n.age} · ${n.row}`}</span>
-      <AckButton id={n.id} describedBy={tid} />
-    </li>
   );
 }
 

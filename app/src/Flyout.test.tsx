@@ -30,18 +30,18 @@ describe.each(Object.keys(goldens))("%s", (path) => {
       expect(screen.getByText(f.p0.text)).toBeTruthy();
       expect(screen.getByRole("button", { name: "Acknowledge" })).toBeTruthy();
     } else expect(screen.queryByRole("button", { name: "Acknowledge" })).toBeNull();
-    expect(screen.getByText(`Since you last looked · ${f.since}`)).toBeTruthy();
+    const said = Object.fromEntries([...container.querySelectorAll("dt")].map((t) => [t.textContent, t.nextElementSibling!.textContent]));
+    expect(said).toEqual({ "Since you last looked": `${f.since}`, Next: f.next_event ? `${f.next_event.text}, ${f.next_event.at}` : "None" });
     expect(f.closest.length).toBeLessThanOrEqual(2);
     expect([...container.querySelectorAll(".ticker")].map((t) => t.textContent)).toEqual(
       f.closest.map((p) => p.symbol),
     );
-    const next = f.next_event ? `${f.next_event.text} · ${f.next_event.at}` : "none";
-    expect(screen.getByText(`Next · ${next}`)).toBeTruthy();
+    expect(screen.queryAllByRole("img", { name: /Stop .*(target|no target set)/ })).toHaveLength(f.closest.length); // each with the small rail
     expect(screen.getByText("AI off")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /AI|Ask/ })).toBeNull();
     for (const name of ["Open Powerhouse", "Full Stop", "Quit"]) expect(screen.getByRole("button", { name })).toBeTruthy();
-    const said = [container.textContent, ...[...container.querySelectorAll("[aria-label]")].map((el) => el.getAttribute("aria-label"))];
-    expect(said.join("\n")).not.toMatch(BANNED);
+    const words = [container.textContent, ...[...container.querySelectorAll("[aria-label]")].map((el) => el.getAttribute("aria-label"))];
+    expect(words.join("\n")).not.toMatch(BANNED);
     expect(container.textContent).not.toContain("not financial advice"); // a status-only surface
   });
 });

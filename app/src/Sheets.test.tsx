@@ -249,21 +249,27 @@ describe("Plan detail's actions", () => {
 });
 
 describe("the Journal place", () => {
-  test("lists entries with source and age, each opening its record", async () => {
+  test("lists entries by day with source and age, each opening its record, all or one kind", async () => {
     vi.mocked(coreGet).mockResolvedValueOnce({
       entries: [
-        { ref: "J-12", kind: "fill", text: "NVDA entry 120 at 141.50", source: "app", age: "2h" },
-        { ref: "J-11", kind: "answer", text: "Did you enter NVDA? No", source: "telegram", age: "1d" },
+        { ref: "fill:12", kind: "fill", text: "NVDA · P-12 · entry 120 at 141.50 · fees 1.00", source: "you, in the app", age: "2h" },
+        { ref: "eod:11", kind: "end of day", text: "Mon 7 Dec · Why? Slow · then fast", source: "you, via Telegram", age: "1d" },
+        { ref: "event:3", kind: "skip", text: "MSFT · P-8 · skipped: earnings", source: "you, in the app", age: "3d" },
       ],
     });
     const { container } = render(<Journal asOf="2026-12-08T21:00:00+00:00" />);
-    await waitFor(() => expect(container.querySelectorAll("li")).toHaveLength(2));
+    await waitFor(() => expect(container.querySelectorAll("li")).toHaveLength(3));
     expect(coreGet).toHaveBeenCalledWith("/journal");
     const first = container.querySelector("li")!;
-    expect(first.getAttribute("data-ref")).toBe("J-12");
-    expect(first.textContent).toContain("app · 2h · J-12");
+    expect(first.getAttribute("data-ref")).toBe("fill:12");
+    expect([...first.children].map((c) => c.textContent)).toEqual(["Fill", "NVDA", "Entry 120 at 141.50, fees 1.00", "P-12", "you, in the app 2h", "fill:12"]);
+    expect([...container.querySelectorAll("li")][1].querySelector("p")!.textContent).toBe("Why? Slow · then fast"); // your own words, as typed
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Last 24 hours", "1 day ago", "3 days ago"]);
     expect(said(container)).not.toMatch(BANNED);
     expect(screen.getByText("Analysis and education, not financial advice.")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Skip"));
+    expect([...container.querySelectorAll("li")].map((l) => l.dataset.ref)).toEqual(["event:3"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["3 days ago"]);
   });
 
   test("a failed read says why", async () => {

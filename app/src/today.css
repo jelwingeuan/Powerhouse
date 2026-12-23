@@ -74,8 +74,7 @@ section { margin-top: 32px; }
 .side { min-width: 6ch; }
 .time { min-width: 5ch; }
 /* One width for every leading mark, so the words after it start on one line. */
-.glyph, .unread { flex: 0 0 14px; text-align: center; }
-.glyph.critical { color: var(--critical); }
+.unread { flex: 0 0 14px; text-align: center; }
 .quiet, .disclaimer { margin-top: 24px; }
 /* The quiet-day drawing sits beside the line, never behind it. */
 .quiet { display: flex; align-items: center; gap: 16px; }
@@ -104,7 +103,7 @@ section { margin-top: 32px; }
 
 /* Stale and blind: a hatched blank, never a frozen number. While the core is away (.held), the
    last numbers are hatched too: they are not live. */
-.hatch, .num.blank, .held :is(.watch .price, .quote .num, .price-rail .flag b, .plan-labels .last .pv) {
+.hatch, .num.blank, .held :is(.watch .price, .quote .num, .row.plan > b, .price-rail .flag b, .plan-labels .last .pv) {
   background: repeating-linear-gradient(45deg, var(--hatch) 0 1px, transparent 1px 4px);
 }
 .banner { margin: 0 calc(0px - var(--pad, 20px)); padding: 4px var(--pad, 20px); }
@@ -124,7 +123,7 @@ section { margin-top: 32px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (forced-colors: active) {
   .mode { color: CanvasText; border: 1px solid CanvasText; } /* --content is a system colour there, so it isn't forced */
-  .hatch, .num.blank, .held :is(.watch .price, .quote .num, .price-rail .flag b, .plan-labels .last .pv) { border: 1px solid CanvasText; }
+  .hatch, .num.blank, .held :is(.watch .price, .quote .num, .row.plan > b, .price-rail .flag b, .plan-labels .last .pv) { border: 1px solid CanvasText; }
   .rail { border-color: CanvasText; background: linear-gradient(CanvasText, CanvasText) center / 100% 1px no-repeat; }
   .rail .band { border: 1px solid CanvasText; background: Canvas; }
   .rail .dot { background: Highlight; forced-color-adjust: none; }
@@ -164,27 +163,37 @@ section { margin-top: 32px; }
 
 /* The menu-bar panel and tray flyout: 320 wide, rows like a menu. The window is a fixed
    size, so the actions stay in view and only the status block scrolls. */
-.flyout { box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; padding: 8px 12px; }
-.flyout > * + * { border-top: 1px solid var(--hairline); }
-.flyout h1 { font-size: var(--body); font-weight: 600; margin: 0; }
-.flyout .banner { margin: 0 -12px; padding: 4px 12px; }
-.flyout .reconnecting { position: static; transform: none; padding: 4px 0; border-radius: 0; box-shadow: none; }
-.flyout .starting { padding: 8px 0; }
-.flyout > :is(.banner, .starting) { flex: none; }
+.flyout { --icon: 16px; box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 8px; line-height: 20px; }
+.flyout > * { flex: none; }
+.flyout header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.flyout h1 { margin: 0; font-size: var(--t-symbol); font-weight: 600; letter-spacing: -0.005em; }
+.flyout header p { display: flex; gap: 8px; color: var(--ink-2); white-space: nowrap; }
+.flyout .banner { margin: -12px -16px 0; padding: 8px 16px; }
+.flyout .reconnecting { position: static; transform: none; padding: 0; border-radius: 0; box-shadow: none; }
+.flyout .starting { padding: 0; }
 .flyout .starting .big, .flyout .outage [role="alert"] { font-size: var(--t-symbol); line-height: 22px; letter-spacing: 0; }
-.flyout .row.alert, .flyout .row.plan { flex-wrap: wrap; gap: 0 6px; }
-/* The P0: its words on one line, then source, age and row beside Acknowledge. */
-.flyout .row.alert .text { flex-basis: calc(100% - 2em); }
-.flyout .row.alert .meta { margin-left: 1.5em; margin-right: auto; }
-.flyout .side, .flyout .quote .meta:not(.age) { display: none; }
-/* The ticker takes what the rail leaves, so both rails share their ends; the quote wraps under. */
-.flyout .ticker { min-width: calc(100% - 182px); }
-.flyout .rail { width: 176px; }
-.flyout > * { flex: none; padding: 4px 0; }
+/* The P0: its name with where it's from, what happened under them, beside Acknowledge. */
+.flyout .alert { display: grid; grid-template-columns: var(--icon) auto minmax(0, 1fr) auto; column-gap: 8px; align-items: center; }
+.flyout .alert .mark { grid-row: 1 / 3; }
+.flyout .alert .src { overflow: hidden; text-overflow: ellipsis; }
+.flyout .alert p { grid-area: 2 / 2 / 3 / 4; }
+.flyout .alert .action { grid-area: 1 / 4 / 3; min-height: 28px; padding: 3px 12px; border: 1px solid transparent; border-radius: 7px; background: var(--button); font-size: var(--body); line-height: 20px; font-weight: 500; }
+.flyout .alert .action[data-hovered] { background: var(--button-h); }
+.flyout b { font-weight: 600; }
+/* A plan: its name and price, the rail under them the same width in every row, then how far and from where. */
+.flyout .row.plan { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 4px 0; }
+.flyout .row.plan > .ticker { letter-spacing: 0; }
+.flyout .row.plan > :is(b, .from) { justify-self: end; }
+.flyout .row.plan > .price-rail { grid-column: 1 / -1; margin: 2px 0; }
+.flyout .row.plan > span:not(.ticker, .price-rail) { color: var(--ink-2); white-space: nowrap; }
+.flyout .from { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.flyout dl { display: grid; grid-template-columns: 1fr auto; margin: 8px 0 0; }
+.flyout dt { color: var(--ink-2); }
+.flyout dd { margin: 0; text-align: right; }
 .flyout > div { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-.flyout nav { display: flex; flex-direction: column; }
-.flyout .item { font: inherit; text-align: left; padding: 0 8px; margin: 0 -8px; min-height: var(--row); border: 0; border-radius: 5px; background: none; color: var(--ink); }
-.flyout .item[data-hovered], .flyout .item[data-pressed] { background: var(--raised); }
+.flyout nav { display: flex; flex-direction: column; padding-top: 4px; border-top: 1px solid var(--hairline); }
+.flyout .item { margin: 0 -8px; padding: 0 8px; min-height: var(--row); border: 0; border-radius: 5px; background: none; font: inherit; text-align: left; color: var(--ink); }
+.flyout .item[data-hovered], .flyout .item[data-pressed] { background: var(--button); }
 
 /* Motion. Data never animates: values snap. Only reveals, the posture flip, the unread
    marker, press feedback and panels move, and none of it blocks input. */
