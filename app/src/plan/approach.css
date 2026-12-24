@@ -76,5 +76,6 @@
     .plan-zone { border: solid CanvasText; border-width: 1px 0; }
   }
   @container plan (max-width: 860px) { .below { grid-template-columns: minmax(0, 1fr); } }
-  @container plan (max-width: 700px) { .plan-chart > .disclaimer { position: static; padding-right: 112px; } }
+  /* Below this the longest headline ("… your stop was crossed. Stale: last bar …") would reach it. */
+  @container plan (max-width: 1000px) { .plan-chart > .disclaimer { position: static; padding-right: 112px; } }
 }
