@@ -438,7 +438,7 @@
     {
       "id": "me.calibration",
       "title": "Calibration",
-      "headline": "No posture call states a % yet · set them under prob_pct in your rules.yaml",
+      "headline": "No posture call states a % yet · set prob_pct under posture in your rules.yaml",
       "kind": "reliability",
       "state": "empty",
       "state_text": "posture calls, % stated by code, never by the AI; held: SPY's +5 close on the verdict's side",

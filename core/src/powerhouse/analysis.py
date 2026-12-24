@@ -1694,7 +1694,7 @@ def _calibration(q, frm: date, to: date, said: str | None,
     tx, tv, tn, tasof = _buckets(scored)
     shown = [(b, k, m) for b, k, m in zip(x, v, n) if k is not None]
     if not x:
-        head = "No posture call states a % yet · set them under prob_pct in your rules.yaml"
+        head = "No posture call states a % yet · set prob_pct under posture in your rules.yaml"
     elif shown:
         b, k, m = max(shown, key=lambda s: (s[2], s[0]))
         head = f"Stated {b}–{b + 9}%: held {k}%, n {m}"
