@@ -1,6 +1,10 @@
+import { Button } from "react-aria-components";
+import { pointAge, pointSource } from "./kit/Provenance";
 import { toSec, when } from "./kit/format";
+import type { Marker } from "./kit/types";
 import { Disclaimer, Item, NeedAction, Section, Source, type OpenPlan } from "./today/parts";
 import { needOf, type Need } from "./today/words";
+import { useAnalysis } from "./usePosture";
 import type { TodayModel } from "./useToday";
 import "./pages.css";
 
@@ -18,22 +22,51 @@ export function reportDay(n: Need, now: number): number | null {
   return at(year) < now ? at(year + 1) : at(year);
 }
 
-/** Events: what Today lists, as a page by day, with the reports that hold a plan back (Today has them under Needs you). */
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** "CRWD earnings, after the close": when that day, if the calendar says. */
+const hourOf = (m?: Marker) => m?.label.split(", ")[1] ?? "";
+
+/** What the core says about the earnings dates, a sentence each: how old they are and what isn't in yet.
+ *  Its count is left out where `counted`: this page also has the days your rule checks gave. */
+export function factsOf(headline: string | null | undefined, counted: boolean): string {
+  const said = (headline ?? "").replace(/^Stale · /, "Stale, ").replace(/^Next 2 weeks: /, "").split(" · ");
+  return said.filter((f) => f && !(counted && /earnings dates? .*in the next 2 weeks/.test(f))).map((f) => `${cap(f)}.`).join(" ");
+}
+
+/**
+ * Events: what Today lists, and the earnings dates of your names two weeks ahead (the ones Analysis
+ * draws), by day. A date that holds a plan back is one row with it (Today has those under Needs you).
+ */
 export function Events({ model, onPlan }: { model: TodayModel | null; onPlan: OpenPlan }) {
+  const got = useAnalysis("/analysis/market", model?.as_of ?? "");
+  const a = got && "data" in got ? got.data : null;
+  const chart = a?.charts?.find((c) => c.id === "market.events");
   const now = model ? dayOf(model.as_of) : 0;
-  const reports = (model?.needs_you ?? []).map(needOf).flatMap((n) => {
+  const dates = (chart?.markers ?? []).map((m) => ({ at: toSec(m.t), m }));
+  const same = (at: number, symbol: string) => dates.find((d) => d.at === at && d.m.symbols.includes(symbol))?.m;
+  const held = (model?.needs_you ?? []).map(needOf).flatMap((n) => {
     const at = reportDay(n, now);
-    return at === null ? [] : [{ at, n }];
+    return at === null ? [] : [{ at, n, m: same(at, n.symbol) }];
   });
+  const rest = dates.filter(({ m }) => !held.some((h) => h.m === m));
   const events = model?.events ?? [];
-  const days = [...new Set([...(events.length ? [now] : []), ...reports.map((r) => r.at)])].sort((a, b) => a - b);
+  const days = [...new Set([...(events.length ? [now] : []), ...held.map((r) => r.at), ...rest.map((r) => r.at)])].sort((x, y) => x - y);
+  const n = held.length + rest.length;
+  const mine = held.length + rest.filter(({ m }) => m.touches?.plans.length).length;
+  const facts = factsOf(chart?.headline, n > 0);
   return (
     <main className="page">
       <header className="top">
         <h1 className="section-title">Events</h1>
+        {n > 0 && (
+          <p className="lead">
+            {n === 1 ? "1 earnings date" : `${n} earnings dates`} ahead, {mine ? `${mine} on your plans` : "none on your plans"}.
+          </p>
+        )}
+        {model && facts && <p className="lead">{facts}</p>}
+        {model && !a && <p className="lead">{got ? `Earnings dates not read: ${"error" in got && got.error}. They are asked for again every few seconds.` : "Reading the earnings dates…"}</p>}
       </header>
       <div className="board">
-        {model && !days.length && <p className="empty">No event ahead that Powerhouse knows of.</p>}
         {days.map((day) => (
           <Section key={day} title={when(day)} sub={day === now ? "Today" : day === now + DAY ? "Tomorrow" : undefined} className="day">
             <ul className="rows">
@@ -44,18 +77,39 @@ export function Events({ model, onPlan }: { model: TodayModel | null; onPlan: Op
                     <p>{e.text}</p>
                   </li>
                 ))}
-              {reports
+              {held
                 .filter((r) => r.at === day)
-                .map(({ n }) => (
+                .map(({ n, m }) => (
                   <Item key={n.id} of={n} className="event">
                     <span className="kind">Earnings</span>
                     <p>
-                      <b>{n.symbol}</b> {n.what}
+                      <b>{n.symbol}</b> {cap([hourOf(m), n.what.replace(/^Reports [^,]*, /, "in "), `holds your plan ${n.plan} back`].filter(Boolean).join(", "))}
                     </p>
                     <Source of={n} />
                     <NeedAction of={n} onPlan={onPlan} />
                   </Item>
                 ))}
+              {rest
+                .filter((r) => r.at === day)
+                .map(({ m }) => {
+                  const plans = m.touches?.plans ?? [];
+                  return (
+                    <li key={m.symbols[0]} className="event" data-item tabIndex={-1} data-ref={m.ref ?? undefined} data-title={m.label}>
+                      <span className="kind">{cap(m.kind)}</span>
+                      <p>
+                        <b>{m.symbols[0]}</b> {cap([hourOf(m), plans.length ? `on your plan ${plans.join(" and ")}` : ""].filter(Boolean).join(", "))}
+                      </p>
+                      <span className="src meta">
+                        <span>{pointSource(a!, m)}</span> <span className="age">{pointAge(a!, m)}</span>
+                      </span>
+                      {plans.map((id) => (
+                        <Button key={id} className="action" aria-label={`Open plan ${id}, ${m.symbols[0]}`} onPress={(e) => onPlan(id, e.pointerType === "keyboard")}>
+                          Open plan
+                        </Button>
+                      ))}
+                    </li>
+                  );
+                })}
             </ul>
           </Section>
         ))}
@@ -65,7 +119,7 @@ export function Events({ model, onPlan }: { model: TodayModel | null; onPlan: Op
         <div className="side">
           <Section title="Where the dates come from">
             <p>
-              <b>Earnings.</b> Finnhub's calendar first, then moomoo's, for the names you plan. A report shows here once it is close enough to hold a plan back.
+              <b>Earnings.</b> Finnhub's calendar first, then moomoo's, for your plans and your watchlist, two weeks ahead.
             </p>
             <p>
               <b>US data and the Fed.</b> No calendar yet: check those dates yourself before you plan around them.
