@@ -929,8 +929,8 @@ export default function Me({ a }: { a: Analysis }) {
         <KeyFigures a={a} src={src} ps={shown} />
       ) : (
         <>
-          <p className="finding">No closed positions yet.</p>
-          <p>{all.length ? `${all.length} open. Press Took it on its plan when you exit, and the charts below fill in.` : "Open a plan and press Took it when you fill."}</p>
+          <p className="finding">{all.length ? "No result in R yet." : "No closed positions yet."}</p>
+          <p>{all.length ? `${all.length} closed. R needs a stop beyond the entry, and ${all.length === 1 ? "it had none" : "none of them had one"}.` : "Open a plan and press Took it when you fill."}</p>
         </>
       )}
       <p className="sr-only" aria-live="polite">

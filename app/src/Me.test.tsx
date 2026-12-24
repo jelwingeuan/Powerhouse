@@ -117,7 +117,7 @@ async function show(a: Model) {
   );
   fireEvent.click(screen.getByRole("tab", { name: "Me" }));
   await waitFor(() => expect(view.container.querySelector(".me")).toBeTruthy());
-  if ((a.rows?.closed ?? []).some((c) => c)) await waitFor(() => expect(made.length).toBe(1));
+  if ((a.rows?.r ?? []).some((r) => r !== null)) await waitFor(() => expect(made.length).toBe(1));
   return view.container;
 }
 
@@ -194,6 +194,14 @@ test("with nothing closed the page says it once, with the next step, and each ch
   expect(el.textContent!.match(/No closed positions/g)).toHaveLength(1);
   expect(el.textContent).not.toContain("Not filtered");
   expect(frameOf(el, "By setup").querySelector(".kit-blank")!.textContent).toBe("Win rate and mean R of closed positions.");
+});
+
+test("closed positions with no R are said to be closed, not open", async () => {
+  const a = structuredClone(goldens["./contracts/analysis.me.regular.json"]);
+  a.rows = { ...(Object.fromEntries(Object.entries(a.rows!).map(([k, v]) => [k, Array.isArray(v) ? v.slice(0, 1) : v])) as typeof a.rows), r: [null] } as typeof a.rows;
+  const el = await show(a);
+  expect(el.querySelector(".finding")!.textContent).toBe("No result in R yet.");
+  expect(el.querySelector(".finding + p")!.textContent).toBe("1 closed. R needs a stop beyond the entry, and it had none.");
 });
 
 test.each(Object.entries(goldens))("%s: the four figures are the core's own, with their n; a share or a middle needs 30", async (_, a) => {
