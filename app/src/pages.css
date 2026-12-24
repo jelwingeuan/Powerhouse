@@ -52,6 +52,7 @@
   &.last .quota i { background: var(--mark); }
   .feed.off b { font-weight: 500; }
   .feed.off .state { color: var(--ink-2); }
+  .side p + .action { margin-top: 8px; }
   .login { margin-top: 12px; }
   .quota { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; align-items: baseline; margin-top: 20px; }
   .quota b { font-size: var(--t-title); line-height: 24px; letter-spacing: -0.012em; }
