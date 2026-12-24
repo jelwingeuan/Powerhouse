@@ -23,7 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Journal, Events and Health. Analysis and Health open with the answer in words, then the figures
   behind it.
 - Gains are green and losses are purple, always beside a printed + or − sign.
-- While the service is away, every place says so, and keeps its last numbers hatched.
+- While the service is away, every place says so. Today, Your plans and Health mark their last
+  prices and states as not live.
 - Dates, sources and licences read as plain words. The exact time stamp is in the tooltip.
 - With nothing recorded yet, a page says what is missing and the next step, once.
 
