@@ -205,6 +205,16 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
     wide.mockRestore();
   });
 
+  test("your levels and the round prices sit on the scale the line is drawn to", async () => {
+    const a = golden("regular");
+    const c = await plan(a, live(a, 61_199));
+    const { opts } = made.find((u) => (u as { opts: { scales: { y?: unknown } } }).opts.scales.y) as { opts: { height: number; padding: [number, unknown, number, number]; scales: { y: { range: [number, number] } } } };
+    const [lo, hi] = opts.scales.y.range;
+    const plot = opts.height - opts.padding[0] - opts.padding[2]; // uPlot's own: what the padding leaves
+    const stop = a.levels!.find((l) => l.kind === "stop")!.value!;
+    expect(parseFloat(c.querySelector<HTMLElement>(".plan-lv.stop")!.style.top)).toBeCloseTo(((hi - stop) / (hi - lo)) * plot, 3);
+  });
+
   test("a stale or blind tail hides the last price and its rail dot", async () => {
     const a = golden("stale");
     const row = { ...live(a, 60_100), price: { value: null, text: "stale 41s", source: "Coinbase", age: "41s", ring: 1, stale: true, blind: false } };

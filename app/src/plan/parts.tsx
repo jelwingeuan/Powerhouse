@@ -284,7 +284,7 @@ export function usePlanChart(a: Analysis, chart: Chart, row: Row | null, height:
     const pad = (mx - mn || 1) * 0.07;
     return [mn - pad, mx + pad];
   }, [a, row?.price.value]);
-  const plot = height - PAD.top - PAD.bottom;
+  const plot = height - 2 * PAD.top; // as TimeChart pads a chart with no labels under it
   const y = (v: number) => ((domain[1] - v) / (domain[1] - domain[0])) * plot;
   const f = (v: number) => fmt(v, s.unit, s.precision ?? 2);
   const count = Math.max(2, Math.floor(plot / 100));
