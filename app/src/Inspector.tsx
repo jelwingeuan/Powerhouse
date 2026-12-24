@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { coreGet } from "./core";
 import { inspector, licenceText, useInspected } from "./inspect";
+import { when } from "./kit/format";
 
 /** GET /record/<ref>: the raw record (L3). Fields the core adds later are listed as they come. */
 type RawRecord = { [k: string]: unknown } & {
@@ -35,13 +36,20 @@ function recordRows(r: RawRecord, ref: string): [string, string][] {
   return rows;
 }
 
+const STAMP = /^\d{4}-\d\d-\d\d(T[\d:.]+(Z|[+-][\d:]+))?$/;
+/** A machine's date or time as the app writes them, with the zone; its tooltip is the exact one. */
+const stamped = (v: string) => {
+  const time = STAMP.exec(v);
+  return !time ? v : <time title={v}>{time[1] ? `${when(v, "time", "America/New_York")}, New York` : when(v)}</time>;
+};
+
 function Rows({ rows }: { rows: [string, string][] }) {
   return (
     <dl className="kv">
       {rows.map(([k, v]) => (
         <div key={k}>
           <dt>{k}</dt>
-          <dd>{v}</dd>
+          <dd>{stamped(v)}</dd>
         </div>
       ))}
     </dl>

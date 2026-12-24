@@ -58,7 +58,7 @@
 .kv { display: grid; gap: 12px; margin: 16px 0 0; line-height: 20px; }
 .kv:empty { display: none; }
 .kv dt { color: var(--ink-2); }
-.kv dd { margin: 0; overflow-wrap: anywhere; }
+.kv dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .inspector ul { display: grid; gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; line-height: 20px; }
 .inspector li > * { display: block; text-align: left; }
 .pad { padding: 20px; }

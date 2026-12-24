@@ -205,7 +205,7 @@ export function EodSheet({ row, onClose, onDone }: { row: EodRow; onClose: () =>
     write.run(() => answerEod(a), "Answers journalled", "Not journalled");
   };
   return (
-    <Sheet title={`End of day: ${when(sheet.day)}`} aside="The label of record" onClose={onClose}>
+    <Sheet title={`End of day: ${when(sheet.day)}`} aside="Goes on your record" onClose={onClose}>
       <Form className="sheet-form" validationBehavior="aria" onSubmit={submit}>
         {sheet.plans.map((p) => (
           <RadioGroup

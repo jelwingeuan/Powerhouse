@@ -32,8 +32,8 @@ export const inspector = {
 
 export const useInspected = () => useSyncExternalStore(inspector.subscribe, inspector.get);
 
-/** A source's licence tags in words. */
+/** A source's licence tags in words, a line each. */
 export const licenceText = (l?: { personal_ok: boolean; no_train: boolean; purge_on_cancel: boolean } | null) =>
   l
-    ? [l.personal_ok ? "personal use ok" : "not for personal use", l.no_train ? "no training" : "training allowed", l.purge_on_cancel ? "purged on cancel" : "kept on cancel"].join(" · ")
+    ? [l.personal_ok ? "For your own use" : "Not for personal use", l.no_train ? "Not for training AI" : "May train AI", l.purge_on_cancel ? "Deleted if you cancel the source" : "Kept if you cancel the source"].join("\n")
     : "—";

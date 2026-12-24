@@ -152,10 +152,10 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
       const s = a.sources[m.src];
       // From the view at once: source, as of and licence; then the record itself.
       expect(insp.textContent).toContain(s.label);
-      expect(insp.textContent).toContain(String(m.asof));
-      expect(insp.textContent).toMatch(/personal use ok|not for personal use/);
+      expect([...insp.querySelectorAll("time")].map((t) => t.title)).toContain(String(m.asof)); // the exact stamp is its tooltip
+      expect(insp.textContent).toMatch(/For your own use|Not for personal use/);
       await waitFor(() => expect(insp.textContent).toContain("the record's source"));
-      for (const k of ["As of", "Received", "Licence", "Record id", m.ref]) expect(insp.textContent).toContain(k);
+      for (const k of ["As of24 Nov, 16:05, New York", "Received24 Nov, 16:06, New York", "Not for training AI\nKept if you cancel the source", "Record id", m.ref]) expect(insp.textContent).toContain(k);
     });
   });
 
