@@ -23,6 +23,9 @@ export function fmt(v: number | null | undefined, unit = "", precision = 0, chan
   return `${sign}${body}${change && !zero ? ` ${dir(v)}` : ""}`;
 }
 
+/** The colour of a result or a change, from its printed sign, so a printed zero has none. */
+export const toneOf = (text: string) => (text.startsWith("+") ? "up" : text.startsWith(MINUS) ? "down" : "");
+
 /** "2026-11-25" (that day, 00:00 UTC), an ISO time, or epoch seconds, as epoch seconds. */
 export function toSec(t: string | number): number {
   return typeof t === "number" ? t : Date.parse(t.length === 10 ? `${t}T00:00:00Z` : t) / 1000;

@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { ChartFrame } from "./kit/ChartFrame";
-import { MINUS } from "./kit/format";
 import type { Analysis, Chart } from "./kit/types";
 import "./analysis.css";
 
@@ -56,9 +55,6 @@ export const Figure = ({ label, src, age, n, children }: { label: string; src: s
     </dd>
   </div>
 );
-
-/** The signed pair, by the sign it prints: for results and changes only. */
-export const toneOf = (text: string) => (text.startsWith("+") ? "up" : text.startsWith(MINUS) ? "down" : "");
 
 /** A cell's or a swatch's fill on the grey ramp, or a dashed outline when it has no value. */
 export const Ramp = ({ step }: { step?: number | null }) => (

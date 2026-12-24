@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { Button, Form, Keyboard, Label, Radio, RadioGroup } from "react-aria-components";
 import { coreGet, practice } from "./core";
 import { ChartFrame, signed } from "./kit/ChartFrame";
-import { age, fmt, toSec, when } from "./kit/format";
+import { age, fmt, toneOf, toSec, when } from "./kit/format";
 import { PAD, TimeChart } from "./kit/TimeChart";
 import type { Analysis, Chart, Series } from "./kit/types";
 import { number, Typed } from "./Sheets";
@@ -343,8 +343,6 @@ function Fills({ s, r, open, onWritten }: { s: Session; r: Replay; open: Practic
   );
 }
 
-const tone = (r: number) => (r > 0 ? "up" : r < 0 ? "down" : undefined);
-
 /** One figure: what it is, its value, and what it rests on. */
 const Fig = ({ label, value, sub, className }: { label: string; value: string; sub?: ReactNode; className?: string }) => (
   <p className="fig">
@@ -365,7 +363,7 @@ function OpenPosition({ r, open }: { r: Replay; open: PracticePosition | undefin
   return (
     <Section title="Open position">
       <div className="figs">
-        {now === null ? <p>{open.note ?? "1R is not defined."}</p> : <Fig label={`R at the ${hm(last.asof, r)} close`} value={R(now)} className={`now ${tone(now)}`} />}
+        {now === null ? <p>{open.note ?? "1R is not defined."}</p> : <Fig label={`R at the ${hm(last.asof, r)} close`} value={R(now)} className={`now ${toneOf(R(now))}`} />}
         <Fig label="Side" value={`${open.side} ${open.open_qty}`} />
         <Fig label="Entry" value={p2(open.avg_entry)} sub={`at ${hm(open.opened, r)}`} />
         <Fig label="Stop" value={p2(open.stop)} />
@@ -402,7 +400,7 @@ function Positions({ r, ps }: { r: Replay; ps: PracticePosition[] }) {
                 <td>{`${p2(p.avg_entry)} at ${t(p.opened)}`}</td>
                 <td>{`${p2(p.avg_exit)} at ${t(p.closed)}`}</td>
                 <td>{p2(p.stop)}</td>
-                <td className="num">{p.r === null ? (p.note ?? "R not defined") : <b className={tone(p.r)}>{R(p.r)}</b>}</td>
+                <td className="num">{p.r === null ? (p.note ?? "R not defined") : <b className={toneOf(R(p.r))}>{R(p.r)}</b>}</td>
               </tr>
             ))}
           </tbody>
@@ -444,7 +442,7 @@ function Sessions({ sessions, onResume }: { sessions: Session[]; onResume: (s: S
               <td>{x.setup ? (SETUP[x.setup] ?? x.setup) : "None"}</td>
               <td>{[closed.length > 0 && `${closed.length} closed`, open && "1 open"].filter(Boolean).join(", ") || "None yet"}</td>
               <td>{x.time ?? "—"}</td>
-              <td className="num">{sum === null ? "—" : <b className={tone(sum)}>{R(sum)}</b>}</td>
+              <td className="num">{sum === null ? "—" : <b className={toneOf(R(sum))}>{R(sum)}</b>}</td>
               <td className="num">
                 <Button className="action" onPress={() => onResume(x)} aria-label={`Resume ${words}`}>
                   Resume

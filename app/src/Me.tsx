@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
 import { nice, ticks } from "d3-array";
 import { Button } from "react-aria-components";
-import { Banner, Figure, Panel, Ramp, toneOf } from "./AnalysisParts";
+import { Banner, Figure, Panel, Ramp } from "./AnalysisParts";
 import { inspector } from "./inspect";
 import { MIN_N, signed } from "./kit/ChartFrame";
-import { age, fmt, toSec, when } from "./kit/format";
+import { age, fmt, toneOf, toSec, when } from "./kit/format";
 import { pointAge, pointSource, Value } from "./kit/Provenance";
 import { useRoving } from "./kit/roving";
 import { selection, type Selection } from "./kit/selection";

@@ -1,10 +1,10 @@
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { nice } from "d3-array";
 import { Button } from "react-aria-components";
-import { Banner, DOT, Figure, Panel, Ramp, toneOf } from "./AnalysisParts";
+import { Banner, DOT, Figure, Panel, Ramp } from "./AnalysisParts";
 import { inspector, licenceText } from "./inspect";
 import { MIN_N, signed, valueText } from "./kit/ChartFrame";
-import { fmt, MINUS, toSec, when } from "./kit/format";
+import { fmt, MINUS, toneOf, toSec, when } from "./kit/format";
 import { pointAge, pointSource, Value } from "./kit/Provenance";
 import { useRoving } from "./kit/roving";
 import { selection, useSelection } from "./kit/selection";
