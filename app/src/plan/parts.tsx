@@ -21,6 +21,7 @@ import { windows } from "../Shell";
 import type { Need } from "../today/words";
 import { useAnalysis } from "../usePosture";
 import type { TodayModel } from "../useToday";
+import "./plan.css";
 
 /**
  * Plan detail's pieces, the same in both looks: what they say, do and announce. A layout

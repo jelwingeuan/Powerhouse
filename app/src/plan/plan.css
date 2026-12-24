@@ -1,0 +1,60 @@
+/* Plan detail's pieces in both looks (parts.tsx). It loads with a plan, after shell.css, which has the chart's
+   own rules, and before the look's (approach.css, gauge.css), which only arranges and sizes them. */
+:where(main).plan {
+  .action[data-hovered] { background: var(--button-h); }
+  .kit-link { font-weight: 500; }
+  .kit-link[data-hovered] { text-decoration: underline; text-underline-offset: 3px; }
+  .src { line-height: 16px; }
+  .age { margin-left: 4px; }
+  .bar > .kit-link { margin-right: auto; }
+  .bar .plan-actions { margin: 0; }
+  .bar > .meta { order: 1; }
+  .bar > .meta:empty { display: none; }
+  .figures dt { color: var(--ink-2); }
+  .figures dd { margin: 0; }
+  .figures .kit-link { min-height: 0; padding: 0; font-weight: inherit; }
+  .figures .blocked { color: var(--critical); }
+  .kit-time { margin: 8px 0 0; }
+  .plan-grid { position: absolute; inset: 0; z-index: -1; } /* under the price's line */
+  .plan-grid p { position: absolute; right: 0; left: 0; height: 0; border-top: 1px solid color-mix(in srgb, var(--hairline) 60%, transparent); }
+  .plan-labels .critical, .plan-labels .critical :is(.strong, .word) { color: var(--critical); }
+  /* Option held: a level's source and age take the place of whose it is. */
+  :root.prov & .plan-labels .word { display: none; }
+  .plan-day { position: absolute; top: calc(100% + 6px); line-height: 20px; white-space: nowrap; color: var(--ink-2); }
+  .plan-day i { position: absolute; top: -6px; width: 1px; height: 6px; background: var(--mark); }
+
+  /* What the market did and what you did, on the chart's own days. */
+  .plan-lanes { margin-top: 12px; }
+  .lane { position: relative; height: 28px; color: var(--ink-2); }
+  .lane::before { content: ""; position: absolute; inset: 14px 0 auto; border-top: 1px solid color-mix(in srgb, var(--hairline) 60%, transparent); }
+  .lane .word { position: absolute; padding: 0 4px; line-height: 28px; white-space: nowrap; background: var(--content); transform: translateX(-4px); }
+  .lane .mark { position: absolute; top: 2px; width: 24px; height: 24px; margin-left: -12px; padding: 0; border: 0; border-radius: 6px; display: grid; place-items: center; background: none; font: inherit; }
+  .lane .mark i { box-sizing: border-box; width: 10px; height: 10px; border: 2px solid var(--ink-2); border-radius: 2px; background: var(--content); font-style: normal; }
+  .lane[aria-label="You"] .mark i { border-radius: 50%; }
+  .lane .ahead:not(.count) i { border: 1.5px dashed var(--ink-2); }
+  .lane .count i { width: 20px; height: 20px; border: 0; border-radius: 10px; background: var(--ink-2); color: var(--content); font-size: var(--meta); line-height: 20px; font-weight: 600; }
+  .lane .mark[data-hovered] i { border-color: var(--ink); }
+  .lane .count[data-hovered] i { background: var(--ink); }
+  .lane .mark[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .kit-overview { height: 28px; margin-top: 8px; border-width: 0; }
+  .kit-overview .kit-brush { border: solid var(--mark); border-width: 0 2px; box-sizing: border-box; background: color-mix(in srgb, var(--ink) 4%, transparent); }
+  .below section { margin: 0; }
+  :is(.plan-desk, .plan-tm) .sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* each fact has its own room */
+  .below :is(ul, .plantext) { margin-top: 8px; }
+  .plan-desk .row { display: block; margin-top: 4px; padding: 0; }
+  .plan-desk .status { font-size: var(--t-symbol); }
+  .plan-desk .row .meta > span { display: block; font-size: var(--body); &::first-letter { text-transform: uppercase; } }
+  .plan-tm .aside { display: flex; }
+  .plan-tm > .meta { font-size: var(--body); }
+  .plan-tm > .meta:empty { display: none; }
+  .plan-tm .kit-frame { margin-top: 24px; }
+  .plan-tm .sep + span { display: inline-block; margin-left: 16px; }
+  .plan-tm p > .sep + span::first-letter { text-transform: uppercase; }
+
+  @media (prefers-contrast: more) { .plan-grid p, .lane::before { border-color: var(--hairline); } }
+  @media (forced-colors: active) {
+    .plan-grid p, .lane::before { border-color: GrayText; }
+    .plan-ahead { border-left: 1px dotted GrayText; }
+    .lane .count i { forced-color-adjust: none; } /* its number is Canvas on CanvasText already */
+  }
+}

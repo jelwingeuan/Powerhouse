@@ -4,7 +4,7 @@ import { Blocked, Disclaimer, NoPlans, PlanItem, PlanLink, WritePlan } from "../
 import { blockedPlans } from "../today/words";
 import type { PlansLayoutProps } from "./parts";
 import "../today/gauge.css";
-import "./gauge.css";
+import "./plans.css";
 
 /** Your plans in the gauge look: Today's rows and their css, with room to say what blocks a plan. */
 export function PlansGauge({ model, onOpen }: PlansLayoutProps) {

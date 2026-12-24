@@ -5,7 +5,7 @@ import { Blocked, Disclaimer, NoPlans, PlanItem, PlanLink, WritePlan } from "../
 import { blockedPlans } from "../today/words";
 import type { PlansLayoutProps } from "./parts";
 import "../today/approach.css";
-import "./approach.css";
+import "./plans.css";
 
 /** Your plans in the approach look: Today's lanes and their css at the page's full width, all on one
  *  dial, with room to say what blocks a plan. */
@@ -19,7 +19,7 @@ export function PlansApproach({ model, onOpen }: PlansLayoutProps) {
         <section className="closest">
           <div className="section-head">
             <h1 className="section-title">
-              Your plans <span className="n">{plans.length}</span>
+              Your plans {model && <span className="n">{plans.length}</span>}
               {plans.length > 0 && <span className="sub">Nearest first, by percent of price.</span>}
             </h1>
             {plans.length > 0 && <WritePlan />}

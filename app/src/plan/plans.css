@@ -1,0 +1,22 @@
+/* Your plans in both looks: Today's lanes and rows (today/approach.css, today/gauge.css) with a wider
+   first column. Each rule starts with .today, so it wins whichever of the files loads last. */
+.content .today.plans-approach { --pad: 32px; display: flex; max-width: none; min-height: 100vh; padding: 0; line-height: 20px; }
+.today.plans-approach {
+  > .today-approach { flex: 1; display: grid; }
+  .closest { padding-top: 24px; }
+  .section-head > .action { align-self: start; }
+  .lanes { --who: 256px; }
+  .no-plans { margin-top: 16px; }
+  .gate { display: flex; align-items: center; gap: 8px; }
+  .gate .blocked { margin: 0; }
+}
+
+.content .today.plans-gauge { max-width: none; padding: 0; }
+.today.plans-gauge {
+  .section-head { align-items: center; }
+  .rows { margin-top: 16px; }
+  .near { padding-top: 12px; padding-bottom: 12px; }
+  @container (min-width: 721px) { .near { grid-template-columns: 16px 208px minmax(0, 1fr) var(--right); } }
+  .who p { text-wrap: balance; }
+  .who .blocked { color: var(--critical); } /* the reason is here, not in Needs you */
+}
