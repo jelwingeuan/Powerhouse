@@ -60,8 +60,10 @@ export type Session = {
 type Side = "LONG" | "SHORT";
 type Written = { fill: number; time: string; price: number; positions: PracticePosition[] };
 
-export const LINE = "Practice: a replay of a past session from your own recorded bars. Nothing is sent anywhere.";
+export const LINE = "A replay of a past session from your own recorded bars. Nothing is sent anywhere.";
 const SETUP: Record<string, string> = { orb: "Opening range", level: "Level" };
+/** "5-minute bars, opening range". */
+const barsOf = ({ interval, setup }: Session) => [`${interval === "1m" ? "1-minute" : "5-minute"} bars`, setup && (SETUP[setup] ?? setup).toLowerCase()].filter(Boolean).join(", ");
 const p2 = (v: number | null | undefined) => fmt(v, "", 2);
 const R = (v: number) => signed(v, { unit: "r", precision: 2 } as Series);
 const replayPath = (s: Session, at: string | null) =>
@@ -214,7 +216,7 @@ function Start({ onStart }: { onStart: (s: Session) => void }) {
             <select id="practice-day" value={day} onChange={(e) => setDay(e.target.value)}>
               {[...days.days].reverse().map((d) => (
                 <option key={d} value={d}>
-                  {`${when(d)}, ${d}`}
+                  {when(d)}
                 </option>
               ))}
             </select>
@@ -264,13 +266,13 @@ function Fills({ s, r, open, onWritten }: { s: Session; r: Replay; open: Practic
   const [target, setTarget] = useState("");
   const [outQty, setOutQty] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [why, setWhy] = useState<string | null>(null);
+  const [why, setWhy] = useState<{ kind: "entry" | "exit"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const write = (body: object, said: (w: Written) => string) => {
+  const write = (body: { kind: "entry" | "exit" } & Record<string, unknown>, said: (w: Written) => string) => {
     setBusy(true);
     setWhy(null);
     practice<Written>(`/practice/${s.id}/fill`, body)
-      .then((w) => onWritten(w, said(w)), (e) => setWhy(`Not journalled: ${e}`))
+      .then((w) => onWritten(w, said(w)), (e) => setWhy({ kind: body.kind, text: `Not journalled: ${e}` }))
       .finally(() => setBusy(false));
   };
   const entry = (e: FormEvent) => {
@@ -293,6 +295,13 @@ function Fills({ s, r, open, onWritten }: { s: Session; r: Replay; open: Practic
     if (!(q > 0) || !at || !open) return;
     write({ kind: "exit", side: open.side, qty: q, at }, (w) => `Practice exit journalled: ${q} at ${p2(w.price)}, the ${w.time} close.`);
   };
+  /** Under the button that asked. */
+  const refused = (kind: "entry" | "exit") =>
+    why?.kind === kind && (
+      <p className="why" role="alert">
+        {why.text}
+      </p>
+    );
   if (!at)
     return (
       <Section title="Practice entry">
@@ -309,6 +318,7 @@ function Fills({ s, r, open, onWritten }: { s: Session; r: Replay; open: Practic
             <Button className="action" type="submit" isPending={busy}>
               {`Practice exit at ${at}`}
             </Button>
+            {refused("exit")}
           </Form>
         </Section>
       )}
@@ -332,13 +342,9 @@ function Fills({ s, r, open, onWritten }: { s: Session; r: Replay; open: Practic
           <Button className="action" type="submit" isPending={busy}>
             {`Practice entry at ${at}`}
           </Button>
+          {refused("entry")}
         </Form>
       </Section>
-      {why && (
-        <p className="why" role="alert">
-          {why}
-        </p>
-      )}
     </>
   );
 }
@@ -417,10 +423,7 @@ function Sessions({ sessions, onResume }: { sessions: Session[]; onResume: (s: S
       <thead>
         <tr>
           <th scope="col">Session</th>
-          <th scope="col">Bars</th>
-          <th scope="col">Setup</th>
           <th scope="col">Positions</th>
-          <th scope="col">Last fill</th>
           <th scope="col" className="num">
             Result
           </th>
@@ -437,11 +440,12 @@ function Sessions({ sessions, onResume }: { sessions: Session[]; onResume: (s: S
             <tr key={x.id}>
               <th scope="row">
                 <b>{x.symbol}</b> {when(x.day)}
+                <span>{barsOf(x)}</span>
               </th>
-              <td>{x.interval}</td>
-              <td>{x.setup ? (SETUP[x.setup] ?? x.setup) : "None"}</td>
-              <td>{[closed.length > 0 && `${closed.length} closed`, open && "1 open"].filter(Boolean).join(", ") || "None yet"}</td>
-              <td>{x.time ?? "—"}</td>
+              <td>
+                {[closed.length > 0 && `${closed.length} closed`, open && "1 open"].filter(Boolean).join(", ") || "None yet"}
+                {x.time && <span>Last fill {x.time}</span>}
+              </td>
               <td className="num">{sum === null ? "—" : <b className={toneOf(R(sum))}>{R(sum)}</b>}</td>
               <td className="num">
                 <Button className="action" onPress={() => onResume(x)} aria-label={`Resume ${words}`}>
@@ -564,29 +568,20 @@ export default function Practice() {
         </p>
         {end && <p className="said">The session's last bar has closed: the replay ends here.</p>}
       </header>
-      <div className="board">
-        {s && r && view && (
-          <>
-            <ChartFrame
-              analysis={view.a}
-              chart={view.chart}
-              aside={[`${r.interval === "1m" ? "1-minute" : "5-minute"} bars`, s.setup && `${(SETUP[s.setup] ?? s.setup).toLowerCase()} setup`].filter(Boolean).join(", ")}
-              caption={r.opening_range ? <span>{`opening range ${p2(r.opening_range.low)} to ${p2(r.opening_range.high)}, first ${r.opening_range.minutes} minutes`}</span> : undefined}
-              explain={false}
-            >
-              <Bars a={view.a} chart={view.chart} r={r} open={open} />
-            </ChartFrame>
-            <Positions r={r} ps={s.positions} />
-          </>
-        )}
-        <Section title="Your practice sessions" count={sessions.length || undefined} sub="Newest first. Rows are never edited.">
-          {!list && <p>Reading your practice sessions…</p>}
-          {list && "error" in list && <p>Practice sessions not read: {list.error}</p>}
-          {list && "sessions" in list && !sessions.length && <p>No practice session yet. Type a symbol to start one.</p>}
-          {sessions.length > 0 && <Sessions sessions={sessions} onResume={resume} />}
-        </Section>
-        <Disclaimer />
-      </div>
+      {/* In this order down one column: the bars, what you do about them, then the lists. */}
+      {s && r && view && (
+        <div className="board">
+          <ChartFrame
+            analysis={view.a}
+            chart={view.chart}
+            aside={barsOf(s)}
+            caption={r.opening_range ? <span>{`opening range ${p2(r.opening_range.low)} to ${p2(r.opening_range.high)}, first ${r.opening_range.minutes} minutes`}</span> : undefined}
+            explain={false}
+          >
+            <Bars a={view.a} chart={view.chart} r={r} open={open} />
+          </ChartFrame>
+        </div>
+      )}
       <div className="side">
         {s && r ? (
           <>
@@ -596,6 +591,16 @@ export default function Practice() {
         ) : (
           <Start onStart={(to) => (void reload(), show(to, to.seen))} />
         )}
+      </div>
+      <div className="board lists">
+        {s && r && <Positions r={r} ps={s.positions} />}
+        <Section title="Your practice sessions" count={sessions.length || undefined} sub="Newest first. Rows are never edited.">
+          {!list && <p>Reading your practice sessions…</p>}
+          {list && "error" in list && <p>Practice sessions not read: {list.error}</p>}
+          {list && "sessions" in list && !sessions.length && <p>No practice session yet. Type a symbol to start one.</p>}
+          {sessions.length > 0 && <Sessions sessions={sessions} onResume={resume} />}
+        </Section>
+        <Disclaimer />
       </div>
     </main>
   );

@@ -82,7 +82,13 @@
   .cells .num { text-align: right; }
   .cells b { font-size: var(--t-symbol); }
   .cells th b { margin-right: 8px; }
-  @container part (max-width: 560px) { .cells { display: block; overflow-x: auto; } }
+  .cells tbody span { display: block; color: var(--ink-2); }
+  .cells tr:has(span) :is(th, td) { height: 56px; }
+  &.practice .kit-frame { position: relative; } /* Show as table ends the title's line */
+  &.practice .kit-frame > .label { justify-content: flex-start; padding-right: 112px; }
+  &.practice .kit-acts { position: absolute; top: 0; right: 0; }
+  &.practice .kit-link { min-height: 28px; font-size: var(--body); font-weight: 500; }
+  @container part (max-width: 440px) { .cells { display: block; overflow-x: auto; } }
 
   .disclaimer { margin-top: auto; padding-top: 24px; font-size: var(--body); }
 }
@@ -96,6 +102,9 @@
   .page > .side { --hover: var(--button); grid-area: 1 / 2 / 3; position: sticky; top: 0; align-self: start; box-sizing: border-box; height: 100vh; overflow-y: auto;
     display: flex; flex-direction: column; gap: 32px; padding: 26px 24px 16px; background: var(--side); }
   .page > .side > * { flex: none; }
+  .page.practice { grid-template-rows: auto auto 1fr; }
+  .practice > .side { grid-row: 1 / 4; }
+  .practice > .lists { grid-area: 3 / 1; }
   .page .side .section-title { flex-wrap: wrap; }
   .page .side .sub { margin: 0; }
   .page .day { padding-top: 32px; }
@@ -116,7 +125,9 @@
   @media (max-width: 900px) {
     .content :is(.page, :has(+ .page)) { --pad: 20px; }
     .content .page { grid-template: auto 1fr auto / minmax(0, 1fr); }
-    .page > .side { grid-area: auto; position: static; height: auto; margin-top: 24px; padding: 24px var(--pad); }
+    .content .page.practice { grid-template-rows: auto auto auto 1fr; }
+    .page > :is(.side, .lists) { grid-area: auto; }
+    .page > .side { position: static; height: auto; margin-top: 24px; padding: 24px var(--pad); }
   }
 }
 
@@ -140,9 +151,10 @@
   }
   /* What you type goes beside what you look at, on the page's one raised surface. */
   @media (min-width: 1101px) {
-    .practice { display: grid; grid-template: auto 1fr / minmax(0, 1fr) 320px; column-gap: 40px; }
+    .practice { display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) 320px; column-gap: 40px; }
     .practice > .top { grid-column: 1 / -1; }
-    .practice > .side { align-self: start; margin-top: 24px; padding: 20px; border-radius: 12px; background: var(--raised); }
+    .practice > .lists { grid-area: 3 / 1; }
+    .practice > .side { grid-area: 2 / 2 / 4; align-self: start; margin-top: 24px; padding: 20px; border-radius: 12px; background: var(--raised); }
     .practice > .side > :first-child { margin-top: 0; }
   }
 }

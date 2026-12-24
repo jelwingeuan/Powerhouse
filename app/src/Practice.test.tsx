@@ -66,7 +66,7 @@ test("the goldens and the page say no banned verb, in keys or in words", async (
 test("the page says plainly it is a replay, practice only, sent nowhere, with the disclaimer", async () => {
   render(<Practice />);
   expect(screen.getByText(LINE)).toBeTruthy();
-  expect(LINE).toBe("Practice: a replay of a past session from your own recorded bars. Nothing is sent anywhere.");
+  expect(LINE).toBe("A replay of a past session from your own recorded bars. Nothing is sent anywhere.");
   expect(screen.getByText("Analysis and education, not financial advice.")).toBeTruthy();
   const list = await screen.findAllByRole("button", { name: /^Resume / });
   expect(list).toHaveLength(2);
@@ -124,6 +124,28 @@ test("a practice entry goes at the latest bar's close with no typed price; a ref
   fireEvent.change(screen.getByLabelText("Stop"), { target: { value: "104" } });
   fireEvent.click(screen.getByRole("button", { name: "Practice entry at 10:00" }));
   expect((await screen.findByRole("alert")).textContent).toBe("Not journalled: A long's stop goes under the entry, 102.9 at that bar's close.");
+});
+
+test("each refusal is under the button that asked, and only there", async () => {
+  await resume();
+  post.mockRejectedValue("The replay is at 11:01 already.");
+  const [exit, entry] = ["Practice exit", "Practice entry"].map((name) => screen.getByRole("region", { name }));
+  fireEvent.change(within(exit).getByLabelText("Quantity"), { target: { value: "3" } });
+  fireEvent.click(within(exit).getByRole("button", { name: "Practice exit at 10:00" }));
+  expect((await within(exit).findByRole("alert")).textContent).toBe("Not journalled: The replay is at 11:01 already.");
+  expect(within(entry).queryByRole("alert")).toBeNull();
+});
+
+test("the replay's labels are times, its title has the day, and zooming in keeps them", async () => {
+  await resume();
+  const labels = () => [...document.querySelectorAll(".kit-xtick")].map((l) => l.textContent!);
+  await waitFor(() => expect(labels().length).toBeGreaterThan(1));
+  for (const l of labels()) expect(l).toMatch(/^\d\d:\d\d$/);
+  const chart = document.querySelector<HTMLElement>(".kit-time")!;
+  for (let i = 0; i < 4; i++) {
+    fireEvent.keyDown(chart, { key: "+" });
+    expect(labels().length).toBeGreaterThan(0);
+  }
 });
 
 test("a new session: symbol, then a past day the core lists, then start; before the first bar no fill can go", async () => {

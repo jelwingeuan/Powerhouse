@@ -70,7 +70,7 @@ const nearest = (xs: number[], v: number) => {
  * nearest point (onPick). Optional: a fixed y domain, an x start or end past the data (`from`,
  * `to`: a plan's expiry, or lanes on one shared axis), a wider right margin, no x labels
  * or the days to label when they aren't its own (`xAxis`, for lanes), DOM children drawn over the plot area, and `alone`:
- * a cursor and zoom of its own, for a chart on another clock (a replay's minutes beside daily bars).
+ * a cursor and zoom of its own, for one session on its own clock (a replay's minutes, so its labels are times).
  */
 export function TimeChart({
   analysis,
@@ -187,7 +187,10 @@ export function TimeChart({
 
   const [lo, hi] = range ?? full;
   const visible = xs.map((_, i) => i).filter((i) => xs[i] >= lo && xs[i] <= hi);
-  const dated = Array.isArray(xAxis) ? xAxis.filter((x) => x >= lo && x <= hi) : visible.map((k) => xs[k]);
+  // Zoomed inside two of the days or hours it was given, it dates its own points instead.
+  const given = Array.isArray(xAxis) ? xAxis.filter((x) => x >= lo && x <= hi) : [];
+  const dated = given.length > 1 ? given : visible.map((k) => xs[k]);
+  const dateOf = (x: number) => (alone ? when(x, chart.x?.kind, analysis.tz).replace(/^.*, /, "") : when(x, chart.x?.kind, analysis.tz)); // its title has the day
   const i = cursor === null || !xs.length ? -1 : nearest(xs, cursor);
   const px = (v: number) => (u ? u.valToPos(v, "x") : 0);
   const width = u?.over.clientWidth || px(hi) || 1;
@@ -282,7 +285,7 @@ export function TimeChart({
               </span>
             ))}
             {xAxis &&
-              xLabels(dated.length, (k) => ({ x: px(dated[k]), text: when(dated[k], chart.x?.kind, analysis.tz) }), [0, width + right]).map((l) => (
+              xLabels(dated.length, (k) => ({ x: px(dated[k]), text: dateOf(dated[k]) }), [0, width + right]).map((l) => (
                 <span key={l.key} className="kit-xtick meta" style={{ left: l.left }}>
                   {l.text}
                 </span>
