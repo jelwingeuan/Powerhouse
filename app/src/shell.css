@@ -145,7 +145,7 @@ dl.tm-shares { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 16px 0 12p
 .sheet-form .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .field { display: grid; align-content: start; gap: 4px; }
 .field label, .chips > :first-child { font-weight: 500; }
-.field input, .field textarea, .field select { box-sizing: border-box; min-height: 28px; min-width: 0; font: inherit; padding: 3px 8px; border: 1px solid var(--hairline); border-radius: 7px; background: var(--content); color: var(--ink); }
+.field input, .field textarea, .field select { box-sizing: border-box; min-height: 28px; min-width: 0; font: inherit; padding: 3px 8px; border: 1px solid var(--mark); border-radius: 7px; background: var(--content); color: var(--ink); }
 .field input[data-focused], .field textarea[data-focused] { outline: 2px solid var(--accent); outline-offset: 0; }
 /* A field error is ink, not red (red is only for a P0, a failed gate or a stop breach); its words say why. */
 .field [data-invalid], .field input[aria-invalid="true"] { border-color: var(--ink); }
@@ -168,7 +168,7 @@ dl.tm-shares { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 16px 0 12p
 :is(.sheet, .page) .action.primary { background: var(--main); color: var(--main-ink); }
 :is(.sheet, .page) .action.primary:is([data-hovered], :hover):not(:disabled) { background: var(--main-h); }
 :is(.sheet, .page) .action:disabled { opacity: 0.5; transition: opacity 0s 200ms; } /* a quick write doesn't blink */
-:is(.sheet, .page) .action.primary .kd { color: inherit; opacity: 0.7; }
+:is(.sheet, .page) .action.primary .kd { color: inherit; }
 .row .kind { min-width: 8ch; }
 
 /* Place changes: the old place fades in 120 ms, the new one rises in 200 ms. A plan's row
