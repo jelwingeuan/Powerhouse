@@ -942,7 +942,7 @@ export default function Me({ a }: { a: Analysis }) {
             {`${words}, ${shown.length} of ${all.length}`} <span aria-hidden="true">✕</span>
           </Button>
         ) : (
-          closed > 0 && <p>{`${all.length} positions in your journal, ${closed} closed. Select in any chart below and the others follow; Esc clears.`}</p>
+          closed > 0 && <p>{`${all.length} closed position${all.length === 1 ? "" : "s"} in your journal${closed < all.length ? `, ${closed} with a result in R` : ""}. Select in any chart below and the others follow; Esc clears.`}</p>
         )}
       </div>
       <div className="mk-page">

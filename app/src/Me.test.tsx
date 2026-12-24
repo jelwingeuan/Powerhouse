@@ -202,6 +202,12 @@ test("closed positions with no R are said to be closed, not open", async () => {
   const el = await show(a);
   expect(el.querySelector(".finding")!.textContent).toBe("No result in R yet.");
   expect(el.querySelector(".finding + p")!.textContent).toBe("1 closed. R needs a stop beyond the entry, and it had none.");
+  cleanup();
+  made.length = 0;
+  const some = structuredClone(goldens["./contracts/analysis.me.regular.json"]);
+  const n = some.rows!.r.length;
+  some.rows!.r[0] = null;
+  expect((await show(some)).querySelector(".me-now")!.textContent).toContain(`${n} closed positions in your journal, ${n - 1} with a result in R.`);
 });
 
 test.each(Object.entries(goldens))("%s: the four figures are the core's own, with their n; a share or a middle needs 30", async (_, a) => {
