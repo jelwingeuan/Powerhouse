@@ -1,7 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, ViewTransition, type FocusEvent, type ReactNode } from "react";
 import { Button } from "react-aria-components";
-import { Events } from "./Events";
-import { Health } from "./Health";
 import { inspector, useInspected } from "./inspect";
 import { Inspector } from "./Inspector";
 import { Journal } from "./Journal";
@@ -29,35 +27,37 @@ export const PLACES = [
   { group: "System", name: "Health", icon: "activity" },
 ] as const;
 
-// The ? sheet and the look menu (react-aria's overlays) load the first time they open; Analysis
-// and its charts the first time ⌘7 is pressed, so Today never pays for them.
+// The ? sheet and the look menu (react-aria's overlays) load the first time they open; Analysis with
+// its charts, and the places few days need, the first time you go there, so Today never pays for them.
 const KeySheet = lazy(() => import("./KeySheet"));
 const LookMenu = lazy(() => import("./LookMenu"));
 const Analysis = lazy(() => import("./Analysis"));
 const Practice = lazy(() => import("./Practice"));
+const Events = lazy(() => import("./Events").then((m) => ({ default: m.Events })));
+const Health = lazy(() => import("./Health").then((m) => ({ default: m.Health })));
 
 /** A place's digit: 1–9, then 0 for the tenth. */
 const digit = (i: number) => (i + 1) % 10;
 
 export const windows = () => document.documentElement.dataset.os === "windows";
-const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input, textarea, select, [contenteditable], [role=menu]");
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input:not([type=radio], [type=checkbox]), textarea, select, [contenteditable], [role=menu]");
 
 /** The places the core has no data for yet: that, in one line, and what does its job today, a press away. */
-const LATER: Record<string, { not: string; use: string; at: number }> = {
+const LATER: Record<string, { not: string; use: string; at: number; tab?: "Me" }> = {
   Ideas: { not: "Powerhouse doesn't look for ideas yet.", use: "Your watchlist on Today has the names you follow, with their last prices. A plan starts from any of them.", at: 0 },
   Holdings: { not: "Powerhouse doesn't read your holdings yet.", use: "Your plans show how far each price is from your entry, stop and target, and keep the fills you record.", at: 1 },
-  Review: { not: "Powerhouse doesn't write a review yet.", use: "Analysis has a Me tab: how your plans turned out in R, by setup, and how often your calls held.", at: 6 },
+  Review: { not: "Powerhouse doesn't write a review yet.", use: "Analysis has a Me tab: how your plans turned out in R, by setup, and how often Powerhouse's market calls held.", at: 6, tab: "Me" },
 };
 
-function Later({ name, onGo }: { name: string; onGo: (at: number, keyboard: boolean) => void }) {
-  const { not, use, at } = LATER[name];
+function Later({ name, onGo }: { name: string; onGo: (at: number, keyboard: boolean, tab?: "Me") => void }) {
+  const { not, use, at, tab } = LATER[name];
   return (
     <main className="page">
       <header className="top">
         <h1 className="section-title">{name}</h1>
         <p className="big">{not}</p>
         <p className="lead">{use}</p>
-        <Button className="action primary" onPress={(e) => onGo(at, e.pointerType === "keyboard")}>
+        <Button className="action primary" onPress={(e) => onGo(at, e.pointerType === "keyboard", tab)}>
           {`Open ${PLACES[at].name}`}
         </Button>
       </header>
@@ -124,9 +124,11 @@ function LookSwitch({ now }: { now: Look }) {
 export function Shell({ model, link = linkOf(model) }: { model: TodayModel | null; link?: Link }) {
   const [at, go] = useState(0);
   const [plan, setPlan] = useState<string | null>(null); // a plan another place asked to open
-  const setAt = (i: number, keyboard: boolean) =>
+  const [tab, setTab] = useState<"Me">(); // the Analysis tab Review asked for
+  const setAt = (i: number, keyboard: boolean, tab?: "Me") =>
     move(() => {
       setPlan(null);
+      setTab(tab);
       go(i);
     }, keyboard);
   // A plan another place asked to open: its row morphs into Plan detail's header.
@@ -204,23 +206,21 @@ export function Shell({ model, link = linkOf(model) }: { model: TodayModel | nul
         <Plans key={plan ?? ""} model={model} initial={plan} />
       </>
     );
-  else if (at === 6)
-    body = (
-      <Suspense fallback={<p className="meta pad">Reading the market view…</p>}>
-        <Analysis asOf={model?.as_of ?? ""} onPlan={openPlan} />
-      </Suspense>
-    );
   else
     body = (
       <>
         {/* Only whether the service answers: what a feed is up to is Today's and Health's to say. */}
         <ServiceLine model={model && { ...model, banner: null }} link={link} />
-        {place === "Events" ? (
+        {place === "Analysis" ? (
+          <Suspense fallback={<p className="meta pad">Reading the market view…</p>}>
+            <Analysis asOf={model?.as_of ?? ""} onPlan={openPlan} tab={tab} />
+          </Suspense>
+        ) : place === "Events" ? (
           <Events model={model} onPlan={openPlan} />
         ) : place === "Journal" ? (
           <Journal asOf={model?.as_of ?? ""} />
         ) : place === "Health" ? (
-          <Health model={model} />
+          <Health model={model} link={link} />
         ) : place === "Practice" ? (
           <Suspense fallback={<p className="meta pad">Reading your practice sessions…</p>}>
             <Practice />

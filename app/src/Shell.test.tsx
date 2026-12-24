@@ -34,17 +34,17 @@ test("the sidebar lists the ten places in the spec's order, Today first", () => 
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(model.verdict.text); // Today, unchanged
 });
 
-test("⌘1–9 and ⌘0 go to each place; each says what it is, with the disclaimer", () => {
+test("⌘1–9 and ⌘0 go to each place; each says what it is, with the disclaimer", async () => {
   render(<Shell model={model} />);
-  PLACES.forEach((p, i) => {
+  for (const [i, p] of PLACES.entries()) {
     press(String((i + 1) % 10), { metaKey: true });
-    expect(current()).toContain(p.name);
+    await waitFor(() => expect(current()).toContain(p.name));
     expect(document.body.textContent).not.toMatch(/later step/i);
     if (["Ideas", "Holdings", "Events", "Review"].includes(p.name)) {
-      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(p.name);
+      await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(p.name));
       expect(screen.getByText("Analysis and education, not financial advice.")).toBeTruthy();
     }
-  });
+  }
   press("2", { metaKey: true });
   expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(`Your plans ${model.closest.length}`);
   press("1", { ctrlKey: true }); // Ctrl is Windows' key, not the Mac's
@@ -108,6 +108,32 @@ test("J and K move through rows; an alert row has no record to read, so none is 
   expect(document.activeElement).toBe(first);
   expect(vi.mocked(coreGet)).not.toHaveBeenCalled(); // /record serves no alert or gate ids
   expect(screen.getByLabelText("Inspector").querySelector("h2")).toBeNull();
+});
+
+test("a picked filter leaves J, K and Esc to the page", async () => {
+  const entries = [["plan:P-14@1", "plan", "TSLA · P-14 · plan written"], ["fill:18", "fill", "AAPL · P-9 · exit 40"], ["fill:17", "fill", "AAPL · P-9 · entry 40"]].map(([ref, kind, text]) => ({ ref, kind, text, source: "you", age: "1h" }));
+  vi.mocked(coreGet).mockImplementation((path) => (path === "/journal" ? Promise.resolve({ entries } as never) : new Promise(() => {})));
+  render(<Shell model={model} />);
+  press("6", { metaKey: true });
+  const fills = await screen.findByRole("radio", { name: "Fill" });
+  act(() => fills.focus());
+  fireEvent.click(fills);
+  fireEvent.keyDown(fills, { key: "j" });
+  expect((document.activeElement as HTMLElement).dataset.ref).toBe("fill:18");
+  expect(inspector.get()?.ref).toBe("fill:18");
+  act(() => fills.focus());
+  fireEvent.keyDown(fills, { key: "Escape" });
+  expect(inspector.get()).toBeNull();
+  vi.mocked(coreGet).mockImplementation(() => new Promise(() => {}));
+});
+
+test("Analysis says when the service is away, as every place does; Review opens it on Me", async () => {
+  render(<Shell model={model} link={{ state: "held", age: 4, retry() {} }} />);
+  press("8", { metaKey: true });
+  fireEvent.click(await screen.findByRole("button", { name: "Open Analysis" }));
+  expect((await screen.findByRole("tab", { name: "Me" })).getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByText("Reconnecting. The numbers on screen are the last ones, not live.")).toBeTruthy();
+  press("7", { metaKey: true });
 });
 
 test("a selection marks the shell inspecting (the inspector's overlay when narrow); Close or Esc clears it", () => {
