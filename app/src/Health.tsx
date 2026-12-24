@@ -1,23 +1,21 @@
 import { useEffect, useState } from "react";
 import { Button, Meter } from "react-aria-components";
-import { coreGet } from "./core";
+import { coreGet, opendStatus } from "./core";
 import { fmt, toSec, when } from "./kit/format";
 import { Ring } from "./kit/Ring";
-import { useOpend } from "./today/banners";
+import { AtLogin, useOpend, type AtLoginState } from "./today/banners";
 import { Disclaimer, Section } from "./today/parts";
-import type { TodayModel } from "./useToday";
+import { linkOf, NOT_INSTALLED, useCoreReason, type Link, type TodayModel } from "./useToday";
 import "./pages.css";
 
 /** GET /analysis/health (core health_view.py), the part this page reads. */
 type Source = { age: string | null; ring: number; state: string };
 type Feed = { feed: string; state: "ok" | "idle" | "starting" | "blind" | "off"; note: string | null; age: string; ring: number };
-type Count = { used: number; left: number };
-type Miss = { symbol: string; why: string };
+type Bars = { used: number; left: number; symbols: { ts: string }[] };
 export type HealthView = {
-  sources: { watchdog: Source; quota: Source; quality: Source };
+  sources: { watchdog: Source; quota: Source };
   feeds: Feed[];
-  quota: { state: string; opend: string | null; subscription: Count | null; history: (Count & { symbols: { ts: string }[] }) | null; allocation: Miss[]; missed: Miss[] };
-  quality: { days: { day: string; label: string; sources: { source: string; gaps: unknown[]; disagreements: unknown[]; late: unknown[]; quota_misses: Miss[] }[] }[] };
+  quota: { state: string; opend: string | null; history: Bars | null };
 };
 
 /** What each feed brings (prompts/powerhouse-api-keys.md), by the core's name for it. */
@@ -36,8 +34,9 @@ const STATE = { ok: "Running", idle: "Idle", starting: "Starting", blind: "Stopp
 const OPEND: Record<string, string> = { up: "OpenD is running.", down: "OpenD is closed.", logged_out: "OpenD is signed out." };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const count = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 const list = (names: string[]) => names.join(", ").replace(/, ([^,]*)$/, " and $1");
+/** The day the oldest name leaves moomoo's seven days, so that a new one fits. */
+const freesOn = (of: Bars) => (of.symbols.length ? when(Math.min(...of.symbols.map((s) => toSec(s.ts))) + 7 * 86400) : null);
 
 /** The page's first sentence, and what to do about it: the worst thing first. */
 export function verdictOf(h: HealthView): { text: string; todo: string } {
@@ -50,20 +49,27 @@ export function verdictOf(h: HealthView): { text: string; todo: string } {
     return { text: `${list(by("blind").map((f) => f.feed))} stopped.`, todo: `${fixes.join(". ")}. Timing calls are off until then.` };
   }
   if (by("starting").length) return { text: `${list(by("starting").map((f) => f.feed))} ${by("starting").length > 1 ? "are" : "is"} starting.`, todo: "Nothing for you to do: it takes a few minutes at most." };
+  const { history } = h.quota;
+  if (h.quota.opend === "up" && history && history.left <= 0) return { text: "moomoo's daily bars are used up.", todo: `It allows ${fmt(history.used)} names in 7 days. A new name waits until ${freesOn(history) ?? "one frees up"}; the ones you have go on as before.` };
   return { text: "Everything is running.", todo: "Nothing for you to do." };
 }
 
-/** Health: whether Powerhouse can see. One sentence, then each feed, moomoo's quotas, the names that fit in them and what each day missed. */
-export function Health({ model }: { model: TodayModel | null }) {
-  const [got, setGot] = useState<HealthView | { error: string } | null>(null);
+/**
+ * Health: whether Powerhouse can see. One sentence, then each feed, and moomoo: OpenD, whether it
+ * opens at login, and the daily bars it still gives. While the service is away the last ones stay, marked.
+ */
+export function Health({ model, link = linkOf(model) }: { model: TodayModel | null; link?: Link }) {
+  const [got, setGot] = useState<HealthView | null>(null);
+  const [why, setWhy] = useState<string | null>(null); // the last read failed
+  const installed = useCoreReason() !== NOT_INSTALLED;
   const up = model !== null; // with no service, its own line above says so
   useEffect(() => {
     if (!up) return;
     let alive = true;
     const get = () =>
       coreGet<HealthView>("/analysis/health").then(
-        (h) => alive && setGot(h),
-        (e) => alive && setGot({ error: String(e) }),
+        (h) => alive && (setGot(h), setWhy(null)),
+        (e) => alive && setWhy(String(e)),
       );
     void get();
     const timer = setInterval(get, 5000);
@@ -72,13 +78,20 @@ export function Health({ model }: { model: TodayModel | null }) {
       clearInterval(timer);
     };
   }, [up]);
-  if (up && got && "feeds" in got) return <View h={got} />;
-  const why = got && "error" in got ? got.error : null;
+  const last = "What is below is the last it said.";
+  if (up && got)
+    return <View h={got} away={link.state === "held" ? { text: "Not live right now.", todo: `Powerhouse is reconnecting. ${last}` } : why ? { text: "Health not read.", todo: `${cap(why)}. It is asked again every few seconds. ${last}` } : null} />;
   return (
     <main className="page">
       <header className="top">
-        {up && <h1 className="big">{why ? "Health not read." : "Reading Health…"}</h1>}
+        {up ? <h1 className="big">{why ? "Health not read." : "Reading Health…"}</h1> : <h1 className="section-title">Health</h1>}
         {up && why && <p className="lead">{cap(why)}. It is asked again every few seconds.</p>}
+        {!up && link.state === "out" && installed && (
+          <>
+            <p className="lead">Until it answers there are no prices, alerts or rule checks. Your plans and your journal are safe on this computer.</p>
+            <p className="lead">If Try again doesn't help, restart this computer: the service starts with it.</p>
+          </>
+        )}
       </header>
       <div className="board">
         <Disclaimer />
@@ -87,16 +100,15 @@ export function Health({ model }: { model: TodayModel | null }) {
   );
 }
 
-function View({ h }: { h: HealthView }) {
-  const { text, todo } = verdictOf(h);
+function View({ h, away }: { h: HealthView; away: { text: string; todo: string } | null }) {
+  const { text, todo } = away ?? verdictOf(h);
   const opend = useOpend();
-  const { watchdog, quota: read, quality } = h.sources;
+  const { watchdog, quota: read } = h.sources;
   const { quota } = h;
   const on = h.feeds.filter((f) => f.state !== "off");
   const off = h.feeds.filter((f) => f.state === "off");
-  const names = quota.allocation.length + quota.missed.length;
   return (
-    <main className="page">
+    <main className={`page${away ? " last" : ""}`}>
       <header className="top">
         <h1 className="big">{text}</h1>
         <p className="lead">{todo}</p>
@@ -144,43 +156,16 @@ function View({ h }: { h: HealthView }) {
             </ul>
           </Section>
         )}
-        <Section title="Data quality" sub="Last 7 days" action={quality.age && <From source="Data quality report" of={quality} />}>
-          {h.quality.days.length ? (
-            <ul className="rows">
-              {h.quality.days.map((d) => (
-                <li key={d.day} className="name" data-item tabIndex={-1}>
-                  <b>{d.label}</b>
-                  <p>{d.sources.map(qualityOf).join(" ")}</p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>No report yet: it starts once OpenD has been read.</p>
-          )}
-        </Section>
         <Disclaimer />
       </div>
       <div className="side">
-        <Section title="moomoo quotas" action={read.age && <From source="OpenD" of={read} />}>
+        <Section title="moomoo" action={read.age && <From source="OpenD" of={read} />}>
           <p>
-            {quota.state === "stale" && <span className="hatch">Stale.</span>} {quota.opend ? (OPEND[quota.opend] ?? `OpenD: ${quota.opend}.`) : "No quota read from OpenD yet. Today has the steps to connect it."}
+            {quota.state === "stale" && <span className="hatch">Stale.</span>} {quota.opend ? (OPEND[quota.opend] ?? `OpenD: ${quota.opend}.`) : "OpenD hasn't been read yet. Today has the steps to connect it."}
           </p>
-          {quota.history && <Quota label="Daily bars, over 7 days" of={quota.history} unit="names" frees={quota.history.symbols.map((s) => toSec(s.ts)).sort((a, b) => a - b)[0]} />}
-          {quota.subscription && <Quota label="Push quotes" of={quota.subscription} unit="slots" />}
+          <Login />
+          {quota.history && <Quota of={quota.history} />}
         </Section>
-        {names > 0 && (
-          <Section title="Ready for push quotes" sub={`${fmt(quota.allocation.length)} of ${count(names, "name")}`}>
-            <ul className="rows">
-              {[...quota.missed.map((m) => ({ ...m, ready: false })), ...quota.allocation.map((m) => ({ ...m, ready: true }))].map((m) => (
-                <li key={m.symbol} className="name" data-item tabIndex={-1}>
-                  <b>{m.symbol}</b>
-                  <p>{cap(m.why)}</p>
-                  <span className="state">{m.ready ? "Ready" : "No slot"}</span>
-                </li>
-              ))}
-            </ul>
-          </Section>
-        )}
       </div>
     </main>
   );
@@ -192,31 +177,37 @@ const From = ({ source, of }: { source: string; of: Source }) => (
   </span>
 );
 
-/** One source's day in words. The core lists only the names without a push slot for now, so a day without any says no more than that. */
-function qualityOf(s: HealthView["quality"]["days"][number]["sources"][number]): string {
-  const said = [
-    s.quota_misses.length && `${count(s.quota_misses.length, "name")} without a push slot: ${list(s.quota_misses.map((m) => m.symbol))}`,
-    s.gaps.length && count(s.gaps.length, "gap"),
-    s.disagreements.length && count(s.disagreements.length, "disagreement"),
-    s.late.length && `${fmt(s.late.length)} late`,
-  ].filter(Boolean);
-  return said.length ? `${cap(said.join(", "))}.` : "Every name had a push slot.";
+/** The switch that opens OpenD at login, once OpenD is on this computer. */
+function Login() {
+  const [now, set] = useState<AtLoginState | null>(null);
+  useEffect(() => {
+    opendStatus().then(
+      (s) => s.installed && set({ on: s.autostart, said: null }),
+      () => {}, // no switch: whether it does isn't known
+    );
+  }, []);
+  return now && (
+    <div className="login">
+      <AtLogin now={now} set={set} />
+      <p className="meta">moomoo's prices need OpenD open and signed in, so after a restart they wait for it.</p>
+    </div>
+  );
 }
 
-/** How much of a moomoo quota is used, as a bar and in words. */
-function Quota({ label, of, unit, frees }: { label: string; of: Count; unit: string; frees?: number }) {
+/** How many of moomoo's names for daily bars are used, as a bar and in words. */
+function Quota({ of }: { of: Bars }) {
   const all = of.used + of.left;
-  const used = `${fmt(of.used)} of ${fmt(all)} ${unit} used`;
+  const used = `${fmt(of.used)} of ${fmt(all)} names used in 7 days`;
+  const frees = freesOn(of);
   return (
-    <Meter className="quota" aria-label={label} value={of.used} maxValue={all || 1} valueLabel={`${used}, ${fmt(of.left)} left`}>
-      <span className="what">{label}</span>
+    <Meter className="quota" aria-label="Daily bars" value={of.used} maxValue={all || 1} valueLabel={`${used}, ${fmt(of.left)} left`}>
+      <span className="what">Daily bars</span>
       <b>{of.left ? fmt(of.left) : "None"} left</b>
       <span className="bar">
         {of.used > 0 && <i style={{ width: `${(100 * of.used) / all}%` }} />}
       </span>
       <span className="used">
-        {used}
-        {frees && `. One frees up ${when(frees + 7 * 86400)}.`}
+        {used}.{frees && ` One frees up ${frees}.`}
       </span>
     </Meter>
   );

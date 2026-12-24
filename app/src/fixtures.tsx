@@ -12,7 +12,7 @@
  * ?last=58640 moves its last close, past the stop or the target or into the zone; ?gate=1 blocks it;
  * ?gone=1 takes it off today's closest once it is open, so its price is the last on your record;
  * ?plan=none stays on the list.
- * ?health=loggedout|starved|cold is Health in that state; ?events adds made-up events to today's.
+ * ?health=loggedout|starved|cold is Health in that state, ?login has OpenD open at login; ?events adds made-up events to today's.
  * ?press=<name>, as often as needed, presses the buttons whose names start so, in turn: a sheet, a
  * practice replay (press=Resume), the Keys. ?row=<n> focuses a list's nth row, so its record opens.
  * ?state=blind|cold|quiet|scored|stale is Analysis, both tabs, on that golden where there is one.
@@ -108,6 +108,8 @@ mockIPC(
   (cmd, args) => {
     if (cmd === "core_link") return up ? ["fixture", 0] : Promise.reject("core not reachable");
     if (cmd === "tray_update") return null;
+    if (cmd === "opend_status" && !q.has("day")) return JSON.stringify({ installed: true, path: null, version: "10.12", running: true, autostart: q.has("login") });
+    if (cmd === "opend_autostart") return "";
     if (cmd === "core_get") {
       const path = (args as { path: string }).path;
       const hit = GET.find(([re]) => re.test(path));

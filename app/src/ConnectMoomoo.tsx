@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Button, ProgressBar, Switch } from "react-aria-components";
+import { Button, ProgressBar } from "react-aria-components";
 import { coreGet, grantMoomoo, onOpendProgress, opendAutostart, opendInstall, opendOpen, opendStatus, openOpendDownloadPage } from "./core";
 import { fmt } from "./kit/format";
+import { AtLogin, type AtLoginState } from "./today/banners";
 import "./connect.css";
 
 /** GET /analysis/health's quota block (core health_view.py), the part this card reads. */
@@ -106,7 +107,7 @@ function Card({ onNotNow, onClose }: { onNotNow: () => void; onClose: () => void
   const open = useStep();
   const allow = useStep();
   const [page, setPage] = useState(false); // moomoo's site refused: get it from the download page
-  const [auto, setAuto] = useState<{ on: boolean; said: string | null } | null>(null);
+  const [auto, setAuto] = useState<AtLoginState | null>(null);
   const settled = useRef(false); // autostart was turned on here, or the owner chose; never again
   const quota = health && "quota" in health ? health.quota : undefined;
   const connected = live(quota);
@@ -208,13 +209,6 @@ function Card({ onNotNow, onClose }: { onNotNow: () => void; onClose: () => void
       (raw: unknown) => seen(parsed<Status>(raw)) || get.setSaid(`OpenD isn't installed yet. ${FROM_PAGE}`),
       (e) => get.setSaid(`OpenD not checked: ${e}`),
     );
-  const toggle = (on: boolean) => {
-    settled.current = true;
-    return opendAutostart(on).then(
-      () => setAuto({ on, said: on ? "OpenD now opens when you log in." : "OpenD no longer opens at login." }),
-      (e) => setAuto({ on: !on, said: `Not changed: ${e}` }),
-    );
-  };
   const os = win ? "Windows" : "Mac";
   const doing = progress ? `${DOING[progress.step]}${progress.pct != null ? ` ${fmt(progress.pct, "pct", 0)}` : ""}` : "Starting";
 
@@ -302,17 +296,13 @@ function Card({ onNotNow, onClose }: { onNotNow: () => void; onClose: () => void
             : `Health not read: ${health.error}`) : undefined}
         >
           {connected && auto && (
-            <>
-              {auto.said && (
-                <p className="meta" role="status">
-                  {auto.said}
-                </p>
-              )}
-              <Switch className="switch" isSelected={auto.on} onChange={toggle}>
-                <span className="knob" aria-hidden="true" />
-                Open OpenD at login
-              </Switch>
-            </>
+            <AtLogin
+              now={auto}
+              set={(now) => {
+                settled.current = true;
+                setAuto(now);
+              }}
+            />
           )}
         </Step>
       </ol>
