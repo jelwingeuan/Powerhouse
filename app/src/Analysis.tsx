@@ -1,7 +1,7 @@
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { nice } from "d3-array";
 import { Button } from "react-aria-components";
-import { Banner, Figure, Panel, Ramp, toneOf } from "./AnalysisParts";
+import { Banner, DOT, Figure, Panel, Ramp, toneOf } from "./AnalysisParts";
 import { inspector, licenceText } from "./inspect";
 import { MIN_N, signed, valueText } from "./kit/ChartFrame";
 import { fmt, MINUS, toSec, when } from "./kit/format";
@@ -14,6 +14,7 @@ import { Disclaimer } from "./today/parts";
 import { useAnalysis } from "./usePosture";
 
 const LANE = 72; // px per lane of the regime board
+const DAY = 86400;
 const WORD: Record<number, string> = { [FLAG.stale]: "stale", [FLAG.blind]: "blind", [FLAG.noData]: "no data", [FLAG.expired]: "expired" };
 
 /** What the screen already knows about point i (or a marker): source, feed, as of, age, licence. */
@@ -50,14 +51,33 @@ function moved(s: Series): string | null {
   return v.length > 5 ? signed(v[v.length - 1] - v[v.length - 6], { ...s, unit: "coef" }) : null;
 }
 
-/** The page's sentence: where breadth went, or that its feed stopped; with neither, the core's first words. */
+/** The page's sentence: where breadth went, or that its feed stopped; with neither, the core's first words,
+ *  which for another stopped feed are "Stale · uptrend data to Wed 25 Nov". */
 function findingOf(chart: Chart): string | null {
   const s = chart.series.find((x) => x.id === "breadth_8ma" && x.v?.length);
   const word = s && stopped(s);
   if (word === "stale" || word === "blind") return `Breadth data is ${word}, last from ${when(s!.t![lastOf(s!)], chart.x?.kind)}.`;
+  const [first, what] = chart.headline?.split(DOT) ?? [];
+  const other = /^(Stale|Blind)$/.test(first) && what?.match(/^(.)(.*) to (.+)$/);
+  if (other) return `${other[1].toUpperCase()}${other[2]} is ${first.toLowerCase()}, last from ${other[3]}.`;
   const by = s && moved(s);
   if (by) return by.startsWith("+") ? "Breadth rose in the last 5 sessions." : by.startsWith(MINUS) ? "Breadth fell in the last 5 sessions." : "Breadth is unchanged over 5 sessions.";
-  return chart.headline ? `${chart.headline.split(" · ")[0]}.` : null;
+  return first ? `${first}.` : null;
+}
+
+/** A fact about a feed with nothing yet, as what comes and when: the core's names each file and symbol. */
+function waits(a: Model, fact: string): string {
+  if (/^(Breadth|Uptrend).* no CSV/.test(fact)) return "Breadth and the uptrend ratio come once a day, after the close";
+  if (/^Distribution days.* no \w+ end-of-day bars$/.test(fact)) return `Distribution days ${/OpenD/.test(a.sources.fmp_eod?.note ?? "") ? "come once moomoo OpenD is signed in" : "need daily prices of SPY and QQQ, which aren't in yet"}`;
+  if (/no (uptrend )?CSV/.test(fact)) return "It comes once a day, after the close";
+  return fact.replace(/^(Correlation|Next 2 weeks): /, "");
+}
+
+/** What a chart says it is short of, each once. An empty one says that alone: its headline repeats its title. */
+function waiting(a: Model, c: Chart): Chart {
+  const empty = c.state === "empty";
+  const facts = [c.state_text, empty && c.kind !== "lanes" ? c.headline : null].flatMap((s) => s?.split(DOT) ?? []);
+  return { ...c, headline: empty || c.kind === "lanes" ? null : c.headline, state_text: [...new Set(facts.map((f) => waits(a, f)))].join(DOT) || null };
 }
 
 /** The regime's key figures, each the latest point of its lane. */
@@ -209,7 +229,8 @@ function Board({ a, chart }: { a: Model; chart: Chart }) {
 const wordsOf = (s: Series) => [...new Set(s.v!.map((_, i) => valueText(s, i)).reverse())];
 const TONES = ["var(--ramp-4)", "var(--ramp-2)", "var(--ramp-3)", "var(--ramp-1)"];
 
-/** A lane of words (a regime): one bar for each stretch that keeps its word. */
+/** A lane of words (a regime): one bar for each stretch that keeps its word, each day's half a day either side
+ *  of its point, so a word that is new on the last day shows. */
 function Strip({ a, s, at, right }: { a: Model; s: Series; at: (x: number) => number; right: number }) {
   const t = s.t!.map(toSec);
   const words = wordsOf(s);
@@ -217,7 +238,7 @@ function Strip({ a, s, at, right }: { a: Model; s: Series; at: (x: number) => nu
   return (
     <div className="mk-strip" style={{ marginRight: right }}>
       {starts.map((i, k) => {
-        const [left, end] = [at(t[i]), at(t[starts[k + 1] ?? t.length - 1])];
+        const [left, end] = [at(t[i] - DAY / 2), at((t[starts[k + 1]] ?? t[t.length - 1] + DAY) - DAY / 2)];
         const text = valueText(s, i);
         const said = `${when(s.t![i], "day", a.tz)}: ${text}, ${pointSource(a, s, i)} ${pointAge(a, s, i)}`;
         return end > left && <i key={i} role="img" aria-label={said} title={said} style={{ left: `${left}%`, width: `${end - left}%`, background: TONES[words.indexOf(text) % 4] }} />;
@@ -234,7 +255,8 @@ function step(v: number, unit?: string) {
   return edgesOf(unit).filter((e) => x >= e).length + 1;
 }
 
-/** One cell: a value on the ramp, or a dashed cell with its reason (no feed, a flag, or n under 30). */
+/** One cell: a value on the ramp, a stale one hatched or a blind one fogged, or a dashed one with its reason
+ *  (no feed, no data, or n under 30). */
 type Cell = { i: number; text: string | null; word: string | null; n?: number; step: number | null };
 function cellOf(s: Series, i: number): Cell {
   const n = s.n?.[i];
@@ -248,6 +270,9 @@ function cellOf(s: Series, i: number): Cell {
 /** A grid cell's position (row|col) and whether it holds the grid's one Tab stop. */
 type Rove = { rc: string; on: boolean; go: (rc: string) => void };
 
+/** How a cell whose feed stopped is filled, as everywhere; anything else with no value has a dashed outline. */
+const FILL: Record<string, string> = { stale: "hatch", blind: "fog" };
+
 function CellBox({ a, s, cell, name, open, rove }: { a: Model; s: Series; cell: Cell | null; name: string; open: () => void; rove: Rove }) {
   const stop = { role: "gridcell", "data-rc": rove.rc, tabIndex: rove.on ? 0 : -1, onFocus: () => rove.go(rove.rc) };
   if (!cell)
@@ -259,6 +284,7 @@ function CellBox({ a, s, cell, name, open, rove }: { a: Model; s: Series; cell: 
     );
   const src = pointSource(a, s, cell.i);
   const age = pointAge(a, s, cell.i);
+  const fill = FILL[cell.word ?? ""];
   const said = cell.text
     ? `${name}: ${cell.text}${cell.n !== undefined ? `, n ${cell.n}` : ""}`
     : cell.n !== undefined && cell.n < MIN_N
@@ -268,13 +294,13 @@ function CellBox({ a, s, cell, name, open, rove }: { a: Model; s: Series; cell: 
     <button
       type="button"
       {...stop}
-      className={`mk-cell${cell.step ? "" : " dashed"}`}
+      className={`mk-cell${cell.step ? "" : ` ${fill ?? "dashed"}`}`}
       data-step={cell.step ?? undefined}
       title={`${said} · ${src} · ${age}`}
       aria-label={`${said}, ${src}, ${age} old. Opens it in the inspector.`}
       onClick={open}
     >
-      <Ramp step={cell.step} />
+      {!fill && <Ramp step={cell.step} />}
       {cell.text ? <Value text={cell.text} src={src} age={age} /> : <span className="word">{cell.word}</span>}
       {cell.text && cell.n !== undefined && <span className="n">n {cell.n}</span>}
     </button>
@@ -293,8 +319,18 @@ function Legend({ s }: { s: Series }) {
           <Ramp step={k + 1} /> {w}
         </span>
       ))}
+      {s.flag?.includes(FLAG.stale) && (
+        <span>
+          <i className="hatch" /> stale: its newest data is late
+        </span>
+      )}
+      {s.flag?.includes(FLAG.blind) && (
+        <span>
+          <i className="fog" /> blind: its feed stopped
+        </span>
+      )}
       <span>
-        <Ramp /> no value: no feed, a flag, or n under {MIN_N}
+        <Ramp /> no value: no feed, no data, or n under {MIN_N}
       </span>
     </p>
   );
@@ -457,11 +493,11 @@ function Market({ a, onPlan }: { a: Model; onPlan: (id: string, keyboard: boolea
       <div className="mk-page">
         {charts.map((c) =>
           c.kind === "lanes" ? (
-            <Panel key={c.id} a={a} chart={{ ...c, headline: null }} aside={c.state === "empty" ? undefined : "On one time axis. Drag across a lane to zoom them all; double-click or Esc resets."}>
+            <Panel key={c.id} a={a} chart={waiting(a, c)} aside={c.state === "empty" ? undefined : "On one time axis. Drag across a lane to zoom them all; double-click or Esc resets."}>
               <Board a={a} chart={c} />
             </Panel>
           ) : (
-            <Panel key={c.id} a={a} chart={c}>
+            <Panel key={c.id} a={a} chart={waiting(a, c)}>
               {c.kind === "heatmap" ? (
                 <Heatmap a={a} chart={c} />
               ) : c.kind === "matrix" ? (
@@ -494,14 +530,15 @@ function MeTab({ asOf }: { asOf: string }) {
 }
 
 const TABS = ["Market", "Me"] as const;
+type Tab = (typeof TABS)[number];
 
 /**
  * Analysis (⌘7): Market, then Me. Each is GET /analysis/{market,me}, read only while its tab
  * is open, held in memory only and read again when Today's as_of changes; every value is the
- * core's or derived from the core's rows, with its source and age.
+ * core's or derived from the core's rows, with its source and age. `tab` is the one it opens on.
  */
-export default function Analysis({ asOf, onPlan }: { asOf: string; onPlan: (id: string, keyboard: boolean) => void }) {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Market");
+export default function Analysis({ asOf, onPlan, tab: first = "Market" }: { asOf: string; onPlan: (id: string, keyboard: boolean) => void; tab?: Tab }) {
+  const [tab, setTab] = useState<Tab>(first);
   const got = useAnalysis("/analysis/market", asOf);
   const a = got && "data" in got ? got.data : null;
   useEffect(() => () => selection.clear(), [tab]); // a zoom or a selection stays in its tab

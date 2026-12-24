@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import Analysis from "./Analysis";
+import { Banner } from "./AnalysisParts";
 import { coreGet } from "./core";
 import { inspector } from "./inspect";
 import { Inspector } from "./Inspector";
@@ -97,8 +98,11 @@ describe.each(views)("%s", (_, a) => {
       expect(f.querySelector(".label")!.textContent).toContain(a.charts![k].title);
       expect(f.textContent).not.toMatch(/AI off|Explain/);
       if (a.charts![k].state !== "empty") expect(within(f as HTMLElement).getByRole("button", { name: /^Show as table/ })).toBeTruthy();
-      // The core's words are all there, each fact its own sentence.
-      else for (const fact of a.charts![k].state_text!.split(" · ")) expect(f.textContent!.toLowerCase()).toContain(fact.toLowerCase());
+      // An empty one says what comes and when; the core's words name each file and symbol.
+      else {
+        expect(f.textContent).not.toMatch(/CSV|end-of-day bars/);
+        for (const fact of a.charts![k].state_text!.split(" · ")) if (!/CSV|end-of-day bars/.test(fact)) expect(f.textContent!.toLowerCase()).toContain(fact.toLowerCase());
+      }
     });
     expect(el.textContent).toContain("Analysis and education, not financial advice.");
   });
@@ -392,4 +396,46 @@ test("heatmap row labels stay pinned, and Alt's source and age take the cell's o
   const css = (await import("./analysis.css?raw")).default;
   expect(css).toMatch(/\.mk-scroll \.mk-row \{ position: sticky; left: 0;/);
   expect(css).toMatch(/:root\.prov \.mk-cell \.pv\[data-src\]::after \{[^}]*color: inherit;/);
+});
+
+test("a stopped feed named only in the core's headline still has its name in the finding", async () => {
+  const a = copy(goldens["./contracts/analysis.market.stale.json"]);
+  a.charts![0].series = a.charts![0].series.filter((s) => s.id !== "breadth_8ma");
+  a.charts![0].headline = "Stale · uptrend data to Wed 25 Nov · 7 distribution days";
+  const el = await show(a);
+  expect(el.querySelector(".finding")!.textContent).toBe("Uptrend data is stale, last from Wed 25 Nov.");
+});
+
+test("a regime that turned on the newest day has its own bar", async () => {
+  const a = copy(goldens["./contracts/analysis.market.regular.json"]);
+  const s = a.charts![0].series.find((x) => x.id === "crypto_regime")!;
+  const bars = (el: Element) => [...el.querySelectorAll('.mk-lane[data-lane="crypto_regime"] .mk-strip i')];
+  const before = bars(await show(a)).length;
+  cleanup();
+  made.length = 0;
+  s.v![s.v!.length - 1] = "a new regime" as never;
+  const after = bars(await show(a));
+  expect(after).toHaveLength(before + 1);
+  expect(last(after).getAttribute("aria-label")).toContain("a new regime");
+});
+
+test("a stale cell is hatched and a blind one fogged, each in the legend; no data keeps its dashes", async () => {
+  const a = copy(market);
+  const s = a.charts![1].series[0];
+  s.flag = s.v!.map((_, i) => (i === 0 ? 1 : i === 1 ? 2 : 0));
+  const el = await show(a);
+  const frame = el.querySelectorAll(".kit-frame")[1];
+  const cells = [...frame.querySelectorAll(".mk-cell")];
+  expect(cells.filter((c) => c.classList.contains("hatch")).map(seen)).toEqual(["stale"]);
+  expect(cells.filter((c) => c.classList.contains("fog")).map(seen)).toEqual(["blind"]);
+  expect(frame.textContent).toMatch(/stale: its newest data is late.*blind: its feed stopped/s);
+});
+
+test.each([
+  ["Blind · Monty CSVs · last tick 2d · timing calls off", "Blind: Monty CSVs, last tick 2d, timing calls off."],
+  ["moomoo stopped: sign in to OpenD again · timing calls off", "moomoo stopped: sign in to OpenD again. Timing calls off."],
+  ["Finnhub stopped: check your internet connection · moomoo stopped: open OpenD and sign in · timing calls off", "Finnhub stopped: check your internet connection. moomoo stopped: open OpenD and sign in. Timing calls off."],
+])("the banner %s reads as sentences", (text, said) => {
+  const { container } = render(<Banner text={text} />);
+  expect(container.textContent).toBe(said);
 });

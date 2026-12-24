@@ -6,9 +6,9 @@ import "./analysis.css";
 
 /** What Market and Me share: a chart's section, the key figures over them, and the grey ramp. */
 
-const DOT = " · ";
-/** "n 6" and "with a gate override" as sentences: "n 6." and "With a gate override." */
-const sentence = (s: string) => `${/^n \d/.test(s) ? s : s.charAt(0).toUpperCase() + s.slice(1)}${/[.!?]$/.test(s) ? "" : "."}`;
+export const DOT = " · ";
+/** "n 6" and "with a gate override" as sentences: "n 6." and "With a gate override." moomoo keeps its small m. */
+const sentence = (s: string) => `${/^(n \d|moomoo)/.test(s) ? s : s.charAt(0).toUpperCase() + s.slice(1)}${/[.!?]$/.test(s) ? "" : "."}`;
 
 /** The core joins its facts with middle dots, for one line of text. Here each is a sentence: the
  *  finding, with a stopped feed before it, then what limits it. Those say what "partial" is short of. */
@@ -30,13 +30,18 @@ export const Panel = ({ a, chart, aside, children }: { a: Analysis; chart: Chart
   </ChartFrame>
 );
 
-/** What a stopped feed changes everywhere, in the core's words. */
-export const Banner = ({ text }: { text?: string | null }) =>
-  text ? (
+/** What a stopped feed changes everywhere, in the core's words: each feed with a fix is a sentence
+ *  ("moomoo stopped: open OpenD and sign in"), then the rest are one ("Blind · Finnhub · last tick 5m"). */
+export function Banner({ text }: { text?: string | null }) {
+  if (!text) return null;
+  const [fixes, blind] = text.split(/(?:^| · )Blind · /);
+  const said = [...(fixes ? fixes.split(DOT) : []), ...(blind ? [`Blind: ${blind.split(DOT).join(", ")}`] : [])];
+  return (
     <p className="banner hatch" role="status">
-      <span>{sentence(text.replace(DOT, ": ").split(DOT).join(", "))}</span>
+      <span>{said.map(sentence).join(" ")}</span>
     </p>
-  ) : null;
+  );
+}
 
 /** One key figure: the quiet word, the value, then its sample (`n`), source and age. */
 export const Figure = ({ label, src, age, n, children }: { label: string; src: string; age: string; n?: number; children: ReactNode }) => (
