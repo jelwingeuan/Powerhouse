@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-24
+
 ### Added
 
 - **Events** lists the earnings dates ahead for your plans and your watchlist, day by day, and
@@ -200,7 +202,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back if the new version fails its heartbeat.
 - Mac DMGs (ad hoc signed) and a Windows NSIS installer, built by local scripts.
 
-[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/jelwingeuan/Powerhouse/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.5...v1.3.0
 [1.2.5]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.3...v1.2.4
