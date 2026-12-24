@@ -119,17 +119,22 @@ The owner approved these for UI v2. The design material is in `docs/design/ui-v2
 6. Motion pass.
 7. Polish.
 
+**UI v3 (December 2026).** The owner chose both final directions, so the app has two looks over one
+set of data, words and keys: **Approach**, the default (a narrow icon sidebar, prices approaching
+your levels), and **Gauge** (a full sidebar, and each plan as a level gauge from stop to target). Tokens are in
+`app/src/kit/kit.css`. Where v3 changed a ruling below, the ruling says so.
+
 **Rulings.**
 
-1. Today may show one 68 px, 90-day posture band and nothing else chart-like. It reads "not enough data" until posture works.
+1. Today may show one 90-day posture band and the rails of the plans closest to trigger, and nothing else chart-like (v3). It reads "not enough data" until posture works.
 2. Analysis is a place at ⌘7 (Ctrl+7). Review moves to 8 and Health to 9.
 3. Analysis is the one home for calibration, postmortems, correlation and event timelines. Journal, Review, Holdings and Events link to it.
 4. The plan chart is open by default: a close line with daily ranges, your levels and the markers only, no indicators.
 5. The quiet-day generative visual is allowed beside, never behind, the "feeds checked" line. It is off under Reduce Motion and while the window is hidden.
 6. A posture flip changes the sentence word by word inside the same 300 ms. Reduce Motion gets the plain fade.
 7. Since you last looked keeps the unread marker. No sheet.
-8. Signed values use a grey ramp with every value printed and signed (U+2212 minus, ▲/▼ on changes). A teal/amber tint is opt-in only.
-9. Only the verdict is large type. Other headlines are 17 pt.
+8. Every signed value is printed with its sign (U+2212 minus). Results and changes are green up and purple down, never a live price, and heatmaps keep the grey ramp (v3).
+9. Each place opens with one large sentence or figure. Section titles are 20 px, sentence case (v3).
 10. A new link.ink token, accent 82% mixed with ink, because `#007AFF` is 4.0:1 on white.
 11. Red only for P0, a failed gate or a stop breach. P1 stays uncoloured.
 12. Every group statistic shows its n, and none shows a value under n 30.
@@ -141,7 +146,7 @@ The owner approved these for UI v2. The design material is in `docs/design/ui-v2
 - The freshness ring sits on a chart's latest value only. Every point carries its source and age in its tooltip, its ⌥ (Alt) provenance state and its table row, whose Source and Age columns can't be hidden.
 - Only a chart's live tail is hatched (stale) or fogged (blind). Points before as_of stay.
 - No stat tiles or sparkline tiles.
-- "Explain this chart" shows "AI off" while there is no AI.
+- "Explain this chart" is left out while there is no AI (v3).
 - One shared, tested number formatter.
 
 ---
@@ -920,7 +925,7 @@ Journal: pending outcomes show "···"; calibration hides n < 30 and covers onl
 Analysis (⌘7): the one home for calibration, postmortems, correlation and event
   timelines; Journal, Review, Holdings and Events link to it. One focal chart per
   view under a 17 pt headline that states the finding, and a persistent
-  inspector. "Explain this chart" reads "AI off" while there is no AI.
+  inspector. "Explain this chart" is left out while there is no AI.
 
 ONBOARDING
 One step per screen, in order: confirm 18+; markets (options, forex and futures
