@@ -2,7 +2,7 @@ import { Button } from "react-aria-components";
 import { pointAge, pointSource } from "./kit/Provenance";
 import { toSec, when } from "./kit/format";
 import type { Marker } from "./kit/types";
-import { Disclaimer, Item, NeedAction, Section, Source, type OpenPlan } from "./today/parts";
+import { Disclaimer, Item, Section, Source, type OpenPlan } from "./today/parts";
 import { needOf, type Need } from "./today/words";
 import { useAnalysis } from "./usePosture";
 import type { TodayModel } from "./useToday";
@@ -13,15 +13,15 @@ const DAY = 86400;
 /** The New York day `iso` falls on, as epoch seconds. */
 const dayOf = (iso: string) => toSec(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(iso)));
 
-/** What a plan's earnings gate says ("reports Thu 03 Dec · 2 trading days"), whichever of its gates it is: the day, and how
- *  far off. Null for any other row, and once that day is over: the rule check only runs again in the morning. */
-export function reportOf(n: Need, now: number): { at: number; away: string } | null {
-  const [, said, away = ""] = /\breports \w+ (\d+ \w+)(?: · (\d+ trading days?))?/.exec((n.failed ?? [n.text]).join("\n")) ?? [];
+/** The day a plan's earnings gate says its name reports ("reports Thu 03 Dec · 2 trading days"), whichever of its gates it is.
+ *  Null for any other row, and once that day is over: the rule check only runs again in the morning. */
+export function reportDay(n: Need, now: number): number | null {
+  const said = n.kind === "gate" && /\breports \w+ (\d+ \w+)/.exec((n.failed ?? [n.text]).join("\n"))?.[1];
   if (!said) return null;
-  const at = (year: number) => Date.parse(`${said} ${year} 00:00:00 GMT`) / 1000;
+  // It has no year: the nearest day so named, as a December may look on to January and a January back.
   const year = new Date(now * 1000).getUTCFullYear();
-  const day = at(year) < now - 180 * DAY ? at(year + 1) : at(year); // no year in it: in December, January is the next one
-  return day < now ? null : { at: day, away };
+  const [day] = [year - 1, year, year + 1].map((y) => Date.parse(`${said} ${y} 00:00:00 GMT`) / 1000).sort((p, q) => Math.abs(p - now) - Math.abs(q - now));
+  return day < now ? null : day;
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -35,6 +35,12 @@ export function factsOf(headline: string | null | undefined, counted: boolean): 
   return said.filter((f) => f && !(counted && /earnings dates? .*in the next 2 weeks/.test(f))).map((f) => `${cap(f)}.`).join(" ");
 }
 
+const OpenPlanButton = ({ id, symbol, onPlan }: { id: string; symbol: string; onPlan: OpenPlan }) => (
+  <Button className="action" aria-label={`Open plan ${id}, ${symbol}`} onPress={(e) => onPlan(id, e.pointerType === "keyboard")}>
+    Open plan
+  </Button>
+);
+
 /**
  * Events: what Today lists, and the earnings dates of your names two weeks ahead (the ones Analysis
  * draws), by day. A date that holds a plan back is one row with it (Today has those under Needs you).
@@ -47,8 +53,8 @@ export function Events({ model, onPlan }: { model: TodayModel | null; onPlan: Op
   const dates = (chart?.markers ?? []).map((m) => ({ at: toSec(m.t), m }));
   const same = (at: number, symbol: string) => dates.find((d) => d.at === at && d.m.symbols.includes(symbol))?.m;
   const held = (model?.needs_you ?? []).map(needOf).flatMap((n) => {
-    const report = reportOf(n, now);
-    return report ? [{ ...report, n, m: same(report.at, n.symbol) }] : [];
+    const at = reportDay(n, now);
+    return at === null ? [] : [{ at, n, m: same(at, n.symbol) }];
   });
   const rest = dates.filter(({ m }) => !held.some((h) => h.m === m));
   const events = model?.events ?? [];
@@ -83,14 +89,14 @@ export function Events({ model, onPlan }: { model: TodayModel | null; onPlan: Op
                 ))}
               {held
                 .filter((r) => r.at === day)
-                .map(({ n, m, away }) => (
+                .map(({ n, m }) => (
                   <Item key={n.id} of={n} className="event">
                     <span className="kind">Earnings</span>
                     <p>
-                      <b>{n.symbol}</b> {cap([hourOf(m), away && `in ${away}`, `holds your plan ${n.plan} back`].filter(Boolean).join(", "))}
+                      <b>{n.symbol}</b> {cap([hourOf(m), `holds your plan ${n.plan} back`].filter(Boolean).join(", "))}
                     </p>
                     <Source of={n} />
-                    <NeedAction of={n} onPlan={onPlan} />
+                    <OpenPlanButton id={n.plan!} symbol={n.symbol} onPlan={onPlan} />
                   </Item>
                 ))}
               {rest
@@ -107,9 +113,7 @@ export function Events({ model, onPlan }: { model: TodayModel | null; onPlan: Op
                         <span>{pointSource(a!, m)}</span> <span className="age">{pointAge(a!, m)}</span>
                       </span>
                       {plans.map((id) => (
-                        <Button key={id} className="action" aria-label={`Open plan ${id}, ${m.symbols[0]}`} onPress={(e) => onPlan(id, e.pointerType === "keyboard")}>
-                          Open plan
-                        </Button>
+                        <OpenPlanButton key={id} id={id} symbol={m.symbols[0]} onPlan={onPlan} />
                       ))}
                     </li>
                   );

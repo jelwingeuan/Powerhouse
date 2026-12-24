@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { coreGet } from "./core";
-import { Events, factsOf, reportOf } from "./Events";
+import { Events, factsOf, reportDay } from "./Events";
 import { needOf } from "./today/words";
 import type { TodayModel } from "./useToday";
 import marketCold from "./contracts/analysis.market.cold.json";
@@ -28,7 +28,7 @@ test("today's events and your names' earnings dates, by day, each with where it'
   expect(screen.getByRole("region", { name: "Tue 1 Dec" }).textContent).toContain("14:00Fed minutes");
   expect(row("Wed 2 Dec", "CRWD").textContent).toBe("EarningsCRWD After the closeFinnhub 9h");
   const held = row("Thu 3 Dec", "TSLA");
-  expect(held.textContent).toContain("TSLA In 2 trading days, holds your plan P-14 back");
+  expect(held.textContent).toContain("TSLA Holds your plan P-14 back");
   expect(held.querySelector(".src")!.textContent).toContain("rule check 30m");
   fireEvent.click(held.querySelector("button")!);
   expect(onPlan).toHaveBeenCalledWith("P-14", expect.any(Boolean));
@@ -47,7 +47,7 @@ test("a date in both the calendar and a rule check is one row", async () => {
   render(<Events model={model} onPlan={() => {}} />);
   expect(await screen.findByText("3 earnings dates ahead, 2 on your plans.")).toBeTruthy();
   expect(screen.getByRole("region", { name: "Thu 3 Dec" }).querySelectorAll("li")).toHaveLength(1);
-  expect(row("Thu 3 Dec", "TSLA").textContent).toContain("Before the open, in 2 trading days, holds your plan P-14 back");
+  expect(row("Thu 3 Dec", "TSLA").textContent).toContain("Before the open, holds your plan P-14 back");
 });
 
 test("nothing ahead: it says so only once the calendar was read, and what to do", async () => {
@@ -77,11 +77,12 @@ test("an old calendar and one that isn't in yet are said beside the count", () =
 test("a report's day is the next one with that date, over a new year too; one that is over, and other gates, have none", () => {
   const gate = (what: string) => needOf({ id: "gate:P-14", glyph: "!", text: `TSLA · P-14 · earnings gate · ${what}`, source: "rule check", age: "1m", row: "rules", ack: false } as TodayModel["needs_you"][number]);
   const day = (iso: string) => Date.parse(iso) / 1000;
-  expect(reportOf(gate("reports Thu 03 Dec · 2 trading days"), day("2026-12-01"))).toEqual({ at: day("2026-12-03"), away: "2 trading days" });
-  expect(reportOf(gate("reports Thu 03 Dec · 0 trading days"), day("2026-12-03"))!.at).toBe(day("2026-12-03"));
-  expect(reportOf(gate("reports Thu 03 Dec · 0 trading days"), day("2026-12-04"))).toBeNull(); // not next year's
-  expect(reportOf(gate("reports Tue 05 Jan · 3 trading days"), day("2026-12-30"))!.at).toBe(day("2027-01-05"));
-  expect(reportOf(gate("no price"), day("2026-12-01"))).toBeNull();
+  expect(reportDay(gate("reports Thu 03 Dec · 2 trading days"), day("2026-12-01"))).toBe(day("2026-12-03"));
+  expect(reportDay(gate("reports Thu 03 Dec · 0 trading days"), day("2026-12-03"))).toBe(day("2026-12-03"));
+  expect(reportDay(gate("reports Thu 03 Dec · 0 trading days"), day("2026-12-04"))).toBeNull(); // not next year's
+  expect(reportDay(gate("reports Thu 31 Dec · 0 trading days"), day("2027-01-01"))).toBeNull();
+  expect(reportDay(gate("reports Tue 05 Jan · 3 trading days"), day("2026-12-30"))).toBe(day("2027-01-05"));
+  expect(reportDay(gate("no price"), day("2026-12-01"))).toBeNull();
 });
 
 test("two plans held by one report are two rows and one date, whichever of its gates each failed first", async () => {
@@ -92,5 +93,6 @@ test("two plans held by one report are two rows and one date, whichever of its g
   render(<Events model={m} onPlan={() => {}} />);
   expect(await screen.findByText("4 earnings dates ahead, 2 on your plans.")).toBeTruthy();
   const rows = [...screen.getByRole("region", { name: "Thu 3 Dec" }).querySelectorAll("li > p")].map((p) => p.textContent!).filter((t) => t.startsWith("TSLA"));
-  expect(rows).toEqual(["TSLA In 2 trading days, holds your plan P-14 back", "TSLA In 2 trading days, holds your plan P-15 back"]);
+  expect(rows).toEqual(["TSLA Holds your plan P-14 back", "TSLA Holds your plan P-15 back"]);
+  expect(screen.getByRole("button", { name: "Open plan P-15, TSLA" })).toBeTruthy(); // not Settings, which can't lift it
 });
