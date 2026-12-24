@@ -25,14 +25,17 @@ Synthetic fixture data only (the app's contract goldens), not real markets or a 
 ![Today: the verdict sentence, posture, what needs you and the plans closest to trigger](docs/screenshots/today.png)
 Today: the verdict sentence, posture history, what needs you and the plans closest to trigger.
 
-![Plan detail: your levels on the daily tape, with markers and the rule check](docs/screenshots/plan.png)
-Plan detail: your own levels on the daily tape, with event markers and the rule check.
+![Today in the Gauge look: the same facts beside a full sidebar, with exposure as one large figure](docs/screenshots/today-gauge.png)
+Today in Gauge, the second look. **Look** in the sidebar switches; Approach is the default.
 
-![Analysis, Market: breadth and regime lanes on one time axis](docs/screenshots/market.png)
-Analysis › Market: breadth and regime lanes on one time axis.
+![Plan detail: your levels on the daily tape, the last price beside them, and what happened on each day](docs/screenshots/plan.png)
+Plan detail: your own levels on the daily tape, how far the last price is from them, and the rule check.
 
-![Analysis, Me: your equity in R, drawdown and R-multiples](docs/screenshots/me.png)
-Analysis › Me: your journal as charts, equity in R, drawdown and R-multiples.
+![Analysis, Market: the finding in one sentence, four figures, and breadth and regime on one time axis](docs/screenshots/market.png)
+Analysis › Market: the finding in a sentence, then breadth and regime on one time axis.
+
+![Analysis, Me: your record in four figures, equity in R and drawdown](docs/screenshots/me.png)
+Analysis › Me: your journal in four figures, then equity in R, drawdown and R-multiples.
 
 ## What's here
 
