@@ -8,7 +8,7 @@ import { PAD, TimeChart } from "../kit/TimeChart";
 import type { Analysis } from "../kit/types";
 import type { Need } from "../today/words";
 import { Disclaimer } from "../today/parts";
-import { Actions, daysOf, Figures, framed, Grid, Lanes, LevelNotes, MarkerList, notesOf, PlanName, planOf, priceNow, RuleChecks, Since, TriggerState, usePlanChart, useWindowHeight, wide, type PlanLayoutProps, type PriceNow } from "./parts";
+import { Actions, daysOf, Figures, framed, Grid, Judged, Lanes, LevelNotes, noLine, notesOf, OnRecord, PlanName, planOf, priceNow, Since, usePlanChart, useWindowHeight, wide, Words, type PlanLayoutProps, type PriceNow } from "./parts";
 import "./approach.css";
 
 /** Plan detail in the approach look: the chart is the page, and your rail is its price axis
@@ -50,14 +50,9 @@ export function PlanApproach({ id, a, row, gate, back, status, timeMachine }: Pl
 type BodyProps = { a: Analysis; now: PriceNow; row: PlanLayoutProps["row"]; gate?: Need };
 
 function Body({ a, timeMachine, ...rest }: BodyProps & Pick<PlanLayoutProps, "timeMachine">) {
-  const { plan, chart, invalidation, written, edited, expires, text, f } = planOf(a);
+  const { chart, invalidation } = planOf(a);
   const bare = chart!.state === "empty"; // no bars: your levels and the rail still stand
   const instrument = <Instrument a={a} {...rest} />;
-  const yours = (
-    <p className="src meta">
-      {a.sources.plan.label} <span className="age">{a.sources.plan.age}</span>
-    </p>
-  );
   return (
     <>
       <div className="plan-chart">
@@ -75,45 +70,12 @@ function Body({ a, timeMachine, ...rest }: BodyProps & Pick<PlanLayoutProps, "ti
       </div>
       <div className="below">
         <div>
-          <section>
-            <h2 className="section-title">Rule checks</h2>
-            <RuleChecks a={a} />
-          </section>
-          {a.desk && (
-            <section className="plan-desk">
-              <h2 className="section-title">
-                Trigger {a.desk.trigger && <span className="sub">{a.desk.trigger.setup} rule, judged by code</span>}
-              </h2>
-              <TriggerState desk={a.desk} f={f} />
-            </section>
-          )}
+          <Judged a={a} />
           {timeMachine}
-          {bare && !!chart!.markers?.length && (
-            <section>
-              <h2 className="section-title">
-                On your record <span className="sub">No price to draw them on yet.</span>
-              </h2>
-              <MarkerList a={a} markers={chart!.markers} />
-            </section>
-          )}
+          {bare && <OnRecord a={a} />}
         </div>
         <div>
-          <section>
-            <h2 className="section-title">Plan text, not an order</h2>
-            <pre className="plantext">{text}</pre>
-            <p>
-              Written by you {written}
-              {edited && `, ${edited}`}.{expires && ` Expires ${expires}, then scored as “not taken”.`}
-            </p>
-            {yours}
-          </section>
-          {plan.thesis && (
-            <section>
-              <h2 className="section-title">Your thesis</h2>
-              <p className="thesis">{plan.thesis}</p>
-              {yours}
-            </section>
-          )}
+          <Words a={a} />
         </div>
       </div>
     </>
@@ -122,6 +84,9 @@ function Body({ a, timeMachine, ...rest }: BodyProps & Pick<PlanLayoutProps, "ti
 
 const RAIL = 8; // px from the plot's right edge to the rail's middle, which is 18 px into its box
 const NOTES = 38; // px from the plot's right edge to the notes: the rail, its ticks and the leads
+const PRICE = 20; // px, the size of what the live price's note says
+// The widest it says as the price moves, so the chart keeps its width while it does.
+const WIDEST = Math.max(...["99.99% above entry", "99.99% below entry", "99.99% past target"].map((s) => wide(s, PRICE, true)));
 
 /** The chart, and the rail standing at its right edge as its price axis, with the price riding on it. */
 function Instrument({ a, now, row, gate }: BodyProps) {
@@ -130,11 +95,11 @@ function Instrument({ a, now, row, gate }: BodyProps) {
   const c = usePlanChart(a, chart, row, chart.state === "empty" ? 392 : height);
   const notes = notesOf(c, now);
   const left = Math.max(56, 16 + Math.max(...c.ticks.map((t) => wide(t.text))));
-  const right = NOTES + Math.max(176, ...notes.map((n) => Math.max(wide(n.text, n.key === "last" ? 20 : 15, true), wide(n.word))));
+  const right = NOTES + Math.max(WIDEST, ...notes.map((n) => Math.max(wide(n.text, n.key === "last" ? PRICE : 15, true), wide(n.word))));
   const price = notes.find((n) => n.key === "last");
-  const [top, end] = ["target", "stop"].map((k) => notes.find((n) => n.key === k)?.at ?? 0).sort((p, q) => p - q);
   const from = c.x(c.lastBar);
-  const { where } = read(now.row);
+  const { where, dir, stop, target } = read(now.row);
+  const [top, end] = [c.y(stop), target !== null ? c.y(target) : dir > 0 ? 0 : c.plot].sort((p, q) => p - q); // with no target, on to the plot's end
   const over = (
     <>
       <Grid c={c} />
@@ -156,7 +121,7 @@ function Instrument({ a, now, row, gate }: BodyProps) {
         {over}
         <div className="nothing" style={{ top: gap }}>
           <p className="kit-blank">Nothing to draw yet</p>
-          <p>Your levels stand. {chart.state_text === "no price source" ? `The line needs a price source that has ${c.plan.symbol}: Health lists yours.` : "The line starts with the first day on your tape."}</p>
+          <p>Your levels stand. {noLine(chart, c.plan.symbol)}</p>
         </div>
       </div>
     );
@@ -166,7 +131,7 @@ function Instrument({ a, now, row, gate }: BodyProps) {
       <TimeChart analysis={a} chart={chart} height={height} y={c.domain} to={c.end} xAxis={false} right={right} onPick={c.pick}>
         {over}
         {daysOf(c).map((d) => (
-          <span key={d.text} className="plan-day" style={{ left: d.left }}>
+          <span key={d.t} className="plan-day" style={{ left: d.left }}>
             <i style={{ left: d.x - d.left }} />
             {d.text}
           </span>

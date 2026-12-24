@@ -24,9 +24,10 @@
   .plan-day i { position: absolute; top: -6px; width: 1px; height: 6px; background: var(--mark); }
 
   /* What the market did and what you did, on the chart's own days. */
-  .plan-lanes { margin-top: 12px; }
+  .plan-lanes { margin-top: 16px; } /* under the days, which hang from the plot */
   .lane { position: relative; height: 28px; color: var(--ink-2); }
   .lane::before { content: ""; position: absolute; inset: 14px 0 auto; border-top: 1px solid color-mix(in srgb, var(--hairline) 60%, transparent); }
+  .lane .dot { position: absolute; top: 12px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--ink-off); } /* a morning's check that changed nothing */
   .lane .word { position: absolute; padding: 0 4px; line-height: 28px; white-space: nowrap; background: var(--content); transform: translateX(-4px); }
   .lane .mark { position: absolute; top: 2px; width: 24px; height: 24px; margin-left: -12px; padding: 0; border: 0; border-radius: 6px; display: grid; place-items: center; background: none; font: inherit; }
   .lane .mark i { box-sizing: border-box; width: 10px; height: 10px; border: 2px solid var(--ink-2); border-radius: 2px; background: var(--content); font-style: normal; }
@@ -41,6 +42,7 @@
   .below section { margin: 0; }
   :is(.plan-desk, .plan-tm) .sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* each fact has its own room */
   .below :is(ul, .plantext) { margin-top: 8px; }
+  .below ul + .kit-link { margin-top: 4px; }
   .plan-desk .row { display: block; margin-top: 4px; padding: 0; }
   .plan-desk .status { font-size: var(--t-symbol); }
   .plan-desk .row .meta > span { display: block; font-size: var(--body); &::first-letter { text-transform: uppercase; } }

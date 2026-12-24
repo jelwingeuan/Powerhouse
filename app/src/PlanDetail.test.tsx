@@ -195,6 +195,7 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
     const wide = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1140);
     const c = await plan(a, live(a, 61_600));
     const rail = c.querySelector<HTMLElement>(".big-rail")!;
+    expect(rail.querySelector(".aside-under")).toBeNull(); // beside the price there is room
     expect(rail.querySelector(".price-rail")!.getAttribute("aria-label")).toMatch(/stop 58,800\.00/i);
     expect(rail.querySelector(".since")!.textContent!.replace(/\s+/g, " ")).toBe("Coinbase 3 seconds ago−73.28 (−0.12%) since Mon’s close");
     expect(rail.style.getPropertyValue("--reward")).toBe('", 2R"');
@@ -266,7 +267,16 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
     fireEvent.click(crowd);
     expect(screen.getByLabelText("Inspector").querySelector("h2")!.textContent).toBe(`${n} markers`);
     const [from, to] = selection.get().range!;
-    for (const m of golden("regular").charts![0].markers!.filter((m) => m.src === "journal").slice(-n)) expect(toSec(m.t) >= from && toSec(m.t) <= to).toBe(true);
+    const those = golden("regular").charts![0].markers!.filter((m) => m.src === "journal").slice(-n);
+    for (const m of those) expect(toSec(m.t) >= from && toSec(m.t) <= to).toBe(true);
+    // Each opens from that list, and the focus stays in the inspector.
+    const listed = [...screen.getByLabelText("Inspector").querySelectorAll<HTMLElement>("li button")];
+    expect(listed).toHaveLength(n);
+    vi.mocked(coreGet).mockResolvedValue({});
+    screen.getByLabelText("Inspector").style.display = "block"; // as the Shell shows it
+    fireEvent.click(listed[0]);
+    expect(vi.mocked(coreGet)).toHaveBeenCalledWith(`/record/${encodeURIComponent(those[0].ref!)}`);
+    expect(document.activeElement).toBe(within(screen.getByLabelText("Inspector")).getByText("Close"));
     // No mark is under another, zoomed in or not.
     for (const lane of c.querySelectorAll(".lane")) {
       const at = [...lane.querySelectorAll<HTMLElement>(".mark")].map((m) => parseFloat(m.style.left));
@@ -347,6 +357,135 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
       expect(tail.style.width).toBeTruthy(); // not to the plot's right edge
       cleanup();
     }
+  });
+
+  /** The regular plan, a year old: a bar for every day, a rule check every morning, and 11 weeks to run. */
+  const yearOld = (): Analysis => {
+    const a: Analysis = JSON.parse(JSON.stringify(golden("regular")));
+    a.plan!.expires = "2027-02-19";
+    const [chart] = a.charts!;
+    const s = chart.series[0];
+    const n = s.t!.length;
+    const days = Array.from({ length: 365 }, (_, i) => new Date((toSec("2026-12-01") - (364 - i) * 86400) * 1000).toISOString().slice(0, 10));
+    for (const k of ["o", "h", "l", "c", "v", "flag", "asof", "srcs", "refs", "n"] as const) if (Array.isArray(s[k])) (s as Record<string, unknown>)[k] = days.map((_, i) => (s[k] as unknown[])[i % n]);
+    s.t = days;
+    const check = chart.markers!.find((m) => m.label === "rule check, rules 3/3")!;
+    chart.markers = [
+      ...chart.markers!.filter((m) => m !== check),
+      ...Array.from({ length: 45 }, (_, i) => ({ ...check, t: `${days[318 + i]}T13:30:00+00:00`, ref: `J-${100 + i}` })),
+    ].sort((p, q) => toSec(p.t) - toSec(q.t));
+    return a;
+  };
+
+  test("a year of days with a month named twice: a zoom and back leaves no label behind", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const c = await plan(yearOld());
+    const days = () => [...c.querySelectorAll(".plan-day")].map((e) => e.textContent);
+    const whole = days();
+    expect(whole.length).toBeGreaterThan(6);
+    for (let i = 0; i < 3; i++) {
+      act(() => selection.set({ range: [toSec("2026-09-10"), toSec("2026-12-20")] }));
+      expect(days()).toEqual(["10 Sept", "Oct", "Nov", "Dec"]);
+      act(() => selection.set({ range: null }));
+      expect(days()).toEqual(whole);
+    }
+    expect(error).not.toHaveBeenCalled(); // no two children with one key
+    error.mockRestore();
+  });
+
+  test("45 mornings of rule checks that changed nothing are dots, never a crowd over what you did", async () => {
+    const c = await plan(yearOld());
+    const you = screen.getByRole("group", { name: "You" });
+    expect(you.querySelectorAll(".dot")).toHaveLength(44); // the first is a mark
+    const says = () => within(you).getAllByRole("button").map((b) => b.getAttribute("aria-label")!).join();
+    for (const what of ["plan written", "plan edited, version 2", "rule check, rules 2/3", "override, earnings gate"]) expect(says()).toContain(what);
+    // Each press on a count comes closer, or lists what lies on one spot.
+    for (let was = Infinity; ; ) {
+      const count = you.querySelector<HTMLElement>(".mark.count");
+      if (!count) break;
+      const closer = /Zooms to them/.test(count.getAttribute("aria-label")!);
+      fireEvent.click(count);
+      const [from, to] = selection.get().range!;
+      if (!closer) break;
+      expect(to - from).toBeLessThan(was);
+      was = to - from;
+    }
+    // Under the chart: the latest and every change, the rest behind one button.
+    const rows = () => [...c.querySelectorAll("[data-title^='rule check']")];
+    expect(rows().length).toBeLessThan(6);
+    expect(rows()[0].textContent).toMatch(/2 of 3 rules pass.*Earnings gate: reports Tue 08 Dec/);
+    fireEvent.click(screen.getByRole("button", { name: /^Show all 46/ }));
+    expect(rows()).toHaveLength(46);
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+    expect(rows().length).toBeLessThan(6);
+  });
+
+  test("a new window height or a ticking price sizes the chart there is, and never makes another", async () => {
+    const a = golden("regular");
+    const view = render(<Plan a={a} row={live(a, 61_199)} />);
+    await waitFor(() => expect(made).toHaveLength(1));
+    const u = made[0] as { setSize: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn> };
+    const room = () => view.container.querySelector<HTMLElement>(".plan-lanes")!.style.marginRight;
+    const was = room();
+    for (const v of [61_201, 61_199, 61_260]) view.rerender(<Plan a={a} row={live(a, v)} />); // in your zone, above it
+    if (!gauge) expect(room()).toBe(was);
+    const h = innerHeight;
+    for (const height of [900, 1000, 1100]) act(() => (Object.assign(window, { innerHeight: height }), void window.dispatchEvent(new Event("resize"))));
+    expect(u.setSize.mock.lastCall![0].height).toBeGreaterThan(600);
+    Object.assign(window, { innerHeight: h });
+    expect(made).toHaveLength(1);
+    expect(u.destroy).not.toHaveBeenCalled();
+  });
+
+  test("a change too small to print has no sign and no colour", async () => {
+    const a: Analysis = JSON.parse(JSON.stringify(golden("regular")));
+    const close = a.charts![0].series[0].c!.slice(-2)[0]!;
+    const move = async (by: number) => {
+      const c = await plan(a, live(a, close + by));
+      const el = c.querySelector<HTMLElement>(".since .move")!;
+      const said = [el.textContent, el.className.trim()];
+      cleanup();
+      return said;
+    };
+    expect(await move(1.2)).toEqual(["+1.20 (0.00%)", "move up"]);
+    expect(await move(-1.2)).toEqual(["−1.20 (0.00%)", "move down"]);
+    expect(await move(0.001)).toEqual(["0.00 (0.00%)", "move"]);
+  });
+
+  test("a short with no target: the rail's scale runs from its stop to the plot's end", async () => {
+    const a: Analysis = JSON.parse(JSON.stringify(golden("regular")));
+    a.plan!.side = "SHORT";
+    a.levels = a.levels!.filter((l) => l.kind !== "target").map((l) => (l.kind === "stop" ? { ...l, value: 62_500 } : l));
+    const c = await plan(a, { ...live(a, 60_900), side: "SHORT" });
+    if (gauge) return expect(c.querySelector(".price-rail")!.getAttribute("aria-label")).toContain("no target set");
+    const stop = parseFloat(c.querySelector<HTMLElement>(".plan-lv.stop")!.style.top);
+    const at = [...c.querySelectorAll(".plan-ticks path")].map((p) => parseFloat(p.getAttribute("d")!.split(" ")[1]));
+    expect(at.length).toBeGreaterThan(5);
+    for (const y of at) expect(y).toBeGreaterThan(stop);
+  });
+
+  test.runIf(gauge)("a rail with no room beside the price prints its change, source, age and \"not live\" under it", async () => {
+    const a = golden("regular");
+    const wide = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(420);
+    let c = await plan(a, live(a, 61_600));
+    expect(c.querySelector(".flag .since")).toBeNull();
+    expect(c.querySelector(".aside-under")!.textContent!.replace(/\s+/g, " ")).toBe("Coinbase 3 seconds ago−73.28 (−0.12%) since Mon’s close");
+    cleanup();
+    c = await plan(a);
+    expect(c.querySelector(".aside-under")!.textContent).toContain("not live");
+    wide.mockRestore();
+  });
+
+  test("an earnings day is that day, in the list, on its mark and in its record", async () => {
+    const c = await plan(golden("cold"));
+    const row = [...c.querySelectorAll("section li")].find((li) => /Earnings/.test(li.textContent!))!;
+    expect(row.querySelector(".time")!.textContent).toBe("Tue 8 Dec");
+    vi.mocked(coreGet).mockResolvedValue({});
+    fireEvent.click(within(row as HTMLElement).getByRole("button"));
+    expect(screen.getByLabelText("Inspector").textContent).toContain("WhenTue 8 Dec");
+    cleanup();
+    await plan(golden("regular"));
+    expect(screen.getByRole("button", { name: /^earnings, after the close, Tue 8 Dec,/ })).toBeTruthy();
   });
 
   test("cold: with no price, the markers are a plain list that opens each record", async () => {

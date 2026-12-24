@@ -7,7 +7,8 @@
  * plan fixture opens in Plan detail; ?tab=Me opens Analysis › Me; ?look=gauge|approach is the look.
  * ?day=first|starting is the first day, set up or still setting up. ?write=<symbol> opens Write a
  * plan with levels made up here. ?link=starting|held|out is a core that never answers, or goes away.
- * ?plan=quiet|stale|blind|cold|fired is the plan at=2 opens, or short: the regular one upside down;
+ * ?plan=quiet|stale|blind|cold|fired is the plan at=2 opens, or short: the regular one upside down, or
+ * year: the regular one after a year, with a rule check each morning; ?target=none takes its target off;
  * ?last=58640 moves its last close, past the stop or the target or into the zone; ?gate=1 blocks it;
  * ?gone=1 takes it off today's closest once it is open, so its price is the last on your record;
  * ?plan=none stays on the list.
@@ -133,6 +134,19 @@ function planFixture(name: string, last: number): Analysis {
     Object.assign(s, { c: s.c!.map((v) => flip(v!)), h: s.l!.map(flip), l: s.h!.map(flip) });
     for (const l of a.levels!) Object.assign(l, l.kind === "entry_zone" ? { lo: flip(l.hi!), hi: flip(l.lo!) } : { value: flip(l.value!), text: undefined });
   }
+  if (name === "year") {
+    const day = (i: number) => new Date(Date.parse("2026-12-01") - (364 - i) * 86_400_000).toISOString().slice(0, 10);
+    const n = s.t!.length;
+    const back = (k: number) => n - 1 - Math.min(k % (2 * n - 2), 2 * n - 2 - (k % (2 * n - 2))); // the bars there and back, so no day jumps
+    for (const k of ["o", "h", "l", "c", "v", "flag", "asof", "srcs", "refs"] as const) if (Array.isArray(s[k])) Object.assign(s, { [k]: Array.from({ length: 365 }, (_, i) => (s[k] as unknown[])[back(364 - i)]) });
+    s.t = Array.from({ length: 365 }, (_, i) => day(i));
+    a.plan!.expires = "2027-02-19";
+    const markers = a.charts![0].markers!;
+    const check = markers.find((m) => m.label === "rule check, rules 3/3")!;
+    markers.push(...Array.from({ length: 45 }, (_, i) => ({ ...check, t: `${day(317 + i)}T13:30:00+00:00`, ref: `J-${100 + i}` })));
+    markers.sort((p, q) => Date.parse(String(p.t)) - Date.parse(String(q.t)));
+  }
+  if (q.get("target") === "none") a.levels = a.levels!.filter((l) => l.kind !== "target");
   for (const l of a.levels!) if (l.kind === "stop") l.breached = (end(s.c)! - l.value!) * (a.plan!.side === "SHORT" ? -1 : 1) < 0;
   return a;
 }

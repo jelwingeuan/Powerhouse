@@ -3,9 +3,9 @@ import { useSyncExternalStore } from "react";
 /**
  * What the inspector shows: the selected marker, point or row. rows are what the screen
  * already knows (value, source, as of, licence); ref, when there is one, is read in full
- * through GET /record/<ref>.
+ * through GET /record/<ref>. links are records to open in its place: when, what, and the opening.
  */
-export type Inspected = { title: string; rows: [string, string][]; ref?: string | null } | null;
+export type Inspected = { title: string; rows: [string, string][]; ref?: string | null; links?: { at: string; text: string; open: () => void }[] } | null;
 
 let state: Inspected = null;
 let from: HTMLElement | null = null; // what opened it: closing gives the focus back

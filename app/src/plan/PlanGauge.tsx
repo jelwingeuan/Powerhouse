@@ -1,7 +1,7 @@
 import { range } from "d3-array";
 import type { CSSProperties } from "react";
 import { ChartFrame } from "../kit/ChartFrame";
-import { fmt, spoken } from "../kit/format";
+import { fmt, spoken, toneOf } from "../kit/format";
 import { stack } from "../kit/labels";
 import { Overview } from "../kit/Overview";
 import { Rail } from "../kit/Rail";
@@ -11,7 +11,7 @@ import { TimeChart } from "../kit/TimeChart";
 import type { Analysis } from "../kit/types";
 import { windows } from "../Shell";
 import { Disclaimer } from "../today/parts";
-import { Actions, daysOf, Figures, framed, Grid, Lanes, LevelNotes, MarkerList, notesOf, PlanName, planOf, priceNow, RuleChecks, TriggerState, usePlanChart, useWindowHeight, wide, type PlanLayoutProps, type PriceNow } from "./parts";
+import { Actions, daysOf, Figures, framed, Grid, Judged, Lanes, LevelNotes, noLine, notesOf, OnRecord, PlanName, planOf, priceNow, usePlanChart, useWindowHeight, wide, Words, type PlanLayoutProps, type PriceNow } from "./parts";
 import "./gauge.css";
 
 /** Plan detail in the gauge look: your rail across the page with the price on it, then the chart as
@@ -43,13 +43,8 @@ export function PlanGauge({ id, a, row, gate, back, status, timeMachine }: PlanL
 }
 
 function Body({ a, now, row, gate, timeMachine }: Pick<PlanLayoutProps, "row" | "gate" | "timeMachine"> & { a: Analysis; now: PriceNow }) {
-  const { plan, chart, invalidation, written, edited, expires, text, f } = planOf(a);
+  const { plan, chart, invalidation } = planOf(a);
   const bare = chart!.state === "empty"; // no bars, so no level is printed beside them: the smaller rail prints its own
-  const yours = (
-    <p className="src meta">
-      {a.sources.plan.label} <span className="age">{a.sources.plan.age}</span>
-    </p>
-  );
   return (
     <>
       {bare ? <Rail row={now.row} scale="plan" blocked={!!gate} record={now.record} /> : <BigRail now={now} blocked={!!gate} />}
@@ -57,7 +52,7 @@ function Body({ a, now, row, gate, timeMachine }: Pick<PlanLayoutProps, "row" | 
         <section>
           <h2 className="section-title">{chart!.title}</h2>
           <p className="nothing">
-            <b>Nothing to draw yet.</b> Your levels stand. {chart!.state_text === "no price source" ? `The line needs a price source that has ${plan.symbol}: Health lists yours.` : "The line starts with the first day on your tape."}
+            <b>Nothing to draw yet.</b> Your levels stand. {noLine(chart!, plan.symbol)}
           </p>
         </section>
       ) : (
@@ -67,43 +62,10 @@ function Body({ a, now, row, gate, timeMachine }: Pick<PlanLayoutProps, "row" | 
       )}
       <div className="below">
         <div>
-          <section>
-            <h2 className="section-title">Rule checks</h2>
-            <RuleChecks a={a} />
-          </section>
-          {a.desk && (
-            <section className="plan-desk">
-              <h2 className="section-title">
-                Trigger {a.desk.trigger && <span className="sub">{a.desk.trigger.setup} rule, judged by code</span>}
-              </h2>
-              <TriggerState desk={a.desk} f={f} />
-            </section>
-          )}
-          {bare && !!chart!.markers?.length && (
-            <section>
-              <h2 className="section-title">
-                On your record <span className="sub">No price to draw them on yet.</span>
-              </h2>
-              <MarkerList a={a} markers={chart!.markers} />
-            </section>
-          )}
+          <Judged a={a} />
+          {bare && <OnRecord a={a} />}
         </div>
-        <section>
-          <h2 className="section-title">Plan text, not an order</h2>
-          <pre className="plantext">{text}</pre>
-          <p>
-            Written by you {written}
-            {edited && `, ${edited}`}.{expires && ` Expires ${expires}, then scored as “not taken”.`}
-          </p>
-          {yours}
-        </section>
-        {plan.thesis && (
-          <section>
-            <h2 className="section-title">Your thesis</h2>
-            <p className="thesis">{plan.thesis}</p>
-            {yours}
-          </section>
-        )}
+        <Words a={a} />
       </div>
       {timeMachine}
     </>
@@ -148,7 +110,7 @@ function BigRail({ now, blocked }: { now: PriceNow; blocked: boolean }) {
                     </span>
                     {change && (
                       <span>
-                        <b className={`move${change.value > 0 ? " up" : change.value < 0 ? " down" : ""}`}>{change.text}</b> {since}
+                        <b className={`move ${toneOf(change.text)}`}>{change.text}</b> {since}
                       </span>
                     )}
                   </span>
@@ -183,7 +145,7 @@ function PriceChart({ a, now, row }: { a: Analysis; now: PriceNow; row: PlanLayo
         {price && from <= 100 && <div className={`plan-reach${now.record ? " record" : price.critical ? " breached" : ""}`} style={{ top: price.at!, left: `${Math.max(0, from)}%` }}>{from >= 0 && <i />}</div>}
         <LevelNotes notes={notes} left={NOTES} />
         {daysOf(c).map((d) => (
-          <span key={d.text} className="plan-day" style={{ left: d.left }}>
+          <span key={d.t} className="plan-day" style={{ left: d.left }}>
             <i style={{ left: d.x - d.left }} />
             {d.text}
           </span>

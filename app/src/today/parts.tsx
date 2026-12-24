@@ -496,7 +496,7 @@ function EodButton({ n, describedBy }: { n: TodayModel["needs_you"][number]; des
   );
 }
 
-/* Your plans' rows, until they move to kit/Rail. */
+/* The flyout's rows. */
 
 const along = (x: number) => `${Math.min(1, Math.max(0, x)) * 100}%`;
 
@@ -534,10 +534,10 @@ function Quote({ symbol, price }: { symbol: string; price: Price }) {
   );
 }
 
-export function PlanRow({ plan: p, onOpen }: { plan: Plan; onOpen?: (keyboard: boolean) => void }) {
+export function PlanRow({ plan: p }: { plan: Plan }) {
   return (
     <li className={`row plan${p.price.blind ? " hatch" : ""}`} data-item tabIndex={-1}>
-      <PlanLink plan={p} onOpen={onOpen} />
+      <PlanLink plan={p} />
       <span className="meta side">{p.side}</span>
       <OldRail plan={p} />
       <Quote symbol={p.symbol} price={p.price} />

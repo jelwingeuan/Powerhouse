@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { coreGet } from "./core";
 import { inspector, licenceText, useInspected } from "./inspect";
 
@@ -57,6 +57,7 @@ export function Inspector() {
   const item = useInspected();
   const [rec, setRec] = useState<{ ref: string; rows?: [string, string][]; payload?: unknown; error?: string } | null>(null);
   const ref = item?.ref;
+  const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     setRec(null);
     if (!ref) return;
@@ -73,11 +74,24 @@ export function Inspector() {
         <>
           <header>
             <h2 className="section-title">{item.title}</h2>
-            <button type="button" className="kit-link" onClick={inspector.close}>
+            <button ref={close} type="button" className="kit-link" onClick={inspector.close}>
               Close
             </button>
           </header>
           <Rows rows={item.rows} />
+          {item.links && (
+            <ul>
+              {item.links.map(({ at, text, open }, i) => (
+                <li key={i}>
+                  <span className="meta">{at}</span>
+                  {/* The list goes as the record comes, so the focus moves to Close first. */}
+                  <button type="button" className="kit-link" onClick={() => (close.current?.focus(), open())}>
+                    {text}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {ref && (
             <>
               <h3>Record</h3>

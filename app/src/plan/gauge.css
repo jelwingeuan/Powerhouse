@@ -24,6 +24,7 @@
   .big-rail .target > span::after { content: var(--reward, none); }
   .big-rail .flag.none { top: 28px; } /* no post to carry it */
   header + .price-rail { margin-top: 16px; }
+  .aside-under { margin-top: 8px; color: var(--ink-2); }
   .since { display: grid; line-height: 20px; }
   .since > span { display: flex; align-items: center; gap: 5px; }
   .big-rail .since .move { font-size: inherit; line-height: inherit; letter-spacing: 0; &.up { color: var(--up); } &.down { color: var(--down); } }

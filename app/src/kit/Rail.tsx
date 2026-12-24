@@ -16,7 +16,8 @@ type Props = {
   blocked?: boolean;
   /** The price is the last on your record, not a live one: the marker is hollow. */
   record?: boolean;
-  /** Size "l": what stands beside the price instead of its source and age, and its width in px. */
+  /** Size "l": what stands beside the price instead of its source and age, and its width in px. Where that
+   *  has no room it goes under the rail; and a screen reader has it there, as the rail is one drawing to it. */
   aside?: { node: ReactNode; width: number };
 } & ({ orientation?: "horizontal"; y?: undefined; height?: undefined } | { orientation: "vertical"; y: (price: number) => number; height: number });
 
@@ -74,7 +75,7 @@ export function Rail({ row, scale, size = "m", dial, blocked, record, aside, ori
 
   const past = r.where === "stop" || r.where === "target";
   const box = { className: `price-rail ${up ? "approach upright" : scale} ${size}`, "data-where": r.where, role: "img", "aria-label": say(row, { blocked, record }) };
-  return (
+  const rail = (
     <span ref={ref} {...box} style={up ? { width: b.h, height } : { height: h }}>
       <Dial id={id} b={b} g={g} up={up} len={up ? height : width} approach={up || scale === "approach"} marks={up || scale === "plan" || size === "s" ? [] : marksOf(d)}
         slot={live ? "run" : row.price.stale ? "hatched" : "fog"} open={!up && scale === "plan" && r.target === null} lit={live && !past && !blocked} gap={r.where === "out"} />
@@ -113,6 +114,12 @@ export function Rail({ row, scale, size = "m", dial, blocked, record, aside, ori
       ))}
     </span>
   );
+  return aside ? (
+    <>
+      {rail}
+      <div className={flag?.meta ? "sr-only" : "aside-under"}>{aside.node}</div>
+    </>
+  ) : rail;
 }
 
 /** The part that stands still. Drawn along the rail and across it, so one drawing serves both ways up. */
