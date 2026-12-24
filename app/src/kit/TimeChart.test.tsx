@@ -165,7 +165,7 @@ test("a blind live tail is fogged; the points before it stay", async () => {
 
 /** The chart with one value everywhere, on the first n days. */
 const priced = (n: number, v: number, over = {}) => ({ ...chart, series: [{ ...chart.series[0], unit: "", t: days.slice(0, n), v: days.slice(0, n).map((_, i) => v + i), flag: null, ...over }] });
-const room = (k: number) => (made[k] as unknown as { opts: { padding: number[] } }).opts.padding[1];
+const room = (k: number) => (made[k] as unknown as { opts: { padding: [number, () => number] } }).opts.padding[1]();
 
 test("the first date starts inside the plot, and no date is centred by CSS", async () => {
   const { container } = render(<TimeChart analysis={a} chart={chart} />);

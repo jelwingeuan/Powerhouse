@@ -109,6 +109,8 @@ export function TimeChart({
   const { series, xs, ys, index, ranges } = useMemo(() => align(chart), [chart]);
   const tail = tailOf(chart);
   const right = useMemo(() => Math.max(room, yRoom(chart, yDomain)), [chart, room, yDomain?.[0], yDomain?.[1]]);
+  const size = useRef({ height, right }); // the chart reads it as it sizes itself
+  size.current = { height, right };
 
   useEffect(() => {
     let dead = false;
@@ -120,7 +122,7 @@ export function TimeChart({
         {
           width: el.clientWidth || 600,
           height,
-          padding: [PAD.top, right, xAxis ? PAD.bottom : PAD.top, 0],
+          padding: [PAD.top, () => size.current.right, xAxis ? PAD.bottom : PAD.top, 0],
           legend: { show: false },
           cursor: { show: false },
           select: { show: false, left: 0, top: 0, width: 0, height: 0 },
@@ -164,7 +166,7 @@ export function TimeChart({
       setU(made);
     });
     const offTokens = onTokens(() => made?.redraw());
-    const resize = typeof ResizeObserver === "function" ? new ResizeObserver(() => made?.setSize({ width: el.clientWidth, height })) : null;
+    const resize = typeof ResizeObserver === "function" ? new ResizeObserver(() => made?.setSize({ width: el.clientWidth, height: size.current.height })) : null;
     resize?.observe(el);
     return () => {
       dead = true;
@@ -173,7 +175,9 @@ export function TimeChart({
       made?.destroy();
       setU(null);
     };
-  }, [series, xs, ys, ranges, height, right, !xAxis, yDomain?.[0], yDomain?.[1]]);
+  }, [series, xs, ys, ranges, !xAxis, yDomain?.[0], yDomain?.[1]]);
+  // A new height or margin sizes the chart there is: making another would blank it, and remount what is drawn over it.
+  useEffect(() => u?.setSize({ width: box.current!.clientWidth || 600, height }), [u, height, right]);
 
   const full = spanOf(chart, xs, from, to);
   // The shared range is the zoom.
