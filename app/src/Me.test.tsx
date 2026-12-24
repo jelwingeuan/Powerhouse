@@ -116,7 +116,7 @@ async function show(a: Model) {
     </>,
   );
   fireEvent.click(screen.getByRole("tab", { name: "Me" }));
-  await waitFor(() => expect(view.container.querySelector(".me")).toBeTruthy(), { timeout: 3000 });
+  await waitFor(() => expect(view.container.querySelector(".me")).toBeTruthy());
   if ((a.rows?.closed ?? []).some((c) => c)) await waitFor(() => expect(made.length).toBe(1));
   return view.container;
 }
