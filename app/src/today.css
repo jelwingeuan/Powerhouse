@@ -111,7 +111,7 @@ section { margin-top: 32px; }
 .content > div > .banner { margin: 0; } /* over a place, not in its padding */
 .banner p { margin: 0; }
 .banner .action { margin: 4px 0; }
-.held :is(.rail, .plan-rail) .dot { background: var(--mark); }
+.held .rail .dot { background: var(--mark); }
 .held .watch .move { color: var(--ink-2); }
 /* It lies over the page's empty top, so a drop of a second or two moves nothing. */
 .reconnecting { position: fixed; z-index: 3; top: 6px; left: calc(50% + var(--side-w, 0px) / 2); transform: translateX(-50%); padding: 2px 12px; border-radius: 12px; background: var(--content); box-shadow: 0 0 0 1px var(--hairline), 0 4px 16px rgb(0 0 0 / 0.12); font-weight: 500; white-space: nowrap; }

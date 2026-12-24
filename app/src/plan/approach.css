@@ -1,3 +1,145 @@
-/* Your plans and Plan detail in the approach look (PlansApproach.tsx, PlanApproach.tsx). Every rule starts with
-   .plans-approach or .plan-approach; the pieces' own rules are in shell.css. */
-.content .today.plan-approach { max-width: 1100px; } /* over shell.css's .content .today */
+/* Your plans and Plan detail in the approach look (PlansApproach.tsx, PlanApproach.tsx, docs/design/ui-v3/mockup-b.html).
+   Every rule starts with .plans-approach or .plan-approach; the pieces' own rules are in shell.css. */
+.content .today:is(.plan-approach, .plans-approach) { --pad: 32px; max-width: none; padding: 12px var(--pad) 24px; line-height: 20px; } /* over shell.css's .content .today */
+.plan-approach {
+  container: plan / inline-size;
+
+  .action { min-height: 28px; padding: 0 12px; border-color: transparent; border-radius: 7px; background: var(--button); font-size: var(--body); font-weight: 500; white-space: nowrap; }
+  .action[data-hovered] { background: var(--button-h); }
+  .kit-link { font-weight: 500; }
+  .kit-link[data-hovered] { text-decoration: underline; text-underline-offset: 3px; }
+  .src { line-height: 16px; }
+  .age { margin-left: 4px; }
+
+  /* The way back left, what you can do right. */
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; min-height: 32px; }
+  .bar > .kit-link { margin-right: auto; }
+  .bar .plan-actions { margin: 0; }
+  .bar .plan-actions .action:first-child { background: var(--main); color: var(--main-ink); }
+  .bar .plan-actions .action:first-child[data-hovered] { background: var(--main-h); }
+  .bar .plan-actions .kd { color: inherit; opacity: 0.7; }
+  .bar > .meta { order: 1; }
+  .bar > .meta:empty { display: none; }
+
+  /* Whose plan, its price, and its figures. */
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px 32px; margin-top: 8px; }
+  h1.section-title { gap: 12px; line-height: 24px; }
+  h1 .sub { margin: 0; }
+  .now { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin-top: 8px; }
+  .now .price { font-size: 40px; line-height: 44px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: proportional-nums; }
+  .now .price.none { font-size: 28px; letter-spacing: -0.02em; color: var(--ink-2); }
+  .held & .now .price { background: repeating-linear-gradient(45deg, var(--hatch) 0 1px, transparent 1px 4px); }
+  .since p { display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; }
+  .since .move { font-size: var(--t-symbol); font-weight: 600; }
+  .figures { display: flex; flex-wrap: wrap; gap: 16px 32px; margin: 0; }
+  .figures dt { color: var(--ink-2); }
+  .figures dd { margin: 0; }
+  .figures dd:not(.src) { display: flex; align-items: center; gap: 5px; font-size: var(--t-symbol); line-height: 22px; font-weight: 600; }
+  .figures .kit-link { min-height: 0; padding: 0; font-weight: inherit; }
+  .figures .blocked { color: var(--critical); }
+  .figures .i { width: 16px; height: 16px; stroke-width: 2; }
+
+  /* The chart is the page. Its days, the disclaimer and Show as table are one quiet line over it. */
+  .plan-chart { position: relative; margin-top: 16px; }
+  .plan-chart > .disclaimer { position: absolute; top: 0; right: 112px; margin: 0; padding: 0; font-size: var(--body); line-height: 28px; }
+  .kit-frame { margin: 0; }
+  .plan-chart .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .plan-chart .kit-headline { margin: 0; font-size: var(--body); line-height: 28px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+  .plan-chart .kit-acts { position: absolute; top: 0; right: 0; }
+  .plan-chart .kit-acts .kit-link { font-size: var(--body); line-height: 24px; }
+  .plan-chart .kit-cap { margin-top: 8px; }
+  .plan-plot, .plan-still { position: relative; isolation: isolate; }
+  .kit-time { margin: 8px 0 0; }
+  .plan-chart .kit-ytick { display: none; } /* the round prices are Grid's, left of the plot */
+
+  .plan-grid { position: absolute; inset: 0; z-index: -1; } /* under the price's line */
+  .plan-grid p { position: absolute; right: 0; left: 0; height: 0; border-top: 1px solid color-mix(in srgb, var(--hairline) 55%, transparent); }
+  .plan-grid p span { position: absolute; left: calc(-1 * var(--left)); line-height: 20px; transform: translateY(-50%); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .plan-ahead { background: color-mix(in srgb, var(--raised) 90%, transparent); }
+  .plan-zone { right: -18px; background: var(--plot-zone); }
+  .plan-lv { right: -8px; }
+  .plan-reach { position: absolute; right: -8px; height: 0; border-top: 2px solid var(--accent); transform: translateY(-1px); }
+  .plan-reach.record { border-top: 1px dashed var(--ink-2); }
+  .plan-reach.record ~ .plan-axis { --lit: var(--mark); --zone-edge: var(--mark); } /* blue is for a live price */
+  .plan-reach.breached { border-color: var(--critical); }
+  .plan-reach.target { border-color: var(--ink); }
+  .held & .plan-reach { border-color: var(--mark); }
+  .plan-axis { position: absolute; top: 0; }
+  .plan-ticks { position: absolute; top: 0; left: calc(100% + 17px); width: 8px; height: 100%; overflow: visible; }
+  .plan-ticks path, .leads path { stroke: var(--mark); fill: none; }
+  .leads { position: absolute; top: 0; left: -10px; width: 8px; height: 100%; overflow: visible; }
+  .plan-labels p { font-size: var(--body); line-height: 18px; color: var(--ink-2); }
+  .plan-labels .strong { display: block; font-size: var(--t-symbol); line-height: 20px; font-variant-numeric: tabular-nums; }
+  .plan-labels .last .strong { font-size: var(--t-title); line-height: 24px; letter-spacing: -0.012em; }
+  .plan-labels .last .word { color: var(--ink); }
+  .plan-labels .critical, .plan-labels .critical :is(.strong, .word) { color: var(--critical); }
+  /* Option held: a level's source and age take the place of whose it is. */
+  :root.prov & .plan-labels .pv::after { content: attr(data-src) "  " attr(data-age); display: block; line-height: 18px; letter-spacing: 0; }
+  :root.prov & .plan-labels .word { display: none; }
+  .plan-day { position: absolute; top: calc(100% + 6px); line-height: 20px; white-space: nowrap; color: var(--ink-2); }
+  .plan-day i { position: absolute; top: -6px; width: 1px; height: 6px; background: var(--mark); }
+
+  /* What the market did and what you did, on the chart's own days. */
+  .plan-lanes { margin-top: 12px; }
+  .lane { position: relative; height: 28px; color: var(--ink-2); }
+  .lane::before { content: ""; position: absolute; inset: 14px 0 auto; border-top: 1px solid color-mix(in srgb, var(--hairline) 55%, transparent); }
+  .lane .name { position: absolute; left: calc(-1 * var(--left)); line-height: 28px; }
+  .lane .word { position: absolute; padding: 0 4px; line-height: 28px; white-space: nowrap; background: var(--content); transform: translateX(-4px); }
+  .lane .mark { position: absolute; top: 2px; width: 24px; height: 24px; margin-left: -12px; padding: 0; border: 0; border-radius: 6px; display: grid; place-items: center; background: none; font: inherit; }
+  .lane .mark i { box-sizing: border-box; width: 10px; height: 10px; border: 2px solid var(--ink-2); border-radius: 2px; background: var(--content); font-style: normal; }
+  .lane[aria-label="You"] .mark i { border-radius: 50%; }
+  .lane .ahead:not(.count) i { border: 1.5px dashed var(--ink-2); }
+  .lane .count i { width: 20px; height: 20px; border: 0; border-radius: 10px; background: var(--ink-2); color: var(--content); font-size: var(--meta); line-height: 20px; font-weight: 600; }
+  .lane .mark[data-hovered] i { border-color: var(--ink); }
+  .lane .count[data-hovered] i { background: var(--ink); }
+  .lane .mark[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .kit-overview { height: 28px; margin-top: 8px; }
+  .kit-overview { border-width: 0; }
+  .kit-overview .kit-brush { border: solid var(--mark); border-width: 0 2px; box-sizing: border-box; background: color-mix(in srgb, var(--ink) 4%, transparent); }
+
+  /* No bars: your levels stand, with room for the line. */
+  .plan-chart:has(.plan-still) { padding-top: 28px; > .disclaimer { right: 0; } }
+  .nothing { position: absolute; left: 50%; width: max-content; max-width: 90%; box-sizing: border-box; padding: 0 16px; transform: translate(-50%, -50%); background: var(--content); text-align: center; text-wrap: balance; }
+  .nothing .kit-blank { padding: 0; font-size: var(--t-title); line-height: 28px; font-weight: 600; letter-spacing: -0.012em; color: var(--ink); }
+
+  .below { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 32px 48px; margin-top: 32px; }
+  .below > div { display: grid; align-content: start; gap: 32px; }
+  .below section { margin: 0; }
+  .below :is(ul, .plantext) { margin-top: 8px; }
+  .below :is(.label .aside, .plan-desk, .plan-tm) .sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* each fact has its own room */
+  .plan-desk .row { display: block; margin-top: 4px; padding: 0; }
+  .plan-desk .status { font-size: var(--t-symbol); }
+  .plan-desk .row .meta > span { display: block; font-size: var(--body); &::first-letter { text-transform: uppercase; } }
+  .plan-tm .label { flex-wrap: wrap; row-gap: 0; }
+  .plan-tm .aside { display: flex; }
+  .plan-tm > .meta { font-size: var(--body); }
+  .plan-tm > .meta:empty { display: none; }
+  .plan-tm .kit-frame { margin-top: 24px; }
+  .plan-tm .kit-headline { font-size: var(--t-symbol); line-height: 22px; }
+  .plan-tm .kit-frame .label { font-size: var(--body); line-height: 20px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+  .plan-tm .sep + span { display: inline-block; margin-left: 16px; }
+  .plan-tm p > .sep + span::first-letter { text-transform: uppercase; }
+  .plantext + p { margin-top: 12px; }
+
+  @media (prefers-contrast: more) { .plan-grid p, .lane::before { border-color: var(--hairline); } }
+  @media (forced-colors: active) {
+    .plan-grid p, .lane::before { border-color: GrayText; }
+    .plan-ahead { border-left: 1px dotted GrayText; }
+    .plan-reach { border-color: Highlight; }
+    .lane .count i { forced-color-adjust: none; } /* its number is Canvas on CanvasText already */
+  }
+  @container plan (max-width: 860px) { .below { grid-template-columns: minmax(0, 1fr); } }
+  @container plan (max-width: 700px) { .plan-chart > .disclaimer { position: static; padding-right: 112px; } }
+}
+
+/* Your plans: Today's lanes (today/approach.css) with a wider first column. */
+.content .today.plans-approach { display: flex; min-height: 100vh; padding: 0; }
+.plans-approach {
+  > .today-approach { flex: 1; display: grid; }
+  .closest { padding-top: 24px; }
+  .section-head > .action { align-self: start; }
+  .lanes { --who: 256px; }
+  .no-plans { margin-top: 16px; }
+  .gate { display: flex; align-items: center; gap: 8px; }
+  .gate .blocked { margin: 0; }
+}

@@ -5,7 +5,7 @@
 .sidebar { position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; padding: 12px 8px; background: var(--side); }
 .sidebar > div { position: relative; } /* holds its group's sr-only heading */
 .loc { position: relative; display: flex; width: 100%; flex: none; align-items: center; padding: 0; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--ink); white-space: nowrap; }
-.loc:focus-visible, .content:focus-visible, [data-item]:focus-visible, .pill[data-focus-visible], .ticker.open[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.loc:focus-visible, .content:focus-visible, [data-item]:focus-visible, .ticker.open[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .loc:focus-visible { outline-offset: -2px; } /* the sidebar scrolls, so it would clip one outside */
 .loc .kd { font-size: var(--meta); font-weight: 400; color: var(--ink-2); }
 
@@ -74,51 +74,35 @@
 
 /* Your plans and Plan detail. */
 .ticker.open { font: inherit; font-weight: 600; letter-spacing: 0.04em; min-width: 9ch; padding: 0; border: 0; background: none; text-align: left; color: var(--link-ink); }
-.plan > .kit-link { margin-top: 12px; }
-.plan header { margin-top: 8px; }
-.plan .kit-time { margin-top: 8px; }
-.plan-plot { margin-top: 36px; } /* two rows of words above the plot, half a line clear of a price on its top edge */
 .plan-marks { position: absolute; inset: 0; pointer-events: none; }
 .plan-ahead { position: absolute; top: 0; bottom: 0; right: 0; background: color-mix(in srgb, var(--raised) 70%, transparent); }
-/* Your entry zone, hatched; the stop is ink until breached, the only red. */
-.plan-zone { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(45deg, var(--hatch) 0 1px, transparent 1px 4px), color-mix(in srgb, var(--ink) 6%, transparent); }
+/* The stop is ink until breached, the only red. */
+.plan-zone { position: absolute; left: 0; right: 0; }
 .plan-lv { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--ink); }
 .plan-lv.target { border-top: 1px dashed var(--ink-2); }
 .plan-lv.invalidation { border-top: 1px dotted var(--ink-off); }
 .plan-lv.breached { border-top: 2px solid var(--critical); }
-.plan-rule { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--ink-off); }
-.plan-ahead .meta, .plan-rule .meta { position: absolute; white-space: nowrap; }
-.plan-rail { position: absolute; top: 0; bottom: 0; width: 12px; pointer-events: none; }
-.plan-rail .track { position: absolute; left: 5px; width: 2px; background: var(--hairline); }
-.plan-rail .cap { position: absolute; left: 0; width: 12px; height: 0; border-top: 1.5px solid var(--ink-2); }
-.plan-rail .cap.stop { border-top: 2.5px solid var(--ink); }
-.plan-rail .cap.invalidation { left: 2px; width: 8px; border-top-color: var(--ink-off); }
-.plan-rail .cap.breached { border-top-color: var(--critical); }
-.plan-rail .plan-zone { left: 1px; right: 1px; }
-.plan-rail .dot { position: absolute; left: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-sizing: border-box; border: 2px solid var(--content); transform: translateY(-50%);
-  transition: top 300ms var(--ease-spring); } /* the dot glides; the price beside it snaps */
 .plan-labels { position: absolute; top: 0; bottom: 0; pointer-events: none; }
 .plan-labels p { position: absolute; left: 0; transform: translateY(-50%); white-space: nowrap; font-size: var(--meta); }
 .plan-labels .strong { font-weight: 600; color: var(--ink); }
 .plan-labels .critical { color: var(--critical); }
-.plan-labels .sub { display: block; }
-.plan-labels .blank { padding: 0 4px; color: var(--ink-2); background: repeating-linear-gradient(45deg, var(--hatch) 0 1px, transparent 1px 4px); }
-.plan-pills { position: relative; margin-top: 22px; border-top: 1px solid var(--hairline); }
-.pill { position: absolute; transform: translateX(-50%); height: 20px; padding: 0 7px; border-radius: 10px; border: 1px solid var(--hairline);
-  background: var(--content); font: inherit; font-size: var(--meta); line-height: 18px; white-space: nowrap; color: var(--ink); }
-.plan-pills .lead { position: absolute; top: 0; width: 1px; background: var(--hairline); }
-.pill.ahead { border-style: dashed; color: var(--ink-2); }
-.pill[data-hovered] { background: var(--raised); border-color: var(--ink-2); }
 .kit-overview { position: relative; height: 40px; margin-top: 6px; border: 1px solid var(--hairline); border-radius: 4px; cursor: crosshair; touch-action: none; -webkit-user-select: none; user-select: none; }
 .kit-overview svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .kit-line.thin { stroke: var(--ink-2); stroke-width: 1; }
-.rule { min-width: 11ch; }
-.row.failed { box-shadow: inset 2px 0 0 var(--critical); padding-left: 6px; }
+/* A rule check, or a marker with no price to draw it on: when, what, and its source and age. */
+.plan li.row { align-items: baseline; padding-block: 6px; }
+.plan li.row .time { flex: none; min-width: 88px; font-weight: 400; color: var(--ink-2); }
+.plan li.row .text { text-align: left; font-weight: 600; }
+.plan li.row .text span { display: block; font-weight: 400; color: var(--ink-2); }
 .plantext { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background: var(--raised); font: 12px / 1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; }
 .thesis { margin-top: 8px; }
 .plan-desk .status, .plantext.ticket { font-variant-numeric: tabular-nums; }
-.plan-lv .meta { position: absolute; bottom: 2px; left: 4px; white-space: nowrap; }
+.plan-lv .meta { position: absolute; bottom: 2px; right: 4px; padding: 0 2px; white-space: nowrap; background: var(--content); } /* at the fan's wide end */
+.plan-lv.stop .meta { top: 2px; bottom: auto; }
 .tm-shares { margin-top: 6px; font-variant-numeric: tabular-nums; }
+dl.tm-shares { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 16px 0 12px; }
+.tm-shares dt { color: var(--ink-2); }
+.tm-shares dd { margin: 0; font-size: var(--t-symbol); line-height: 22px; font-weight: 600; }
 
 /* Windows: Segoe sizes come from today.css; mono is Cascadia 13. */
 :root[data-os="windows"] .plantext { font-size: 13px; }
@@ -144,13 +128,8 @@
   :root[data-look] .loc .digit { margin: 0; font-size: var(--meta); }
   .loc .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-@media (prefers-contrast: more) {
-  .plan-rail .track { background: var(--ink-2); }
-  .pill { border-color: var(--ink-2); }
-}
 @media (forced-colors: active) {
-  .plan-zone, .plan-labels .blank { border: 1px solid CanvasText; }
-  .plan-lv, .plan-rule { border-color: CanvasText; }
+  .plan-lv { border-color: CanvasText; }
   .loc[aria-current], .look-menu [data-focused] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { fmt } from "./format";
-import { inRows, LINE, stack, textWidth, xLabels, yTicks } from "./labels";
+import { stack, textWidth, xLabels, yTicks } from "./labels";
 
 /** Left to right on one row: none touches the next, none leaves lo–hi. */
 const clear = (ls: { left: number; w: number }[], [lo, hi]: [number, number]) =>
@@ -62,27 +62,16 @@ describe("y ticks", () => {
   });
 });
 
-describe("words above the plot", () => {
-  test("ones that would touch go up a row, and all stay in the frame", () => {
-    const at = (text: string, left: number) => ({ text, left });
-    for (const x of [-40, 0, 300, 560, 598]) {
-      const ws = inRows([at("plan written", x), at("expires", 600), at("Ahead · nothing drawn", 580)], [0, 850]);
-      for (const row of new Set(ws.map((w) => w.row))) clear(ws.filter((w) => w.row === row).sort((a, b) => a.left - b.left), [0, 850]);
-    }
-    expect(inRows([at("plan written", 100), at("expires", 600)], [0, 850]).map((w) => w.row)).toEqual([0, 0]); // room: one row
-  });
-});
-
 describe("labels beside the price scale", () => {
   test("five levels at almost one price stack without touching, inside the plot, in price order", () => {
     for (const y of [2, 130, 266]) {
-      const ls = stack([y, y + 1, y, y + 2, y + 3].map((v, i) => ({ y: v, h: i === 2 ? 2 * LINE : LINE })), 268);
+      const ls = stack([y, y + 1, y, y + 2, y + 3].map((v, i) => ({ y: v, h: i === 2 ? 32 : 16 })), 268);
       ls.forEach((l, i) => expect(l.y - l.h / 2).toBeGreaterThanOrEqual(i ? ls[i - 1].y + ls[i - 1].h / 2 : 0));
       expect(ls[4].y + ls[4].h / 2).toBeLessThanOrEqual(268);
     }
   });
 
   test("levels with room stay at their price", () => {
-    expect(stack([{ y: 200, h: LINE }, { y: 20, h: LINE }], 268).map((l) => l.y)).toEqual([20, 200]);
+    expect(stack([{ y: 200, h: 16 }, { y: 20, h: 16 }], 268).map((l) => l.y)).toEqual([20, 200]);
   });
 });

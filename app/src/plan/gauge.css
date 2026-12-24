@@ -1,3 +1,147 @@
-/* Your plans and Plan detail in the gauge look (PlansGauge.tsx, PlanGauge.tsx). Every rule starts with
-   .plans-gauge or .plan-gauge; the pieces' own rules are in shell.css. */
-.content .today.plan-gauge { max-width: 1100px; } /* over shell.css's .content .today */
+/* Your plans and Plan detail in the gauge look (PlansGauge.tsx, PlanGauge.tsx, docs/design/ui-v3/mockup-a.html).
+   Every rule starts with .plans-gauge or .plan-gauge; the pieces' own rules are in shell.css. */
+.content .today.plan-gauge { --pad: clamp(32px, 3.2vw, 56px); max-width: 1600px; margin: 0 auto; padding: 24px var(--pad) 48px; line-height: 20px; } /* over shell.css's .content .today */
+.plan-gauge {
+  container: plan / inline-size;
+
+  .action { min-height: 28px; padding: 3px 12px; border-color: transparent; border-radius: 7px; background: var(--button); font-size: var(--body); line-height: 20px; font-weight: 500; white-space: nowrap; }
+  .action[data-hovered] { background: var(--button-h); }
+  .kit-link { font-weight: 500; }
+  .kit-link[data-hovered] { text-decoration: underline; text-underline-offset: 3px; }
+  .src { line-height: 16px; }
+  .age { margin-left: 4px; }
+
+  /* The way back left, what you can do right. */
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; min-height: 28px; }
+  .bar > .kit-link { margin-right: auto; }
+  .bar .plan-actions { margin: 0; }
+  .bar > .meta { order: 1; }
+  .bar > .meta:empty { display: none; }
+
+  /* Whose plan, and its figures. */
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px 32px; margin: 20px 0 12px; }
+  h1 { width: fit-content; margin: 0; font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -0.018em; }
+  h1 + p { color: var(--ink-2); }
+  .figures { display: flex; flex-wrap: wrap; gap: 16px 28px; margin: 0; }
+  .figures dt { color: var(--ink-2); }
+  .figures dd { margin: 0; }
+  .figures dd:not(.src) { display: flex; align-items: center; gap: 5px; font-weight: 600; }
+  .figures .kit-link { min-height: 0; padding: 0; font-weight: inherit; }
+  .figures .blocked { color: var(--critical); }
+  .figures .i { width: 14px; height: 14px; }
+
+  /* The rail. Its steps stand behind it, so the price and its marker are over them. */
+  .big-rail { position: relative; }
+  .big-rail > i { position: absolute; top: 52px; height: 16px; border-left: 1.5px solid var(--mark); transform: translateX(-50%); }
+  .big-rail > .half { top: 60px; height: 8px; }
+  .big-rail > .one { position: absolute; top: 86px; overflow: hidden; white-space: nowrap; transform: translateX(-50%); color: var(--ink-2); }
+  .big-rail .target > span::after { content: var(--reward, none); }
+  .big-rail .flag.none { top: 28px; } /* no post to carry it */
+  header + .price-rail { margin-top: 16px; }
+  .since { display: grid; line-height: 20px; }
+  .since > span { display: flex; align-items: center; gap: 5px; }
+  .big-rail .since .move { font-size: inherit; line-height: inherit; letter-spacing: 0; &.up { color: var(--up); } &.down { color: var(--down); } }
+
+  /* The chart's title, its days and Show as table on one line. */
+  .kit-frame { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 16px; margin-top: 32px; }
+  .kit-frame > * { flex: 0 0 100%; min-width: 0; }
+  .kit-frame > :is(.label, .kit-headline) { flex: none; margin: 0; }
+  .kit-headline { font-size: var(--body); line-height: 20px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+  .kit-acts { position: absolute; top: 4px; right: 0; }
+  .kit-acts .kit-link { min-height: 0; padding: 0; font-size: var(--body); line-height: 20px; }
+  .kit-cap { margin-top: 8px; }
+  .kit-time { margin: 8px 0 0; }
+  .plan-plot { isolation: isolate; }
+  .plan-plot .kit-ytick { display: none; } /* the round prices are Grid's, among your levels */
+
+  .plan-grid { position: absolute; inset: 0; z-index: -1; } /* under the price's line */
+  .plan-grid p { position: absolute; right: 0; left: 0; height: 0; border-top: 1px solid color-mix(in srgb, var(--hairline) 60%, transparent); }
+  .plan-grid p span { position: absolute; left: calc(100% + 16px); line-height: 20px; transform: translateY(-50%); color: var(--ink-2); }
+  .plan-ahead { container-type: inline-size; background: var(--hover); text-align: center; color: var(--ink-2); }
+  .plan-ahead::after { content: "Ahead"; line-height: 18px; }
+  .plan-zone { background: var(--plot-zone); border: solid var(--zone-edge); border-width: 1px 0; box-sizing: border-box; }
+  .plan-lv { transform: translateY(-50%); }
+  .plan-lv.stop { border-top: 2px solid var(--post); }
+  .plan-lv.target { border-top: 1.5px solid var(--post-2); }
+  .plan-lv.breached { border-color: var(--critical); }
+  .plan-reach { position: absolute; right: 0; height: 0; border-top: 1px dashed var(--accent); }
+  .plan-reach i { position: absolute; top: -7px; left: -7px; width: 13px; height: 13px; box-sizing: border-box; border: 2px solid var(--content); border-radius: 50%; background: var(--accent); }
+  .plan-reach.record { border-color: var(--ink-2); i { border-color: var(--ink); background: var(--content); } }
+  .plan-reach.breached { border-color: var(--critical); i { background: var(--critical); } }
+  .held & .plan-reach { border-color: var(--mark); i { background: var(--mark); } }
+  .leads { position: absolute; top: 0; left: -14px; width: 8px; height: 100%; overflow: visible; }
+  .leads path { stroke: var(--mark); fill: none; }
+  .plan-labels p { font-size: var(--body); line-height: 20px; color: var(--ink-2); }
+  .plan-labels .word { margin-left: 8px; }
+  .two .word { display: block; margin: 0; }
+  .plan-labels .critical, .plan-labels .critical :is(.strong, .word) { color: var(--critical); }
+  /* Option held: a level's source and age take the place of whose it is. */
+  :root.prov & .plan-labels p { width: calc(var(--right) - 16px); line-height: 16px; white-space: normal; }
+  :root.prov & .plan-labels .word { display: none; }
+  .plan-day { position: absolute; top: calc(100% + 6px); line-height: 20px; white-space: nowrap; color: var(--ink-2); }
+  .plan-day i { position: absolute; top: -6px; width: 1px; height: 6px; background: var(--mark); }
+
+  /* What the market did and what you did, on the chart's own days, named in the figures' column. */
+  .plan-lanes { margin-top: 12px; }
+  .lane { position: relative; height: 28px; color: var(--ink-2); }
+  .lane::before { content: ""; position: absolute; inset: 14px 0 auto; border-top: 1px solid color-mix(in srgb, var(--hairline) 60%, transparent); }
+  .lane .name { position: absolute; left: calc(100% + var(--right)); line-height: 28px; transform: translateX(-100%); }
+  .lane .word { position: absolute; padding: 0 4px; line-height: 28px; white-space: nowrap; background: var(--content); transform: translateX(-4px); }
+  .lane .mark { position: absolute; top: 2px; width: 24px; height: 24px; margin-left: -12px; padding: 0; border: 0; border-radius: 6px; display: grid; place-items: center; background: none; font: inherit; }
+  .lane .mark i { box-sizing: border-box; width: 10px; height: 10px; border: 2px solid var(--ink-2); border-radius: 2px; background: var(--content); font-style: normal; }
+  .lane[aria-label="You"] .mark i { border-radius: 50%; }
+  .lane .ahead:not(.count) i { border: 1.5px dashed var(--ink-2); }
+  .lane .count i { width: 20px; height: 20px; border: 0; border-radius: 10px; background: var(--ink-2); color: var(--content); font-size: var(--meta); line-height: 20px; font-weight: 600; }
+  .lane .mark[data-hovered] i { border-color: var(--ink); }
+  .lane .count[data-hovered] i { background: var(--ink); }
+  .lane .mark[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .kit-overview { height: 28px; margin-top: 8px; border-width: 0; }
+  .kit-overview .kit-brush { border: solid var(--mark); border-width: 0 2px; box-sizing: border-box; background: color-mix(in srgb, var(--ink) 4%, transparent); }
+
+  /* No bars: your levels stand on the rail. */
+  .nothing { margin-top: 8px; }
+
+  /* The rest: your words in a column beside the checks, or where there is room in one each. */
+  .below { display: grid; grid-template: auto 1fr / minmax(0, 1.4fr) minmax(0, 1fr); gap: 32px 48px; margin-top: 32px; }
+  .below > div { grid-row: span 2; display: grid; align-content: start; gap: 32px; }
+  .below section { margin: 0; }
+  .below :is(ul, .plantext) { margin-top: 8px; }
+  .plantext + p { margin-top: 12px; text-wrap: pretty; }
+  .plan-desk .sep, .plan-tm .sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* each fact has its own room */
+  .plan-desk .row { display: block; margin-top: 4px; padding: 0; }
+  .plan-desk .status { font-size: var(--t-symbol); }
+  .plan-desk .row .meta > span { display: block; font-size: var(--body); &::first-letter { text-transform: uppercase; } }
+  .plan-tm .label { flex-wrap: wrap; justify-content: flex-start; row-gap: 0; }
+  .plan-tm .aside { display: flex; }
+  .plan-tm > .meta { font-size: var(--body); }
+  .plan-tm > .meta:empty { display: none; }
+  .plan-tm .kit-frame { margin-top: 24px; }
+  .plan-tm .kit-frame .label { flex: 0 0 100%; order: 1; font-size: var(--body); line-height: 20px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+  .plan-tm .kit-frame > :not(.label, .kit-headline) { order: 2; }
+  .plan-tm .kit-headline { max-width: calc(100% - 104px); font-size: var(--t-symbol); line-height: 24px; font-weight: 600; color: var(--ink); }
+  .plan-tm .sep + span { display: inline-block; margin-left: 16px; }
+  .plan-tm p > .sep + span::first-letter { text-transform: uppercase; }
+
+  @media (prefers-contrast: more) { .plan-grid p, .lane::before { border-color: var(--hairline); } }
+  @media (forced-colors: active) {
+    .plan-grid p, .lane::before { border-color: GrayText; }
+    .plan-ahead { border-left: 1px dotted GrayText; }
+    .plan-reach { border-color: Highlight; }
+    .plan-reach i { background: Highlight; }
+    .lane .count i { forced-color-adjust: none; } /* its number is Canvas on CanvasText already */
+  }
+  @container plan (min-width: 1040px) { .below:has(> :nth-child(3)) { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); } }
+  @container plan (max-width: 640px) { .below { grid-template: none / minmax(0, 1fr); > div { grid-row: auto; } } }
+  @container (max-width: 48px) { .plan-ahead::after { content: none; } }
+}
+
+/* Your plans: Today's rows (today/gauge.css) with a wider first column and more room for each. */
+.content .today.plans-gauge { max-width: none; padding: 0; }
+.plans-gauge {
+  .section-head { align-items: center; }
+  .rows { margin-top: 16px; }
+  .near { padding-top: 12px; padding-bottom: 12px; }
+  @container (min-width: 721px) { .near { grid-template-columns: 16px 208px minmax(0, 1fr) var(--right); } }
+  .who p { text-wrap: balance; }
+  .who .blocked { color: var(--critical); } /* the reason is here, not in Needs you */
+}

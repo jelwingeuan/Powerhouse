@@ -46,7 +46,7 @@ test("⌘1–9 and ⌘0 go to each place; the ones not built yet say so, with no
     }
   });
   press("2", { metaKey: true });
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(`Your plans · ${model.closest.length}`);
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(`Your plans ${model.closest.length}`);
   press("1", { ctrlKey: true }); // Ctrl is Windows' key, not the Mac's
   expect(current()).toContain("Your plans");
 });

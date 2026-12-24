@@ -20,11 +20,11 @@ export function Plan({ id, ...rest }: Omit<PlanLayoutProps, "id"> & { id?: strin
 }
 
 /**
- * Plan detail (mockup B with A's inspector): the finding in one 17 pt line from the core,
- * the daily close with its ranges, your levels and the markers, nothing generated; then the
- * Rule check, the plan text and your thesis, as you wrote them.
+ * Plan detail (mockup B with A's inspector): the daily close with its ranges, your levels and
+ * the markers, nothing generated; then the Rule check, the plan text and your thesis, as you
+ * wrote them.
  */
-export default function PlanDetail({ id, row, asOf, onBack }: Pick<PlanLayoutProps, "row"> & { id: string; asOf: string; onBack: (keyboard: boolean) => void }) {
+export default function PlanDetail({ id, row, gate, asOf, onBack }: Pick<PlanLayoutProps, "row" | "gate"> & { id: string; asOf: string; onBack: (keyboard: boolean) => void }) {
   // Your edited levels reach /today first; the plan text to copy must not lag behind them.
   const got = useAnalysis(`/analysis/plan/${encodeURIComponent(id)}`, asOf, row ? JSON.stringify([row.zone, row.stop, row.target]) : "");
   const a = got && "data" in got ? got.data : null;
@@ -42,6 +42,7 @@ export default function PlanDetail({ id, row, asOf, onBack }: Pick<PlanLayoutPro
         id={id}
         a={a}
         row={row}
+        gate={gate}
         back={
           <Button ref={link} className="kit-link" onPress={(e) => onBack(e.pointerType === "keyboard")}>
             ‹ Your plans
