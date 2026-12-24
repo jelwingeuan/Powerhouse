@@ -7,7 +7,6 @@ import { ticks } from "d3-array";
  */
 
 const GAP = 6; // px between two labels on one row
-export const LINE = 16; // px, one line of 11 px text
 
 /** A little over the width of 11 px text in the system font, in px; `bold` for a weight of 600. */
 export function textWidth(text: string, bold = false): number {
@@ -40,19 +39,6 @@ export function xLabels(n: number, at: (i: number) => { x: number; text: string 
 export function yTicks([lo, hi]: [number, number], height: number, precision = 0): number[] {
   const p = 10 ** precision;
   return ticks(lo, hi, Math.max(2, Math.min(4, Math.floor(height / 40)))).filter((v) => Math.abs(v * p - Math.round(v * p)) < 1e-6);
-}
-
-/** Labels that start at their `left`: kept in the frame, each on the first row (0 is nearest the plot) where it touches none before it. */
-export function inRows<T extends { left: number; text: string }>(labels: T[], frame: [number, number]): (T & { w: number; row: number })[] {
-  const out: (T & { w: number; row: number })[] = [];
-  for (const l of labels) {
-    const w = textWidth(l.text);
-    const left = keepIn(l.left, w, frame);
-    let row = 0;
-    while (out.some((o) => o.row === row && left < o.left + o.w + GAP && o.left < left + w + GAP)) row++;
-    out.push({ ...l, left, w, row });
-  }
-  return out;
 }
 
 /** Labels beside a price scale, centred on `y` and `h` tall: pushed down off the one above, then back up from the frame's foot. */

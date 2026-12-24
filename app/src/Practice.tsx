@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Form, Keyboard, Label, Radio, RadioGroup } from "react-aria-components";
 import { coreGet, practice } from "./core";
 import { ChartFrame, signed } from "./kit/ChartFrame";
-import { age, fmt, toSec, when } from "./kit/format";
+import { age, fmt, toneOf, toSec, when } from "./kit/format";
 import { PAD, TimeChart } from "./kit/TimeChart";
 import type { Analysis, Chart, Series } from "./kit/types";
 import { number, Typed } from "./Sheets";
-import { Disclaimer } from "./Today";
+import { Disclaimer, Section } from "./today/parts";
+import "./pages.css";
 
 /** GET /replay/{symbol}/{day}?until=HH:MM&interval=: that day's bars closed by until, nothing later. */
 export type Bar = { start: string; o: number; h: number; l: number; c: number; v: number; n: number; asof: string; src: string; ref: string };
@@ -59,8 +60,10 @@ export type Session = {
 type Side = "LONG" | "SHORT";
 type Written = { fill: number; time: string; price: number; positions: PracticePosition[] };
 
-export const LINE = "Practice: a replay of a past session from your own recorded bars. Nothing is sent anywhere.";
-const HEIGHT = 240;
+export const LINE = "A replay of a past session from your own recorded bars. Nothing is sent anywhere.";
+const SETUP: Record<string, string> = { orb: "Opening range", level: "Level" };
+/** "5-minute bars, opening range". */
+const barsOf = ({ interval, setup }: Session) => [`${interval === "1m" ? "1-minute" : "5-minute"} bars`, setup && (SETUP[setup] ?? setup).toLowerCase()].filter(Boolean).join(", ");
 const p2 = (v: number | null | undefined) => fmt(v, "", 2);
 const R = (v: number) => signed(v, { unit: "r", precision: 2 } as Series);
 const replayPath = (s: Session, at: string | null) =>
@@ -88,10 +91,11 @@ function chartOf(r: Replay): { a: Analysis; chart: Chart } {
     keys.map((k) => [
       k,
       {
-        label: `your recorded bars · ${k}`,
+        label: `your recorded bars, ${k}`,
         feed: k,
         as_of: newest,
         age: age(newest, r.as_of),
+        ring: 0, // a past day: old is what it should be
         state: "ok",
         since: null,
         licence: { personal_ok: true, no_train: true, purge_on_cancel: false },
@@ -118,7 +122,7 @@ function chartOf(r: Replay): { a: Analysis; chart: Chart } {
   };
   const chart: Chart = {
     id: "practice.replay",
-    title: `${r.symbol} · ${when(r.day)} · ${r.interval} replay`,
+    title: `${r.symbol}, ${when(r.day)}`,
     kind: "time",
     x: { kind: "time", from: r.open, to: r.close },
     state: b.length ? "ok" : "empty",
@@ -132,6 +136,7 @@ function chartOf(r: Replay): { a: Analysis; chart: Chart } {
 
 /** The replay's bars on a clock of their own, with the open position's stop and target as lines. */
 function Bars({ a, chart, r, open }: { a: Analysis; chart: Chart; r: Replay; open: PracticePosition | undefined }) {
+  const height = Math.max(280, window.innerHeight - 400); // the chart is the page: all but the bar above it and what's under it
   const domain = useMemo<[number, number]>(() => {
     const lines = open ? [open.stop, ...(open.target === null ? [] : [open.target])] : [];
     const vals = [...r.bars.flatMap((b) => [b.l, b.h]), ...lines];
@@ -139,10 +144,13 @@ function Bars({ a, chart, r, open }: { a: Analysis; chart: Chart; r: Replay; ope
     const pad = (mx - mn || 1) * 0.07;
     return [mn - pad, mx + pad];
   }, [r, open]);
-  const plot = HEIGHT - PAD.top - PAD.bottom;
+  const plot = height - PAD.top - PAD.bottom;
   const yPx = (v: number) => ((domain[1] - v) / (domain[1] - domain[0])) * plot;
+  const [from, to] = [toSec(r.open), toSec(r.close)];
+  const every = Math.ceil((to - from) / 3600 / 8) * 3600; // the whole day's hours, so what is still ahead shows
+  const hours = useMemo(() => Array.from({ length: Math.ceil((to - from) / every) }, (_, i) => from + i * every), [from, to, every]);
   return (
-    <TimeChart analysis={a} chart={chart} height={HEIGHT} y={domain} from={toSec(r.open)} to={toSec(r.close)} alone>
+    <TimeChart analysis={a} chart={chart} height={height} y={domain} from={from} to={to} xAxis={hours} alone>
       {open && (
         <div className="plan-marks" aria-hidden="true">
           <div className="plan-lv stop" style={{ top: yPx(open.stop) }}>
@@ -192,17 +200,13 @@ function Start({ onStart }: { onStart: (s: Session) => void }) {
       .finally(() => setBusy(false));
   };
   return (
-    <section>
-      <h2 className="label">
-        New practice session <span className="aside">a past day your tape holds in full, never today</span>
-      </h2>
-      <Form className="sheet-form" validationBehavior="aria" onSubmit={find}>
+    <Section title="New practice session">
+      <p>A past day your tape holds in full, never today.</p>
+      <Form className="sheet-form ask" validationBehavior="aria" onSubmit={find}>
         <Typed label="Symbol" f={{ value: symbol, set: setSymbol }} hint="Like TSLA or BTC-USD" />
-        <div className="plan-actions">
-          <Button className="action" type="submit">
-            Show past days
-          </Button>
-        </div>
+        <Button className="action" type="submit">
+          Show past days
+        </Button>
       </Form>
       {days && !days.days.length && <p className="kit-blank">{`Your tape holds no full past session of ${days.symbol} yet.`}</p>}
       {days && !!days.days.length && (
@@ -212,7 +216,7 @@ function Start({ onStart }: { onStart: (s: Session) => void }) {
             <select id="practice-day" value={day} onChange={(e) => setDay(e.target.value)}>
               {[...days.days].reverse().map((d) => (
                 <option key={d} value={d}>
-                  {`${when(d)} · ${d}`}
+                  {when(d)}
                 </option>
               ))}
             </select>
@@ -238,19 +242,17 @@ function Start({ onStart }: { onStart: (s: Session) => void }) {
               Level
             </Radio>
           </RadioGroup>
-          <div className="plan-actions">
-            <Button className="action primary" onPress={start} isPending={busy}>
-              {`Start practice on ${days.symbol}, ${when(day)}`}
-            </Button>
-          </div>
+          <Button className="action primary" onPress={start} isPending={busy}>
+            {`Start practice on ${days.symbol}, ${when(day)}`}
+          </Button>
         </div>
       )}
       {why && (
-        <p className="meta why" role="alert">
+        <p className="why" role="alert">
           {why}
         </p>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -264,13 +266,13 @@ function Fills({ s, r, open, onWritten }: { s: Session; r: Replay; open: Practic
   const [target, setTarget] = useState("");
   const [outQty, setOutQty] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [why, setWhy] = useState<string | null>(null);
+  const [why, setWhy] = useState<{ kind: "entry" | "exit"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const write = (body: object, said: (w: Written) => string) => {
+  const write = (body: { kind: "entry" | "exit" } & Record<string, unknown>, said: (w: Written) => string) => {
     setBusy(true);
     setWhy(null);
     practice<Written>(`/practice/${s.id}/fill`, body)
-      .then((w) => onWritten(w, said(w)), (e) => setWhy(`Not journalled: ${e}`))
+      .then((w) => onWritten(w, said(w)), (e) => setWhy({ kind: body.kind, text: `Not journalled: ${e}` }))
       .finally(() => setBusy(false));
   };
   const entry = (e: FormEvent) => {
@@ -293,13 +295,35 @@ function Fills({ s, r, open, onWritten }: { s: Session; r: Replay; open: Practic
     if (!(q > 0) || !at || !open) return;
     write({ kind: "exit", side: open.side, qty: q, at }, (w) => `Practice exit journalled: ${q} at ${p2(w.price)}, the ${w.time} close.`);
   };
-  if (!at) return <p className="kit-blank">No bar has closed yet: Next bar shows the first, then a practice entry can go at its close.</p>;
+  /** Under the button that asked. */
+  const refused = (kind: "entry" | "exit") =>
+    why?.kind === kind && (
+      <p className="why" role="alert">
+        {why.text}
+      </p>
+    );
+  if (!at)
+    return (
+      <Section title="Practice entry">
+        <p>No bar has closed yet: Next bar shows the first, then a practice entry can go at its close.</p>
+      </Section>
+    );
   return (
     <>
-      <section>
-        <h2 className="label">
-          Practice entry <span className="aside">{`at the ${at} close, ${p2(last.c)} · a journal row about this replay, sent nowhere`}</span>
-        </h2>
+      {open && (
+        <Section title="Practice exit">
+          <p>{`At the ${at} close, ${p2(last.c)}.`}</p>
+          <Form className="sheet-form" validationBehavior="aria" onSubmit={exit}>
+            <Typed label="Quantity" hint={`Up to ${open.open_qty}`} f={{ value: outQty, set: setOutQty, error: errors.out }} isRequired />
+            <Button className="action" type="submit" isPending={busy}>
+              {`Practice exit at ${at}`}
+            </Button>
+            {refused("exit")}
+          </Form>
+        </Section>
+      )}
+      <Section title="Practice entry">
+        <p>{`At the ${at} close, ${p2(last.c)}. A journal row about this replay, sent nowhere.`}</p>
         <Form className="sheet-form" validationBehavior="aria" onSubmit={entry}>
           <RadioGroup className="chips" value={side} onChange={(v) => setSide(v as Side)} orientation="horizontal">
             <Label>Side</Label>
@@ -310,78 +334,129 @@ function Fills({ s, r, open, onWritten }: { s: Session; r: Replay; open: Practic
               SHORT
             </Radio>
           </RadioGroup>
-          <Typed label="Quantity" f={{ value: qty, set: setQty, error: errors.qty }} isRequired />
-          <Typed label="Stop" hint={side === "LONG" ? "Under the entry" : "Over the entry"} f={{ value: stop, set: setStop, error: errors.stop }} isRequired />
-          <Typed label="Target (optional)" f={{ value: target, set: setTarget, error: errors.target }} />
-          <div className="plan-actions">
-            <Button className="action primary" type="submit" isPending={busy}>
-              {`Practice entry at ${at}`}
-            </Button>
+          <div className="two">
+            <Typed label="Quantity" f={{ value: qty, set: setQty, error: errors.qty }} isRequired />
+            <Typed label="Stop" hint={side === "LONG" ? "Under the entry" : "Over the entry"} f={{ value: stop, set: setStop, error: errors.stop }} isRequired />
           </div>
+          <Typed label="Target (optional)" f={{ value: target, set: setTarget, error: errors.target }} />
+          <Button className="action" type="submit" isPending={busy}>
+            {`Practice entry at ${at}`}
+          </Button>
+          {refused("entry")}
         </Form>
-      </section>
-      {open && (
-        <section>
-          <h2 className="label">
-            Practice exit <span className="aside">{`${open.side} · ${open.open_qty} open · at the ${at} close`}</span>
-          </h2>
-          <Form className="sheet-form" validationBehavior="aria" onSubmit={exit}>
-            <Typed label="Quantity" hint={`Up to ${open.open_qty}`} f={{ value: outQty, set: setOutQty, error: errors.out }} isRequired />
-            <div className="plan-actions">
-              <Button className="action primary" type="submit" isPending={busy}>
-                {`Practice exit at ${at}`}
-              </Button>
-            </div>
-          </Form>
-        </section>
-      )}
-      {why && (
-        <p className="meta why" role="alert">
-          {why}
-        </p>
-      )}
+      </Section>
     </>
   );
 }
 
-/** The open position with its R at the latest bar's close, then the session's closed ones. */
-function Positions({ r, ps }: { r: Replay; ps: PracticePosition[] }) {
+/** One figure: what it is, its value, and what it rests on. */
+const Fig = ({ label, value, sub, className }: { label: string; value: string; sub?: ReactNode; className?: string }) => (
+  <p className="fig">
+    <span>{label}</span> <b className={className}>{value}</b> {sub && <span>{sub}</span>}
+  </p>
+);
+
+/** The open position, with its R at the latest bar's close. */
+function OpenPosition({ r, open }: { r: Replay; open: PracticePosition | undefined }) {
   const last = r.bars[r.bars.length - 1];
-  const open = ps.find((p) => p.state === "open");
+  if (!open)
+    return (
+      <Section title="Open position">
+        <p>No open practice position.</p>
+      </Section>
+    );
+  const now = last && open.one_r ? ((open.side === "LONG" ? 1 : -1) * (last.c - open.avg_entry)) / open.one_r : null;
+  return (
+    <Section title="Open position">
+      <div className="figs">
+        {now === null ? <p>{open.note ?? "1R is not defined."}</p> : <Fig label={`R at the ${hm(last.asof, r)} close`} value={R(now)} className={`now ${toneOf(R(now))}`} />}
+        <Fig label="Side" value={`${open.side} ${open.open_qty}`} />
+        <Fig label="Entry" value={p2(open.avg_entry)} sub={`at ${hm(open.opened, r)}`} />
+        <Fig label="Stop" value={p2(open.stop)} />
+        {open.target !== null && <Fig label="Target" value={p2(open.target)} />}
+      </div>
+    </Section>
+  );
+}
+
+/** The session's closed positions. */
+function Positions({ r, ps }: { r: Replay; ps: PracticePosition[] }) {
   const closed = ps.filter((p) => p.state === "closed");
   const t = (iso: string | null) => (iso ? hm(iso, r) : "—");
-  const now = open && last && open.one_r ? ((open.side === "LONG" ? 1 : -1) * (last.c - open.avg_entry)) / open.one_r : null;
   return (
-    <section>
-      <h2 className="label">
-        This session <span className="aside">practice positions, kept out of your record</span>
-      </h2>
-      {open ? (
-        <p className="row">
-          <span className="text">
-            <span className="strong">Open</span>
-            {` · ${open.side} ${open.open_qty} from ${p2(open.avg_entry)} at ${t(open.opened)} · stop ${p2(open.stop)}${open.target === null ? "" : ` · target ${p2(open.target)}`}`}
-          </span>
-          <span className="meta">{now === null ? (open.note ?? "1R is not defined") : `R at the ${hm(last.asof, r)} close: ${R(now)}`}</span>
-        </p>
-      ) : (
-        <p className="meta">No open practice position.</p>
+    <Section title="Closed in this session" count={closed.length}>
+      {!closed.length && <p>None yet.</p>}
+      {closed.length > 0 && (
+        <table className="cells">
+          <thead>
+            <tr>
+              <th scope="col">Position</th>
+              <th scope="col">Entry</th>
+              <th scope="col">Exit</th>
+              <th scope="col">Stop</th>
+              <th scope="col" className="num">
+                Result
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {closed.map((p) => (
+              <tr key={p.fill_ids.join("-")} data-item tabIndex={-1}>
+                <th scope="row">{`${p.side} ${p.qty}`}</th>
+                <td>{`${p2(p.avg_entry)} at ${t(p.opened)}`}</td>
+                <td>{`${p2(p.avg_exit)} at ${t(p.closed)}`}</td>
+                <td>{p2(p.stop)}</td>
+                <td className="num">{p.r === null ? (p.note ?? "R not defined") : <b className={toneOf(R(p.r))}>{R(p.r)}</b>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
-      {closed.length ? (
-        <ul>
-          {closed.map((p) => (
-            <li key={p.fill_ids.join("-")} className="row" data-item tabIndex={-1}>
-              <span className="meta kind">closed</span>
-              <span className="text">{`${p.side} ${p.qty} · ${p2(p.avg_entry)} to ${p2(p.avg_exit)} · ${t(p.opened)} to ${t(p.closed)}`}</span>
-              <span className="strong">{p.r === null ? "R not defined" : R(p.r)}</span>
-              {p.note && <span className="meta">{p.note}</span>}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="meta">No closed practice position in this session yet.</p>
-      )}
-    </section>
+    </Section>
+  );
+}
+
+/** Your sessions, each with what its closed positions came to and a way back in. */
+function Sessions({ sessions, onResume }: { sessions: Session[]; onResume: (s: Session) => void }) {
+  return (
+    <table className="cells">
+      <thead>
+        <tr>
+          <th scope="col">Session</th>
+          <th scope="col">Positions</th>
+          <th scope="col" className="num">
+            Result
+          </th>
+          <td />
+        </tr>
+      </thead>
+      <tbody>
+        {sessions.map((x) => {
+          const closed = x.positions.filter((p) => p.state === "closed");
+          const open = x.positions.some((p) => p.state === "open");
+          const sum = closed.length && closed.every((p) => p.r !== null) ? closed.reduce((n, p) => n + p.r!, 0) : null;
+          const words = [x.symbol, when(x.day), x.interval, x.setup, `${closed.length} closed`, open && "1 open", x.time && `last fill ${x.time}`].filter(Boolean).join(" · ");
+          return (
+            <tr key={x.id}>
+              <th scope="row">
+                <b>{x.symbol}</b> {when(x.day)}
+                <span>{barsOf(x)}</span>
+              </th>
+              <td>
+                {[closed.length > 0 && `${closed.length} closed`, open && "1 open"].filter(Boolean).join(", ") || "None yet"}
+                {x.time && <span>Last fill {x.time}</span>}
+              </td>
+              <td className="num">{sum === null ? "—" : <b className={toneOf(R(sum))}>{R(sum)}</b>}</td>
+              <td className="num">
+                <Button className="action" onPress={() => onResume(x)} aria-label={`Resume ${words}`}>
+                  Resume
+                </Button>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
@@ -396,7 +471,7 @@ export default function Practice() {
   const [list, setList] = useState<{ sessions: Session[] } | { error: string } | null>(null);
   const [s, setS] = useState<Session | null>(null);
   const [r, setR] = useState<Replay | null>(null);
-  const [said, setSaid] = useState<{ text: string; failed?: boolean } | null>(null);
+  const [said, setSaid] = useState<{ text: string; failed?: boolean; clock?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const reload = () =>
     coreGet<{ sessions: Session[] }>("/practice").then(
@@ -415,7 +490,7 @@ export default function Practice() {
           if (got.time > (seen.current.get(to.id) ?? "")) seen.current.set(to.id, got.time);
           setS(to);
           setR(got);
-          setSaid({ text: `Replay clock ${got.time} · ${got.bars.length} bars closed` });
+          setSaid({ text: `Replay clock ${got.time} · ${got.bars.length} bars closed`, clock: true });
         },
         (e) => setSaid({ text: `Replay not read: ${e}`, failed: true }),
       )
@@ -451,71 +526,82 @@ export default function Practice() {
   };
   const sessions = list && "sessions" in list ? list.sessions : [];
 
+  const last = r?.bars[r.bars.length - 1];
   return (
-    <main className="today practice">
-      <section>
-        <h1 className="label">
-          Practice <span className="aside">practice only, kept out of your record</span>
+    <main className="page practice">
+      <header className="top">
+        <h1 className="section-title">
+          Practice <span className="sub">Kept out of your record</span>
         </h1>
-        <p className="strong">{LINE}</p>
-        <Disclaimer />
-      </section>
+        <p className="line">{LINE}</p>
+        {r && (
+          <div className="clock">
+            <Fig label={r.tz === "UTC" ? "UTC" : "New York time"} value={r.time} sub={`${r.bars.length} ${r.bars.length === 1 ? "bar" : "bars"} closed`} />
+            {last && (
+              <Fig
+                label="Last close"
+                value={p2(last.c)}
+                sub={
+                  <span className="meta">
+                    {last.src} {age(last.asof, r.as_of)}
+                  </span>
+                }
+              />
+            )}
+            <div className="acts">
+              {/* native buttons: react-aria's Button drops aria-keyshortcuts */}
+              <button type="button" className="action primary" onClick={() => step(1)} disabled={end || busy} aria-keyshortcuts="ArrowRight">
+                Next bar <Keyboard className="kd">→</Keyboard>
+              </button>
+              <button type="button" className="action" onClick={() => step(5)} disabled={end || busy} aria-keyshortcuts="Shift+ArrowRight">
+                Next 5 bars <Keyboard className="kd">⇧→</Keyboard>
+              </button>
+              <Button className="action" onPress={() => (setS(null), setR(null), setSaid(null))}>
+                Close replay
+              </Button>
+            </div>
+          </div>
+        )}
+        {/* The bar shows the clock already, so its line is for a screen reader. */}
+        <p className={said?.failed ? "why" : said?.clock ? "sr-only" : "said"} role={said?.failed ? "alert" : "status"}>
+          {said?.text}
+        </p>
+        {end && <p className="said">The session's last bar has closed: the replay ends here.</p>}
+      </header>
+      {/* In this order down one column: the bars, what you do about them, then the lists. */}
       {s && r && view && (
-        <>
+        <div className="board">
           <ChartFrame
             analysis={view.a}
             chart={view.chart}
-            aside={`${s.setup ? `${s.setup} · ` : ""}replay clock ${r.time} ${r.tz === "UTC" ? "UTC" : "New York time"}`}
+            aside={barsOf(s)}
             caption={r.opening_range ? <span>{`opening range ${p2(r.opening_range.low)} to ${p2(r.opening_range.high)}, first ${r.opening_range.minutes} minutes`}</span> : undefined}
+            explain={false}
           >
             <Bars a={view.a} chart={view.chart} r={r} open={open} />
           </ChartFrame>
-          <div className="plan-actions">
-            {/* native buttons: react-aria's Button drops aria-keyshortcuts */}
-            <button type="button" className="action" onClick={() => step(1)} disabled={end || busy} aria-keyshortcuts="ArrowRight">
-              Next bar <Keyboard className="kd">→</Keyboard>
-            </button>
-            <button type="button" className="action" onClick={() => step(5)} disabled={end || busy} aria-keyshortcuts="Shift+ArrowRight">
-              Next 5 bars <Keyboard className="kd">⇧→</Keyboard>
-            </button>
-            <Button className="action" onPress={() => (setS(null), setR(null), setSaid(null))}>
-              Close replay
-            </Button>
-          </div>
-          {end && <p className="meta">The session's last bar has closed: the replay ends here.</p>}
-          <Positions r={r} ps={s.positions} />
-          <Fills key={`${s.id}`} s={s} r={r} open={open} onWritten={written} />
-        </>
+        </div>
       )}
-      <p className={`meta${said?.failed ? " why" : ""}`} role={said?.failed ? "alert" : "status"}>
-        {said?.text}
-      </p>
-      {!s && <Start onStart={(to) => (void reload(), show(to, to.seen))} />}
-      <section>
-        <h2 className="label">
-          Your practice sessions <span className="aside">newest first · journal rows about replays, never edited</span>
-        </h2>
-        {!list && <p className="meta">Reading your practice sessions…</p>}
-        {list && "error" in list && <p className="kit-blank">Practice sessions not read: {list.error}</p>}
-        {list && "sessions" in list && !sessions.length && <p className="kit-blank">No practice session yet.</p>}
-        {!!sessions.length && (
-          <ul>
-            {sessions.map((x) => {
-              const closed = x.positions.filter((p) => p.state === "closed");
-              const open = x.positions.some((p) => p.state === "open");
-              const words = [x.symbol, when(x.day), x.interval, x.setup, `${closed.length} closed`, open && "1 open", x.time && `last fill ${x.time}`].filter(Boolean).join(" · ");
-              return (
-                <li key={x.id} className="row">
-                  <span className="text">{words}</span>
-                  <Button className="action" onPress={() => resume(x)} aria-label={`Resume ${words}`}>
-                    Resume
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
+      <div className="side">
+        {s && r ? (
+          <>
+            <OpenPosition r={r} open={open} />
+            <Fills key={s.id} s={s} r={r} open={open} onWritten={written} />
+          </>
+        ) : (
+          <Start onStart={(to) => (void reload(), show(to, to.seen))} />
         )}
-      </section>
+      </div>
+      <div className="board lists">
+        {s && r && <Positions r={r} ps={s.positions} />}
+        <Section title="Your practice sessions" count={sessions.length || undefined} sub="Newest first. Rows are never edited.">
+          {!list && <p>Reading your practice sessions…</p>}
+          {list && "error" in list && <p>Practice sessions not read: {list.error}</p>}
+          {list && "sessions" in list && !sessions.length && <p>No practice session yet. Type a symbol to start one.</p>}
+          {sessions.length > 0 && <Sessions sessions={sessions} onResume={resume} />}
+        </Section>
+        <Disclaimer />
+      </div>
     </main>
   );
 }

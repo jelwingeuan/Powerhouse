@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Button, Dialog, FieldError, Form, Heading, Input, Label, Modal, ModalOverlay, Radio, RadioGroup, Text, TextArea, TextField } from "react-aria-components";
 import { answerEod, recordFill, recordSkip, type Fill } from "./core";
+import { when } from "./kit/format";
 import type { TodayModel } from "./useToday";
 
 /**
@@ -14,8 +15,8 @@ export function Sheet({ title, aside, wide, onClose, children }: { title: string
     <ModalOverlay className="sheet-under" isOpen onOpenChange={(open) => !open && onClose()} isDismissable={!wide /* a slip outside keeps what's typed */}>
       <Modal className={`sheet${wide ? " wide" : ""}`}>
         <Dialog aria-label={title}>
-          <Heading slot="title" className="label">
-            {title} {aside && <span className="aside">{aside}</span>}
+          <Heading slot="title" className="section-title">
+            {title} {aside && <span className="sub">{aside}</span>}
           </Heading>
           {children}
         </Dialog>
@@ -38,7 +39,7 @@ export function Foot({ label, busy, why, children }: { label: string; busy: bool
         </Button>
       </div>
       {why && (
-        <p className="meta why" role="alert">
+        <p className="why" role="alert">
           {why}
         </p>
       )}
@@ -123,7 +124,7 @@ export function TookItSheet({ plan, symbol, side, onClose, onDone }: { plan: str
     run(() => recordFill(plan, fill as Fill), `${leg === "entry" ? "Entry" : "Exit"} fill journalled: ${fill.qty} at ${fill.price}`, "Not journalled");
   };
   return (
-    <Sheet title={`Took it · ${symbol} ${side}`} aside={plan} onClose={onClose}>
+    <Sheet title={`Took it: ${symbol} ${side}`} aside={plan} onClose={onClose}>
       <p className="lead">Record what you did in your own broker. This writes your journal only.</p>
       <Form className="sheet-form" validationBehavior="aria" onSubmit={submit}>
         <RadioGroup className="chips" value={leg} onChange={(v) => setLeg(v as Fill["kind"])} orientation="horizontal">
@@ -135,22 +136,26 @@ export function TookItSheet({ plan, symbol, side, onClose, onDone }: { plan: str
             Exit
           </Radio>
         </RadioGroup>
-        <Typed label="Quantity" f={{ value: qty, set: setQty, error: errors.qty }} autoFocus isRequired />
-        <Typed label="Price" hint="Per share or unit, as your broker shows it" f={{ value: price, set: setPrice, error: errors.price }} isRequired />
-        <TextField className="field" value={at} onChange={setAt} isInvalid={!!errors.at} isRequired>
-          <Label>Time</Label>
-          <span className="inline">
-            <Input placeholder="YYYY-MM-DD HH:MM" />
-            <Button className="action" onPress={() => setAt(localNow())}>
-              Now
-            </Button>
-          </span>
-          <Text slot="description" className="meta">
-            Your local time as YYYY-MM-DD HH:MM, from your broker's record
-          </Text>
-          <FieldError className="meta why">{errors.at}</FieldError>
-        </TextField>
-        <Typed label="Fees (optional)" f={{ value: fees, set: setFees, error: errors.fees }} />
+        <div className="two">
+          <Typed label="Quantity" f={{ value: qty, set: setQty, error: errors.qty }} autoFocus isRequired />
+          <Typed label="Price" hint="Per share or unit, as your broker shows it" f={{ value: price, set: setPrice, error: errors.price }} isRequired />
+        </div>
+        <div className="two">
+          <TextField className="field" value={at} onChange={setAt} isInvalid={!!errors.at} isRequired>
+            <Label>Time</Label>
+            <span className="inline">
+              <Input placeholder="YYYY-MM-DD HH:MM" />
+              <Button className="action" onPress={() => setAt(localNow())}>
+                Now
+              </Button>
+            </span>
+            <Text slot="description" className="meta">
+              Your local time as YYYY-MM-DD HH:MM, from your broker's record
+            </Text>
+            <FieldError className="meta why">{errors.at}</FieldError>
+          </TextField>
+          <Typed label="Fees (optional)" f={{ value: fees, set: setFees, error: errors.fees }} />
+        </div>
         <Foot label="Journal fill" busy={busy} why={why} />
       </Form>
     </Sheet>
@@ -166,7 +171,7 @@ export function SkipSheet({ plan, symbol, onClose, onDone }: { plan: string; sym
     run(() => recordSkip(plan, reason.trim() || null), "Skip journalled", "Not journalled");
   };
   return (
-    <Sheet title={`Skip · ${symbol}`} aside={plan} onClose={onClose}>
+    <Sheet title={`Skip: ${symbol}`} aside={plan} onClose={onClose}>
       <Form className="sheet-form" validationBehavior="aria" onSubmit={submit}>
         <Typed label="Why skip? (optional)" f={{ value: reason, set: setReason }} area autoFocus />
         <Foot label="Journal skip" busy={busy} why={why} />
@@ -200,7 +205,7 @@ export function EodSheet({ row, onClose, onDone }: { row: EodRow; onClose: () =>
     write.run(() => answerEod(a), "Answers journalled", "Not journalled");
   };
   return (
-    <Sheet title={`End of day · ${sheet.day}`} aside="the label of record" onClose={onClose}>
+    <Sheet title={`End of day: ${when(sheet.day)}`} aside="Goes on your record" onClose={onClose}>
       <Form className="sheet-form" validationBehavior="aria" onSubmit={submit}>
         {sheet.plans.map((p) => (
           <RadioGroup
@@ -239,7 +244,7 @@ export function EodSheet({ row, onClose, onDone }: { row: EodRow; onClose: () =>
           ),
         )}
         {error && (
-          <p className="meta why" role="alert">
+          <p className="why" role="alert">
             {error}
           </p>
         )}

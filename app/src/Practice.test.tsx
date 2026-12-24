@@ -66,7 +66,7 @@ test("the goldens and the page say no banned verb, in keys or in words", async (
 test("the page says plainly it is a replay, practice only, sent nowhere, with the disclaimer", async () => {
   render(<Practice />);
   expect(screen.getByText(LINE)).toBeTruthy();
-  expect(LINE).toBe("Practice: a replay of a past session from your own recorded bars. Nothing is sent anywhere.");
+  expect(LINE).toBe("A replay of a past session from your own recorded bars. Nothing is sent anywhere.");
   expect(screen.getByText("Analysis and education, not financial advice.")).toBeTruthy();
   const list = await screen.findAllByRole("button", { name: /^Resume / });
   expect(list).toHaveLength(2);
@@ -90,12 +90,12 @@ test("a resumed session replays from its last fill; Next bar and Next 5 bars onl
 test("the chart shows as a table with Source and Age per bar, and nothing past the clock", async () => {
   await resume();
   fireEvent.click(screen.getByRole("button", { name: /^Show as table/ }));
-  const table = screen.getByRole("table");
+  const table = screen.getByRole("table", { name: "TSLA bars closed by 10:00" });
   const head = within(table).getAllByRole("columnheader").map((h) => h.textContent);
   expect(head).toEqual(["When", "Series", "Value", "Source", "Age"]);
   const rows = within(table).getAllByRole("row").slice(1);
   expect(rows).toHaveLength(replay.bars.length);
-  expect(rows[0].textContent).toContain("your recorded bars · finnhub");
+  expect(rows[0].textContent).toContain("your recorded bars, finnhub");
   expect(rows[rows.length - 1].textContent).toContain("102.90");
   expect(screen.getByText(/opening range 100.00 to 101.40, first 15 minutes/)).toBeTruthy();
 });
@@ -103,15 +103,15 @@ test("the chart shows as a table with Source and Age per bar, and nothing past t
 test("the open position shows its R at the latest close, in words, beside the closed ones", async () => {
   await resume();
   // SHORT 3 from 109.00, 1R 1.10; the 10:00 close is 102.90: (109 − 102.9) / 1.1 = +5.55R
-  expect(screen.getByText(/^Open$/)).toBeTruthy();
-  expect(screen.getByText("R at the 10:00 close: +5.55R")).toBeTruthy();
-  expect(screen.getByText("Practice exit")).toBeTruthy();
+  const open = screen.getByRole("region", { name: "Open position" });
+  expect([...open.querySelectorAll(".fig")].map((f) => f.textContent!.trim())).toEqual(["R at the 10:00 close +5.55R", "Side SHORT 3", "Entry 109.00 at 11:01", "Stop 110.10"]);
+  expect(screen.getByRole("button", { name: "Practice exit at 10:00" })).toBeTruthy();
 });
 
 test("a practice entry goes at the latest bar's close with no typed price; a refusal says why", async () => {
   await resume(1);
   expect(screen.getByText("No open practice position.")).toBeTruthy();
-  expect(screen.getByText("+2.86R")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: /^Closed in this session/ })).getByText("+2.86R")).toBeTruthy();
   post.mockResolvedValueOnce({ fill: 9, session: 1, at: "2026-11-30T15:00:00+00:00", time: "10:00", price: 102.9, positions: sessions.sessions[1].positions } as never);
   fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "8" } });
   fireEvent.change(screen.getByLabelText("Stop"), { target: { value: "101.5" } });
@@ -124,6 +124,28 @@ test("a practice entry goes at the latest bar's close with no typed price; a ref
   fireEvent.change(screen.getByLabelText("Stop"), { target: { value: "104" } });
   fireEvent.click(screen.getByRole("button", { name: "Practice entry at 10:00" }));
   expect((await screen.findByRole("alert")).textContent).toBe("Not journalled: A long's stop goes under the entry, 102.9 at that bar's close.");
+});
+
+test("each refusal is under the button that asked, and only there", async () => {
+  await resume();
+  post.mockRejectedValue("The replay is at 11:01 already.");
+  const [exit, entry] = ["Practice exit", "Practice entry"].map((name) => screen.getByRole("region", { name }));
+  fireEvent.change(within(exit).getByLabelText("Quantity"), { target: { value: "3" } });
+  fireEvent.click(within(exit).getByRole("button", { name: "Practice exit at 10:00" }));
+  expect((await within(exit).findByRole("alert")).textContent).toBe("Not journalled: The replay is at 11:01 already.");
+  expect(within(entry).queryByRole("alert")).toBeNull();
+});
+
+test("the replay's labels are times, its title has the day, and zooming in keeps them", async () => {
+  await resume();
+  const labels = () => [...document.querySelectorAll(".kit-xtick")].map((l) => l.textContent!);
+  await waitFor(() => expect(labels().length).toBeGreaterThan(1));
+  for (const l of labels()) expect(l).toMatch(/^\d\d:\d\d$/);
+  const chart = document.querySelector<HTMLElement>(".kit-time")!;
+  for (let i = 0; i < 4; i++) {
+    fireEvent.keyDown(chart, { key: "+" });
+    expect(labels().length).toBeGreaterThan(0);
+  }
 });
 
 test("a new session: symbol, then a past day the core lists, then start; before the first bar no fill can go", async () => {

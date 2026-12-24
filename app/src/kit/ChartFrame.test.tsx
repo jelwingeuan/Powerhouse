@@ -75,7 +75,7 @@ test("each point has its own source and age; a group under n 30 shows no value",
   expect(rows[5]).toEqual(["Sat 28 Nov", "journal", "plan written, version 2", "your journal", "3d"]);
 });
 
-test("Explain this chart says AI off, and the caption names each source with its age", () => {
+test("Explain this chart says AI off, and the caption names each source with its newest value's age", () => {
   const { container } = render(
     <ChartFrame analysis={fixture} chart={fixture.charts![0]}>
       <svg />
@@ -84,7 +84,7 @@ test("Explain this chart says AI off, and the caption names each source with its
   expect(screen.getByRole("button", { name: "Explain this chart" }).hasAttribute("disabled")).toBe(true);
   expect(screen.getByText("AI off")).toBeTruthy();
   expect(container.querySelector(".kit-headline")!.textContent).toBe("Calls at 70% held 66% of the time");
-  expect(container.querySelector(".kit-sources")!.textContent).toBe("your journal ◔ 42mFMP ◔ 17h");
+  expect(container.querySelector(".kit-sources")!.textContent).toBe("your journal ◔ 3dFMP ◔ 17h");
 });
 
 test("holding Alt (Option) shows provenance on every value; Alt-up is swallowed", () => {

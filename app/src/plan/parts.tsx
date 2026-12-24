@@ -1,12 +1,16 @@
+import { ticks, tickStep } from "d3-array";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, ViewTransition, type ReactElement, type ReactNode, type RefObject } from "react";
 import { Button, Keyboard } from "react-aria-components";
 import { runTimeMachine, stampCopy } from "../core";
 import { inspector, licenceText } from "../inspect";
 import { ChartFrame, valueText } from "../kit/ChartFrame";
-import { fmt, toSec, when } from "../kit/format";
-import { inRows, LINE, textWidth } from "../kit/labels";
+import { fmt, toneOf, toSec, when } from "../kit/format";
+import { Icon } from "../kit/Icon";
+import { stack, textWidth } from "../kit/labels";
 import { barOf } from "../kit/overlays";
 import { pointAge, pointSource, Value } from "../kit/Provenance";
+import { read, type RailRow } from "../kit/railmath";
+import { Ring } from "../kit/Ring";
 import { selection, useSelection } from "../kit/selection";
 import { PAD, spanOf, TimeChart } from "../kit/TimeChart";
 import { FLAG, type Analysis, type Chart, type Desk, type Level, type Marker, type Series } from "../kit/types";
@@ -14,8 +18,10 @@ import { MORPH, planName } from "../motion";
 import { planSheet } from "../PlanSheet";
 import { SkipSheet, TookItSheet } from "../Sheets";
 import { windows } from "../Shell";
+import type { Need } from "../today/words";
 import { useAnalysis } from "../usePosture";
 import type { TodayModel } from "../useToday";
+import "./plan.css";
 
 /**
  * Plan detail's pieces, the same in both looks: what they say, do and announce. A layout
@@ -33,6 +39,8 @@ export type PlanLayoutProps = {
   a: Analysis | null;
   /** Null when the plan isn't among today's closest: no live price. */
   row: Row | null;
+  /** The gate that blocks it, as Today's Needs you has it: every place calls the same plans blocked. */
+  gate?: Need;
   /** The link back to Your plans, which takes the focus when a plan opens. */
   back?: ReactNode;
   /** "Reading your plan…", or why it wasn't read. */
@@ -54,7 +62,7 @@ export const PlanName = ({ id, children }: { id: string; children: ReactElement 
 );
 
 /** Facts on one line, each in its own span; the dots between are .sep, so a look can use space instead. */
-export const Facts = ({ of }: { of: ReactNode[] }) =>
+const Facts = ({ of }: { of: ReactNode[] }) =>
   of.filter(Boolean).map((fact, i) => (
     <Fragment key={i}>
       {i > 0 && <span className="sep"> · </span>}
@@ -62,11 +70,16 @@ export const Facts = ({ of }: { of: ReactNode[] }) =>
     </Fragment>
   ));
 
-/** A source and its age: "your journal ◔ 1h". */
-export const sourceOf = (a: Analysis, key: string) => `${a.sources[key]?.label ?? key} ◔ ${a.sources[key]?.age ?? a.sources[key]?.state ?? ""}`;
-
 /** The price series: the one with closes, else the first. */
 const priceOf = (chart: Chart): Series | undefined => chart.series.find((s) => s.c) ?? chart.series[0];
+
+/** Its closes: only the points that are ok, a gap for the rest. */
+const closesOf = (s: Series) => (s.c ?? s.v ?? []).map((v, i) => (typeof v === "number" && (s.flag?.[i] ?? FLAG.ok) === FLAG.ok ? v : null));
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** When a marker is from: "8 Dec, 09:42" in the view's zone, or a day alone ("Tue 8 Dec") as that day. */
+const dated = (a: Analysis, m: Marker) => when(m.t, typeof m.t === "string" && m.t.length === 10 ? "day" : "time", a.tz);
 
 /** Your plan in words, every one yours: what a layout puts in its own cells. */
 export function planOf(a: Analysis) {
@@ -86,7 +99,6 @@ export function planOf(a: Analysis) {
     /** An invalidation in words, not a price: said, never drawn. */
     invalidation: a.levels?.find((l) => l.kind === "invalidation" && typeof l.value !== "number" && l.text),
     text: planText(a, f),
-    source: sourceOf(a, "plan"),
     f,
   };
 }
@@ -104,6 +116,115 @@ function planText(a: Analysis, f: (v: number) => string): string {
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/** The chart with the words its frame shows: its days, then what is wrong with them. The header has the symbol. */
+export function framed({ plan }: Analysis, chart: Chart): Chart {
+  const [said, days] = chart.headline!.split(`${plan!.symbol}: `);
+  const words = [days, said.replace(/ · $/, "").replace(" · ", ": ")].filter(Boolean).map((s) => cap(s.replace(/ · /g, ", ")));
+  return { ...chart, headline: words.join(". "), state_text: null };
+}
+
+/* ---- The price, and what stands beside it ---- */
+
+/** The price now, as a row of kit/Rail on the chart's own levels: /today's, or the last close on your
+ *  record (`record`, never called live) while the plan isn't among today's closest. */
+export function priceNow(a: Analysis, row: Row | null) {
+  const { id: plan_id, symbol } = a.plan!;
+  const side = a.plan!.side as Row["side"];
+  const level = (k: Level["kind"]) => a.levels!.find((l) => l.kind === k);
+  const zone = { lo: level("entry_zone")!.lo!, hi: level("entry_zone")!.hi! };
+  const chart = a.charts![0];
+  const s = priceOf(chart)!;
+  const closes = closesOf(s);
+  const i = closes.length - 1;
+  const [stale, blind] = [s.flag?.[i] === FLAG.stale, s.flag?.[i] === FLAG.blind];
+  const [last, age] = [closes[i] ?? null, i < 0 ? "never" : pointAge(a, s, i)];
+  const text = last !== null ? fmt(last, s.unit, s.precision ?? 2) : stale ? `stale ${age}` : blind ? "feed blind" : (chart.state_text ?? "no price yet");
+  const price = row?.price ?? { value: last, text, source: pointSource(a, s, i), age, ring: a.sources[s.src]?.ring ?? 1, stale, blind };
+
+  // Since the close before the price's own day: that is the last bar's, unless a live price is past it.
+  const past = row && /^\d+[smh]$/.test(price.age) && toSec(s.t?.[i] ?? 0) + 86400 <= toSec(a.as_of);
+  const was = past ? i : i - 1;
+  const move = price.value !== null && closes[was] != null ? price.value - closes[was]! : null;
+  const plus = (v: number, unit?: string, p = 2) => `${v > 0 && fmt(v, unit, p) !== fmt(0, unit, p) ? "+" : ""}${fmt(v, unit, p)}`;
+  return {
+    row: { plan_id, symbol, side, stop: level("stop")!.value!, entry: side === "SHORT" ? zone.lo : zone.hi, target: level("target")?.value ?? null, zone, price, rail: { pos: null, entry_lo: 0, entry_hi: 0 } } as RailRow,
+    record: !row && last !== null,
+    change: move === null ? null : { text: `${plus(move, s.unit, s.precision)} (${plus((move / closes[was]!) * 100, "pct")})`, day: when(s.t![was]) },
+  };
+}
+export type PriceNow = ReturnType<typeof priceNow>;
+
+/** Beside the price: its change, signed and naming the close it is from, then its source and age. */
+export function Since({ now: { row, record, change } }: { now: PriceNow }) {
+  const { source, age, ring, blind } = row.price;
+  return (
+    <div className="since">
+      {change && (
+        <p>
+          <b className={`move ${toneOf(change.text)}`}>{change.text}</b> since {change.day}’s close
+        </p>
+      )}
+      <p className="src meta">
+        <Ring fill={ring} blind={blind} /> {source} <span className="age">{age}</span>
+        {record && <span className="age">Last on your record, not live</span>}
+      </p>
+    </div>
+  );
+}
+
+/** "2 of 3 rules pass", from the core's "rule check, rules 2/3". */
+const verdictOf = (m: Marker) => cap(m.label.replace("rule check, ", "").replace(/^rules (\d+)\/(\d+)$/, "$1 of $2 rules pass"));
+/** The rule checks on record, the oldest first. */
+const checksOf = (a: Analysis) => (a.charts?.[0]?.markers ?? []).filter((m) => m.kind === "journal" && m.label.startsWith("rule check"));
+/** What a check found: how many rules passed, and which failed (its reasons change by the day). */
+const foundOf = (m?: Marker) => m && [m.label, ...(m.failed ?? []).map((rule) => rule.split(" · ")[0])].join();
+/** One runs every morning: those that found what the one before them did, but for the latest. */
+const routineOf = (a: Analysis) => new Set(checksOf(a).filter((m, i, all) => foundOf(m) === foundOf(all[i - 1]) && i < all.length - 1));
+
+/** The plan at a glance, a figure each: the gate that blocks it or its latest rule check, what you
+ *  overrode, and its last day. A figure with a record opens it. With `now`, also what a layout may
+ *  say elsewhere: the price's distance, the stage and when you wrote it. */
+export function Figures({ a, gate, now }: { a: Analysis; gate?: Need; now?: PriceNow }) {
+  const [check] = checksOf(a).slice(-1);
+  const [override] = (a.charts?.[0]?.markers ?? []).filter((m) => m.kind === "override").slice(-1);
+  const from = (o: Pick<Marker, "src" | "asof">) => ({ src: pointSource(a, o), age: pointAge(a, o) });
+  const mine = { src: now ? "your plan" : a.sources.plan.label.replace(` ${a.plan!.id}`, ""), age: a.sources.plan.age ?? "" };
+  const { written, edited } = planOf(a);
+  const { distance, detail } = now ? read(now.row) : {};
+  const figures: { word: string; value: string; src: string; age: string; of?: Marker }[] = [
+    ...(now ? [{ word: "Distance", value: [distance, detail].filter(Boolean).join(", "), src: now.row.price.source, age: now.row.price.age }] : []),
+    ...(now && a.plan!.stage ? [{ word: "Stage", value: cap(a.plan!.stage), ...mine }] : []),
+    gate
+      ? { word: "Blocked", value: gate.gate!, src: gate.source, age: gate.age }
+      : { word: "Latest rule check", value: check ? verdictOf(check) : "None yet", ...(check ? from(check) : { src: "your journal", age: "" }), of: check },
+    ...(override ? [{ word: "Override", value: cap(override.label.replace("override, ", "")), ...from(override), of: override }] : []),
+    ...(now ? [{ word: "Written by you", value: [written.split(",")[0], edited].filter(Boolean).join(", "), ...mine }] : []),
+    ...(a.plan!.expires ? [{ word: "Expires", value: when(a.plan!.expires), ...mine }] : []),
+  ];
+  return (
+    <dl className="figures">
+      {figures.map(({ word, value, src, age, of }) => (
+        <div key={word}>
+          <dt>{word}</dt>
+          <dd className={word === "Blocked" ? "blocked" : undefined}>
+            {word === "Blocked" && <Icon name="circle-x" />}
+            {of ? (
+              <Button className="kit-link" aria-label={`${value}, opens its record in the inspector`} onPress={() => openMarker(a, of)}>
+                {value}
+              </Button>
+            ) : (
+              value
+            )}
+          </dd>
+          <dd className="src meta">
+            {src} <span className="age">{age}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 /* ---- The price chart ---- */
@@ -137,14 +258,6 @@ function sourceRows(a: Analysis, o: { src: string; srcs?: string[] | null; asof?
   ];
 }
 
-const WORD: Record<Level["kind"], string> = { entry_zone: "entry", stop: "stop", target: "target", invalidation: "invalid" };
-
-/** A level or the last price beside the plot: `y` is its true place, `h` its height, in px. */
-export type Label = { y: number; h: number; text: string; word: string; src: string; age: string; breached?: boolean; blank?: boolean; sub?: string };
-
-/** The px a label takes, in 11 px text. */
-export const labelWidth = (l: Label) => Math.max(textWidth(l.text, true) + textWidth(` ${l.breached ? "✕ " : ""}${l.word}`), textWidth(l.sub ?? ""));
-
 /**
  * The price chart as numbers: one price scale for its line, your levels, the rail and their
  * labels, one time scale for the plot and the markers under it, and the zoom. `height` is the
@@ -158,7 +271,7 @@ export function usePlanChart(a: Analysis, chart: Chart, row: Row | null, height:
   const levels = a.levels ?? [];
   const live = row && row.price.value !== null && !row.price.stale && !row.price.blind ? row.price.value : null;
   const xs = (s.t ?? []).map(toSec);
-  const closes = (s.c ?? s.v ?? []).map((v, i) => (typeof v === "number" && (s.flag?.[i] ?? FLAG.ok) === FLAG.ok ? v : null));
+  const closes = closesOf(s);
   const lastBar = xs[xs.length - 1];
   const end = plan.expires ? toSec(plan.expires) : lastBar;
   const full = spanOf(chart, xs, undefined, end);
@@ -173,35 +286,20 @@ export function usePlanChart(a: Analysis, chart: Chart, row: Row | null, height:
     const pad = (mx - mn || 1) * 0.07;
     return [mn - pad, mx + pad];
   }, [a, row?.price.value]);
-  const plot = height - PAD.top - PAD.bottom;
+  const plot = height - 2 * PAD.top; // as TimeChart pads a chart with no labels under it
   const y = (v: number) => ((domain[1] - v) / (domain[1] - domain[0])) * plot;
   const f = (v: number) => fmt(v, s.unit, s.precision ?? 2);
+  const count = Math.max(2, Math.floor(plot / 100));
+  const whole = Math.max(0, Math.ceil(-Math.log10(tickStep(...domain, count)))); // the decimals a round price takes
 
   const zone = levels.find((l) => l.kind === "entry_zone" && l.lo != null && l.hi != null);
   const lines = levels.filter((l) => l.kind !== "entry_zone" && typeof l.value === "number");
-  const labels: Label[] = [
-    ...lines.map((l) => ({ y: y(l.value!), h: LINE, text: f(l.value!), word: l.breached ? "stop breached" : WORD[l.kind], src: pointSource(a, l), age: pointAge(a, l), breached: l.breached })),
-    ...(zone ? [{ y: (y(zone.lo!) + y(zone.hi!)) / 2, h: LINE, text: `${f(zone.lo!)}–${f(zone.hi!)}`, word: "entry", src: pointSource(a, zone), age: pointAge(a, zone) }] : []),
-    ...(row
-      ? [
-          {
-            y: live !== null ? y(live) : plot / 2,
-            h: live === null || a.rail?.distance ? 2 * LINE : LINE, // its sub line
-            text: live !== null ? row.price.text : row.price.blind ? "— feed blind" : row.price.text,
-            word: live !== null ? "last" : "",
-            src: row.price.source,
-            age: row.price.age,
-            blank: live === null,
-            sub: live === null ? "distance not shown" : a.rail?.distance ? `${a.rail.distance} from your entry zone` : undefined,
-          },
-        ]
-      : []),
-  ];
-
   return {
-    a, chart, plan, box, width, height, domain, y, f, live, zone, lines, labels, xs, closes, full, lo, hi, end, lastBar,
+    a, chart, plan, box, width, height, domain, y, f, zone, lines, xs, closes, full, lo, hi, end, lastBar,
     /** The plot area's height, in px. */
     plot,
+    /** Round prices up the axis, in as few figures as they take: "62,000". */
+    ticks: ticks(...domain, count).map((v) => ({ y: y(v), text: fmt(v, s.unit, whole) })),
     /** A time as a percentage of the plot's width. */
     x: (t: number) => ((t - lo) / (hi - lo || 1)) * 100,
     /** Where nothing is drawn yet: after now and after the last bar, where any live tail ends. */
@@ -216,41 +314,104 @@ export function usePlanChart(a: Analysis, chart: Chart, row: Row | null, height:
 }
 export type PlanChart = ReturnType<typeof usePlanChart>;
 
-/** Over the plot: your entry zone and levels, when the plan was written and expires, and the days
- *  ahead. Their words sit above the plot, where no level or marker line runs, and may use the
- *  `right` px beside it. */
-export function Marks({ c, right }: { c: PlanChart; right: number }) {
-  const px = (t: number) => (c.x(t) / 100) * c.width;
-  // "plan written" ends at its line, the others start at theirs.
-  const written = toSec(c.plan.written);
-  const words = inRows(
-    [
-      { text: "plan written", x: written, left: px(written) - textWidth("plan written") },
-      ...(c.plan.expires ? [{ text: "expires", x: c.end, left: px(c.end) }] : []),
-      ...(c.ahead < c.hi ? [{ text: "Ahead · nothing drawn", x: Math.max(c.lo, c.ahead), left: px(Math.max(c.lo, c.ahead)) }] : []),
-    ].filter((w) => w.x >= c.lo && w.x <= c.hi),
-    [0, c.width + right],
-  );
-  const word = (w: (typeof words)[number]) => (
-    <span className="meta" style={{ left: w.left - px(w.x), bottom: `calc(100% + ${LINE / 2 + w.row * LINE}px)` }}>
-      {w.text}
-    </span>
-  );
+/** The window's height, kept up to date: a plan's chart takes its share of it. */
+export function useWindowHeight(): number {
+  const [height, set] = useState(innerHeight);
+  useEffect(() => {
+    const read = () => set(innerHeight);
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, []);
+  return height;
+}
+
+/** The plot itself, for a layout to put under the price line: the days ahead, the round prices (none
+ *  beside a level's own line), your entry zone and your levels. Their figures are LevelNotes'. */
+export function Grid({ c }: { c: PlanChart }) {
+  const taken = [...c.lines.map((l) => l.value!), ...(c.zone ? [c.zone.lo!, c.zone.hi!] : [])].map(c.y);
   return (
-    <div className="plan-marks" aria-hidden="true">
-      {words.filter((w) => w.text.startsWith("Ahead")).map((w) => (
-        <div key={w.text} className="plan-ahead" style={{ left: `${c.x(w.x)}%` }} data-from={c.ahead}>
-          {word(w)}
-        </div>
-      ))}
+    <div className="plan-grid" aria-hidden="true">
+      {c.ahead < c.hi && <div className="plan-ahead" style={{ left: `${Math.max(0, c.x(c.ahead))}%` }} data-from={c.ahead} />}
+      {c.ticks
+        .filter(({ y }) => taken.every((t) => Math.abs(t - y) >= 10))
+        .map(({ y, text }) => (
+          <p key={text} style={{ top: y }}>
+            <span>{text}</span>
+          </p>
+        ))}
       <Zone c={c} />
       {c.lines.map((l) => (
         <div key={l.kind} className={`plan-lv ${l.kind}${l.breached ? " breached" : ""}`} style={{ top: c.y(l.value!) }} />
       ))}
-      {words.filter((w) => !w.text.startsWith("Ahead")).map((w) => (
-        <div key={w.text} className="plan-rule" style={{ left: `${c.x(w.x)}%` }}>
-          {word(w)}
-        </div>
+    </div>
+  );
+}
+
+/** The px text takes at `size` px: --body is 14 at most. */
+export const wide = (text: string, size = 14, bold = false) => Math.ceil((textWidth(text, bold) * size) / 11);
+
+/** The days to say under the plot: your plan's last, the first in view, then each month's, or every
+ *  few days once zoomed in. One that would touch another before it here is left out. */
+export function daysOf(c: PlanChart): { t: number; x: number; left: number; text: string }[] {
+  const px = (t: number) => (c.x(t) / 100) * c.width;
+  const DAY = 86400;
+  const from = Math.ceil(c.lo / DAY) * DAY;
+  const days = Array.from({ length: Math.max(1, Math.floor((c.hi - from) / DAY) + 1) }, (_, i) => from + i * DAY);
+  const months = days.filter((t) => new Date(t * 1000).getUTCDate() === 1);
+  const [text, mid] = [(t: number) => when(t).split(" ").slice(1).join(" "), (t: number) => ({ t, x: px(t), half: true })]; // "4 Aug"
+  const want = [
+    ...(c.plan.expires && c.end <= c.hi && c.end >= c.lo ? [{ t: c.end, x: px(c.end), text: `${text(c.end)}, expires`, half: false }] : []),
+    { t: days[0], x: px(days[0]), text: text(days[0]), half: false },
+    ...(months.length > 1 ? months.map((t) => ({ ...mid(t), text: text(t).split(" ")[1] })) : days.filter((_, i) => i % Math.ceil(days.length / 6) === 0).map((t) => ({ ...mid(t), text: text(t) }))),
+  ];
+  const out: { t: number; x: number; left: number; text: string; w: number }[] = [];
+  for (const { t, x, text, half } of want) {
+    const w = wide(text);
+    const left = half ? x - w / 2 : x;
+    if (out.every((o) => left + w + 8 <= o.left || o.left + o.w + 8 <= left)) out.push({ t, x, left, text, w });
+  }
+  return out;
+}
+
+/** A level or the price in two parts, its figure then whose it is, `h` px tall: `at` is its true place on
+ *  the axis (null when the price has none), `y` where it goes so that none touches another. */
+export type Note = { key: string; at: number | null; y: number; h: number; text: string; word: string; src: string; age: string; critical?: boolean };
+
+export function notesOf(c: PlanChart, now: PriceNow): Note[] {
+  const { a, y, f, lines, zone, plot } = c;
+  const { price } = now.row;
+  const r = read(now.row);
+  const one = r.far === r.entry;
+  const mine = (l: Level) => ({ src: pointSource(a, l), age: pointAge(a, l) });
+  const notes: Omit<Note, "y">[] = [
+    ...lines.map((l) => ({ key: l.kind, at: y(l.value!), h: 44, text: f(l.value!), word: l.breached ? "✕ Your stop, breached" : `Your ${l.kind}`, ...mine(l), critical: l.breached })),
+    ...(zone ? [{ key: "entry", at: (y(zone.lo!) + y(zone.hi!)) / 2, h: 44, text: one ? f(zone.lo!) : `${f(zone.lo!)} to ${f(zone.hi!)}`, word: one ? "Your entry" : "Your entry zone", ...mine(zone) }] : []),
+    {
+      key: r.v === null ? "none" : "last",
+      at: r.v === null ? null : y(r.v),
+      h: 48,
+      text: r.where === "out" ? `${r.distance} ${r.v! > r.edge ? "above" : "below"} ${one ? "entry" : "zone"}` : r.where === "in" || r.v === null ? r.distance : `${r.distance} past ${r.where}`,
+      word: r.v === null ? `Distance to your ${one ? "entry" : "zone"}` : `${r.price}, last ${now.record ? "close" : "price"}`,
+      src: price.source,
+      age: price.age,
+      critical: r.where === "stop",
+    },
+  ];
+  return stack(notes.map((n) => ({ ...n, y: n.at ?? plot / 2 })), plot);
+}
+
+/** The notes, `left` px right of the plot, each with a lead from its true place. */
+export function LevelNotes({ notes, left }: { notes: Note[]; left: number }) {
+  return (
+    <div className="plan-labels" style={{ left: `calc(100% + ${left}px)` }}>
+      <svg className="leads" aria-hidden="true">
+        {notes.map((n) => n.at !== null && <path key={n.key} d={`M0 ${n.at}L8 ${n.y}`} />)}
+      </svg>
+      {notes.map((n) => (
+        <p key={n.key} className={`${n.key}${n.critical ? " critical" : ""}`} style={{ top: n.y }}>
+          <Value text={n.text} src={n.src} age={n.age} className="strong" />
+          <span className="word">{n.word}</span>
+        </p>
       ))}
     </div>
   );
@@ -258,189 +419,247 @@ export function Marks({ c, right }: { c: PlanChart; right: number }) {
 
 const Zone = ({ c: { zone, y } }: { c: PlanChart }) => (zone ? <div className="plan-zone" style={{ top: y(zone.hi!), height: y(zone.lo!) - y(zone.hi!) }} /> : null);
 
-/** Stop to target on the chart's own price scale, `left` px right of the plot, with the live price. */
-export function ScaleRail({ c, left }: { c: PlanChart; left: number }) {
-  const { a, y, f, live, zone, lines } = c;
-  const [stop, target] = (["stop", "target"] as const).map((k) => lines.find((l) => l.kind === k));
-  const where = live === null || !zone ? null : live < zone.lo! ? "below" : live > zone.hi! ? "above" : "inside";
-  const name = [
-    where && a.rail?.distance ? `${a.rail.distance} ${where} your entry zone` : "distance not shown",
-    stop && `stop ${f(stop.value!)}${stop.breached ? ", breached" : ""}`,
-    target && `target ${f(target.value!)}`,
-  ]
-    .filter(Boolean)
-    .join(", ");
-  return (
-    <div className="plan-rail" role="img" aria-label={name} style={{ left: `calc(100% + ${left}px)` }}>
-      {target && stop && <div className="track" style={{ top: Math.min(y(target.value!), y(stop.value!)), height: Math.abs(y(stop.value!) - y(target.value!)) }} />}
-      {lines.map((l) => (
-        <div key={l.kind} className={`cap ${l.kind}${l.breached ? " breached" : ""}`} style={{ top: y(l.value!) }} />
-      ))}
-      <Zone c={c} />
-      {live !== null && <div className="dot" style={{ top: y(live) }} />}
-    </div>
-  );
-}
-
-/** Your levels and the last price in figures, `left` px right of the plot. A layout stacks them
- *  first (kit/labels' stack), so none touches another. */
-export function LevelLabels({ labels, left, width }: { labels: Label[]; left: number; width: number }) {
-  return (
-    <div className="plan-labels" style={{ left: `calc(100% + ${left}px)`, width }}>
-      {labels.map((l) => (
-        <p key={l.word + l.text} className={l.breached ? "critical" : l.word === "last" ? "last" : undefined} style={{ top: l.y }}>
-          {l.blank ? <span className="blank">{l.text}</span> : <Value text={l.text} src={l.src} age={l.age} className="strong" />}{" "}
-          {l.breached && <span aria-hidden="true">✕ </span>}
-          {l.word}
-          {l.sub && <span className="meta sub">{l.sub}</span>}
-        </p>
-      ))}
-    </div>
-  );
-}
-
 /* ---- The markers ---- */
 
 /** A marker's record in the inspector: what the view knows at once, then GET /record. */
 const openMarker = (a: Analysis, m: Marker) =>
-  inspector.show({ title: m.label, ref: m.ref, rows: [["When", when(m.t, "time", a.tz)], ["Kind", m.kind], ...sourceRows(a, m)] });
+  inspector.show({ title: m.label, ref: m.ref, rows: [["When", dated(a, m)], ["Kind", m.kind], ...sourceRows(a, m)] });
 
-/** One marker opens its record; several zoom the chart to them (a little either side) and list them in the inspector. */
-export function openMarkers({ a, full }: PlanChart, ms: Marker[]) {
-  if (ms.length === 1) return openMarker(a, ms[0]);
+/** The range that shows several markers and a little either side, or null when the chart is already that close. */
+function closer({ full, lo, hi }: PlanChart, ms: Marker[]): [number, number] | null {
   const ts = ms.map((m) => toSec(m.t));
-  const pad = Math.max(3 * 86400, (Math.max(...ts) - Math.min(...ts)) / 2);
-  selection.set({ range: [Math.max(full[0], Math.min(...ts) - pad), Math.min(full[1], Math.max(...ts) + pad)] });
-  inspector.show({ title: `${ms.length} markers`, rows: ms.map((m) => [when(m.t, "time", a.tz), `${m.label} · ${pointSource(a, m)} · ${pointAge(a, m)}`]) });
+  const [from, to] = [Math.min(...ts), Math.max(...ts)];
+  const pad = Math.max(3 * 86400, (to - from) / 2);
+  const range: [number, number] = [Math.max(full[0], from - pad), Math.min(full[1], to + pad)];
+  return range[1] - range[0] < 0.9 * (hi - lo) ? range : null;
+}
+
+/** One marker opens its record; several zoom the chart to them, as far as it goes, and are listed in the inspector to open. */
+function openMarkers(c: PlanChart, ms: Marker[]) {
+  const { a } = c;
+  if (ms.length === 1) return openMarker(a, ms[0]);
+  const range = closer(c, ms);
+  if (range) selection.set({ range });
+  inspector.show({ title: `${ms.length} markers`, rows: [], links: ms.map((m) => ({ at: dated(a, m), text: cap(m.label.replace(" · ", ", ")), open: () => openMarker(a, m) })) });
 }
 
 /** The accessible name of the button that opens them. */
-export function sayMarkers({ a, chart }: PlanChart, ms: Marker[]): string {
-  const at = (m: Marker) => `${m.label}, ${when(m.t, chart.x?.kind, a.tz)}`;
+function sayMarkers(c: PlanChart, ms: Marker[]): string {
+  const { a } = c;
+  const at = (m: Marker) => `${m.label}, ${dated(a, m)}`;
   return ms.length > 1
-    ? `${ms.length} markers, ${ms.map(at).join("; ")}. Zooms to them and lists them in the inspector.`
+    ? `${ms.length} markers, ${ms.map(at).join("; ")}. ${closer(c, ms) ? "Zooms to them and lists" : "Lists"} them in the inspector.`
     : `${at(ms[0])}, ${pointSource(a, ms[0])}, ${pointAge(a, ms[0])} old. Opens its record in the inspector.`;
 }
 
-const pillWidth = (label: string) => label.length * 6.2 + 18; // 11 px text, 7 px padding a side
+/** What a marker is, in a word or two: its lane, its place and its record say the rest. */
+const nounOf = (m: Marker) => (m.kind === "filing" ? m.label.split(" item")[0] : m.label.startsWith("plan edited") ? "edit" : m.label.split(/ · |, /)[0]);
 
-/** Markers as neutral pills under the plot, never on the price; a pill opens its record. Each
- *  sits at its time, or in the next of three rows, or nudged by at most its own width; the
- *  markers of a cluster that still don't fit are one count pill at their time, which zooms to
- *  them and lists them in the inspector. A lead line runs from each pill to its time, behind
- *  any pill in between: the leads come first, and a pill is opaque. */
-export function Pills({ c, right }: { c: PlanChart; right: number }) {
-  const { chart, lo, hi, width } = c;
-  const marks = (chart.markers ?? [])
-    .map((m) => ({ m, x: toSec(m.t), at: (c.x(toSec(m.t)) / 100) * width, w: pillWidth(m.label) }))
-    .filter(({ x }) => x >= lo && x <= hi)
-    .sort((p, q) => p.x - q.x);
-  // Clusters: markers whose pills would overlap at their own times.
-  const clusters: (typeof marks)[] = [];
-  marks.forEach((k, i) => {
-    const prev = marks[i - 1];
-    if (prev && k.at - prev.at < (prev.w + k.w) / 2 + 3) clusters[clusters.length - 1].push(k);
-    else clusters.push([k]);
+/** "Edit, 2 rule checks, override", or for one that is still to come, "Earnings 8 Dec". */
+function wordsOf(ms: Marker[], ahead: boolean): string {
+  const nouns = ms.map(nounOf);
+  const all = [...new Set(nouns)].map((n) => [n, nouns.filter((x) => x === n).length] as const);
+  return cap(all.map(([n, k]) => (k > 1 ? `${k} ${n}s` : n)).join(", ")) + (ahead && ms.length === 1 ? ` ${when(ms[0].t).split(" ").slice(1).join(" ")}` : "");
+}
+
+type Spot = { ms: Marker[]; at: number };
+const SPOT = 24; // px across a mark, the least a pointer needs
+
+/** Marks on one lane, none on another: two that would touch move apart by at most half a mark each,
+ *  and any other crowd is one count in its middle. The closest join first, only while they touch, so
+ *  a long run of marks is several counts along the lane, never one for all of it. */
+function gather(marks: Spot[]): Spot[] {
+  const crowds = marks.map((m) => [m]);
+  const mid = (c: Spot[]) => (c[0].at + c[c.length - 1].at) / 2;
+  for (;;) {
+    const gaps = crowds.slice(1).map((c, i) => mid(c) - mid(crowds[i]));
+    const least = Math.min(...gaps);
+    if (!(least < SPOT)) break;
+    const i = gaps.indexOf(least);
+    crowds.splice(i, 2, [...crowds[i], ...crowds[i + 1]]);
+  }
+  return crowds.flatMap((crowd, i) => {
+    const [p, q] = [crowd[0], crowd[crowd.length - 1]];
+    if (crowd.length === 1) return crowd;
+    const [before, after] = [crowds[i - 1], crowds[i + 1]];
+    const room = (!before || p.at - before[before.length - 1].at >= 2 * SPOT) && (!after || after[0].at - q.at >= 2 * SPOT);
+    const by = (SPOT - (q.at - p.at)) / 2;
+    if (crowd.length === 2 && room) return [{ ...p, at: p.at - by }, { ...q, at: q.at + by }];
+    return [{ ms: crowd.flatMap((m) => m.ms), at: (p.at + q.at) / 2 }];
   });
-  type Placed = { ms: Marker[]; x: number; at: number; left: number; row: number; label: string };
-  const ends = [-Infinity, -Infinity, -Infinity]; // each row's right edge, px
-  const fit = (at: number, w: number, force = false) => {
-    const want = Math.min(Math.max(at, w / 2), width - w / 2);
-    let row = ends.findIndex((end) => want - w / 2 >= end + 3);
-    let left = want;
-    if (row < 0) {
-      row = ends.indexOf(Math.min(...ends));
-      left = ends[row] + 3 + w / 2;
-      if (!force && (left - at > w || left + w / 2 > width)) return null;
-    }
-    ends[row] = left + w / 2;
-    return { left, row };
+}
+
+/** The markers on two lanes of the chart's own time axis: what the market did, and what you did. A mark
+ *  opens its record; a count zooms the chart to its markers and lists them. Its words stand beside it
+ *  when there is room, right first, and may use the `right` px past the plot. A morning's rule check
+ *  that changed nothing is a dot, so it never crowds out what you did: RuleChecks has its record. */
+export function Lanes({ c, right }: { c: PlanChart; right: number }) {
+  const { a, chart, lo, hi, width, box } = c;
+  const routine = routineOf(a);
+  const px = (m: Marker) => (c.x(toSec(m.t)) / 100) * width;
+  const seen = (chart.markers ?? []).filter((m) => toSec(m.t) >= lo && toSec(m.t) <= hi);
+  const lane = (mine: boolean) => {
+    const spots = gather(
+      seen
+        .filter((m) => (m.src === "journal") === mine && !routine.has(m))
+        .map((m) => ({ ms: [m], at: px(m) }))
+        .sort((p, q) => p.at - q.at),
+    );
+    let free = 0; // where the words before end
+    return spots.map(({ ms, at }, i) => {
+      const ahead = ms.every((m) => toSec(m.t) > toSec(a.as_of));
+      const text = wordsOf(ms, ahead);
+      const w = wide(text);
+      const [start, end] = [at - 16 - w, at + 16 + w];
+      const side = end <= (spots[i + 1]?.at ?? width + right + 12) - 12 ? "after" : start >= free ? "before" : null;
+      free = side === "after" ? end + 8 : at + 12;
+      return { ms, at, ahead, text, left: side && (side === "after" ? at + 16 : start) };
+    });
   };
-  // Per cluster: as many pills as fit in order, the rest one count pill; fewer singles if
-  // the count pill doesn't fit either.
-  const placed: Placed[] = clusters.flatMap((group) => {
-    const saved = [...ends];
-    for (let k = group.length; k >= 0; k--) {
-      ends.splice(0, 3, ...saved);
-      const out: Placed[] = [];
-      for (const m of group.slice(0, k)) {
-        const p = fit(m.at, m.w);
-        if (!p) break;
-        out.push({ ms: [m.m], x: m.x, at: m.at, label: m.m.label, ...p });
-      }
-      if (out.length < k) continue;
-      const rest = group.slice(k);
-      if (!rest.length) return out;
-      const label = `${rest.length} markers`;
-      const at = (rest[0].at + rest[rest.length - 1].at) / 2;
-      const p = fit(at, pillWidth(label), k === 0);
-      if (p) return [...out, { ms: rest.map((m) => m.m), x: (rest[0].x + rest[rest.length - 1].x) / 2, at, label, ...p }];
-    }
-    return [];
-  });
-  const rows = Math.max(1, ...placed.map((p) => p.row + 1));
-  const key = (ms: Marker[]) => ms.map((m) => `${m.ref}${m.t}`).join();
   return (
-    <div ref={c.box} className="plan-pills" style={{ marginRight: right, height: 8 + 24 * rows }}>
-      {placed.map(({ ms, at, row }) => (
-        <span key={key(ms)} className="lead" style={{ left: at, height: 4 + row * 24 }} />
-      ))}
-      {placed.map(({ ms, x, at, left, row, label }) => (
-        <Button
-          key={key(ms)}
-          className={`pill${x > c.lastBar ? " ahead" : ""}${ms.length > 1 ? " count" : ""}`}
-          style={{ left, top: 4 + row * 24 }}
-          data-at={at}
-          aria-label={sayMarkers(c, ms)}
-          onPress={() => openMarkers(c, ms)}
-        >
-          {label}
-        </Button>
+    <div className="plan-lanes" ref={box} style={{ marginRight: right }}>
+      {["Market", "You"].map((name) => (
+        <div key={name} className="lane" role="group" aria-label={name}>
+          <span className="name" aria-hidden="true">
+            {name}
+          </span>
+          {name === "You" && seen.filter((m) => routine.has(m)).map((m) => <span key={m.ref} className="dot" aria-hidden="true" style={{ left: px(m) }} />)}
+          {lane(name === "You").map(({ ms, at, ahead, text, left }) => (
+            <Fragment key={ms.map((m) => `${m.ref}${m.t}`).join()}>
+              {left !== null && (
+                <span className="word" aria-hidden="true" style={{ left }}>
+                  {text}
+                </span>
+              )}
+              <Button className={`mark${ahead ? " ahead" : ""}${ms.length > 1 ? " count" : ""}`} style={{ left: at }} aria-label={sayMarkers(c, ms)} onPress={() => openMarkers(c, ms)}>
+                <i title={left === null ? text : undefined}>{ms.length > 1 && ms.length}</i>
+              </Button>
+            </Fragment>
+          ))}
+        </div>
       ))}
     </div>
   );
 }
 
 /** With no price to draw them on, the markers as a plain list, each opening its record. */
-export function MarkerList({ a, markers }: { a: Analysis; markers: Marker[] }) {
-  return (
-    <ul>
-      {markers.map((m) => (
-        <li key={`${m.ref}${m.t}`} className="row" data-item tabIndex={-1}>
-          <Button className="kit-link" onPress={() => openMarker(a, m)} aria-label={`${m.label}, opens its record in the inspector`}>
-            {m.label}
-          </Button>
-          <From a={a} m={m} />
-        </li>
-      ))}
-    </ul>
+export function OnRecord({ a }: { a: Analysis }) {
+  const markers = a.charts?.[0]?.markers;
+  return !markers?.length ? null : (
+    <section>
+      <h2 className="section-title">
+        On your record <span className="sub">No price to draw them on yet.</span>
+      </h2>
+      <ul>
+        {markers.map((m) => (
+          <li key={`${m.ref}${m.t}`} className="row" data-item tabIndex={-1}>
+            <span className="time">{dated(a, m)}</span>
+            <Button className="kit-link text" onPress={() => openMarker(a, m)} aria-label={`${m.label}, opens its record in the inspector`}>
+              {cap(m.label.replace(" · ", ", "))}
+            </Button>
+            <From a={a} m={m} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
-/** When a marker was, its source, age and record. */
+/** A marker's source and age; its record's id is read aloud, and seen while Option is held. */
 const From = ({ a, m }: { a: Analysis; m: Marker }) => (
-  <span className="meta">
-    <Facts of={[when(m.t, "time", a.tz), pointSource(a, m), pointAge(a, m), m.ref]} />
+  <span className="src meta">
+    <span>{pointSource(a, m)}</span> <span className="age">{pointAge(a, m)}</span>
+    {m.ref && <span className="rec"> {m.ref}</span>}
   </span>
 );
 
 /* ---- Under the chart ---- */
 
-/** The rule checks on record; J and K stop on each, which shows it in the inspector. */
-export function RuleChecks({ a }: { a: Analysis }) {
-  const checks = (a.charts?.[0]?.markers ?? []).filter((m) => m.kind === "journal" && m.label.startsWith("rule check"));
-  if (!checks.length) return <p className="kit-blank">No rule check on record for this plan yet.</p>;
+/** The rule checks on record, the latest first, each with the rules it failed; J and K stop on each,
+ *  which shows it in the inspector. The latest three and those whose result changed, until you ask for all. */
+function RuleChecks({ a }: { a: Analysis }) {
+  const [all, setAll] = useState(false);
+  const checks = checksOf(a).reverse();
+  const routine = routineOf(a);
+  const shown = checks.filter((m, i) => all || i < 3 || !routine.has(m));
+  if (!checks.length) return <p className="kit-blank">None on record yet. One runs at 08:30 New York, and when you change the plan.</p>;
   return (
-    <ul>
-      {checks.map((m) => (
-        <li key={m.ref} className="row" data-item tabIndex={-1} data-ref={m.ref} data-title={m.label}>
-          <span className="text">{m.label}</span>
-          <From a={a} m={m} />
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul>
+        {shown.map((m) => (
+          <li key={m.ref} className="row" data-item tabIndex={-1} data-ref={m.ref} data-title={m.label}>
+            <span className="time">{dated(a, m)}</span>
+            <span className="text">
+              {verdictOf(m)}
+              {m.failed?.map((rule) => {
+                const [gate, ...why] = rule.split(" · ");
+                return <span key={gate}>{`${cap(gate)}: ${why.join(", ")}`}</span>;
+              })}
+            </span>
+            <From a={a} m={m} />
+          </li>
+        ))}
+      </ul>
+      {(all || shown.length < checks.length) && (
+        <Button className="kit-link" aria-expanded={all} onPress={() => setAll(!all)}>
+          {all ? "Show fewer" : `Show all ${checks.length}, the rest changed nothing`}
+        </Button>
+      )}
+    </>
   );
 }
+
+/** What code judged: the rule checks, and the trigger of a plan that has one. */
+export const Judged = ({ a }: { a: Analysis }) => (
+  <>
+    <section>
+      <h2 className="section-title">Rule checks</h2>
+      <RuleChecks a={a} />
+    </section>
+    {a.desk && (
+      <section className="plan-desk">
+        <h2 className="section-title">
+          Trigger {a.desk.trigger && <span className="sub">{a.desk.trigger.setup} rule, judged by code</span>}
+        </h2>
+        <TriggerState desk={a.desk} f={planOf(a).f} />
+      </section>
+    )}
+  </>
+);
+
+/** Your own words: the plan as text to copy, when you wrote it and until when it stands, and your thesis. */
+export function Words({ a }: { a: Analysis }) {
+  const { plan, text, written, edited, expires } = planOf(a);
+  const yours = (
+    <p className="src meta">
+      {a.sources.plan.label} <span className="age">{a.sources.plan.age}</span>
+    </p>
+  );
+  return (
+    <>
+      <section>
+        <h2 className="section-title">Plan text, not an order</h2>
+        <pre className="plantext">{text}</pre>
+        <p>
+          Written by you {written}
+          {edited && `, ${edited}`}.{expires && ` Expires ${expires}, then scored as “not taken”.`}
+        </p>
+        {yours}
+      </section>
+      {plan.thesis && (
+        <section>
+          <h2 className="section-title">Your thesis</h2>
+          <p className="thesis">{plan.thesis}</p>
+          {yours}
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Why there is no line to draw, and when there will be. */
+export const noLine = (chart: Chart, symbol: string) =>
+  chart.state_text === "no price source" ? `The line needs a price source that has ${symbol}: Health lists yours.` : "The line starts with the first day on your tape.";
 
 /** The trigger's state in words: colour never carries it alone. */
 function triggerText(t: NonNullable<Desk["trigger"]>, f: (v: number) => string): string {
@@ -449,7 +668,7 @@ function triggerText(t: NonNullable<Desk["trigger"]>, f: (v: number) => string):
 }
 
 /** Your trigger as code judged it at the bar's close, and once it fired, the ticket: plain text you copy, sent nowhere. */
-export function TriggerState({ desk, f }: { desk: Desk; f: (v: number) => string }) {
+function TriggerState({ desk, f }: { desk: Desk; f: (v: number) => string }) {
   const t = desk.trigger;
   return (
     <>
@@ -617,7 +836,8 @@ export function TimeMachine({ id, asOf }: { id: string; asOf: string }) {
           <ChartFrame
             analysis={a!}
             chart={fan}
-            aside={`${fmt(tm.replays ?? 0, "count", 0)} replays · ${fmt(fan.n, "count", 0)} paths drawn`}
+            explain={false}
+            aside={`${fmt(tm.replays ?? 0, "count", 0)} replays, ${fmt(fan.n, "count", 0)} paths drawn`}
             caption={
               <span>
                 <Facts of={[`entry ${f(tm.entry!)} at ${clock(tm.at!, a!.tz)}`, `stop ${f(tm.stop!)}`, `target ${f(tm.target!)}`]} />
@@ -627,9 +847,14 @@ export function TimeMachine({ id, asOf }: { id: string; asOf: string }) {
             <Fan a={a!} chart={fan} stop={tm.stop!} target={tm.target!} />
           </ChartFrame>
           {!!tm.notes?.length && <p className="meta">{tm.notes.join(" ")}</p>}
-          <p className="tm-shares">
-            <Facts of={[`Target first ${pct(tm.p_target!)}`, `Stop first ${pct(tm.p_stop!)}`, `Neither by ${clock(tm.until!, a!.tz)} ${pct(tm.p_neither!)}`]} />
-          </p>
+          <dl className="tm-shares">
+            {([["Target first", tm.p_target!], ["Stop first", tm.p_stop!], [`Neither by ${clock(tm.until!, a!.tz)}`, tm.p_neither!]] as const).map(([word, p]) => (
+              <div key={word}>
+                <dt>{word}</dt>
+                <dd>{pct(p)}</dd>
+              </div>
+            ))}
+          </dl>
           {h && (
             <p className="tm-shares">
               {h.triggered ? (

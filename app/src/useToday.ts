@@ -35,6 +35,8 @@ export type TodayModel = {
     age: string;
     row: string;
     ack: boolean;
+    /** A gate row only: every gate the plan's rule check failed, the text's first. */
+    failed?: string[];
     sheet?: EodSheetModel;
     /** P1 and P2 alerts only: your rating so far, null when unrated. Absent: not rateable. */
     rating?: Rating | null;

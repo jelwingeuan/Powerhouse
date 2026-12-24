@@ -50,7 +50,7 @@ test("a click between places runs a view transition; ⌘1–9 skip it", async ()
   expect(current()).toContain("Ideas");
   expect(vt).toHaveBeenCalledTimes(1);
   await act(async () => void fireEvent.keyDown(window, { key: "5", metaKey: true }));
-  expect(current()).toContain("Events");
+  await waitFor(() => expect(current()).toContain("Events")); // it loads the first time you go there
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: /Journal/ }), { detail: 0 })); // Enter on the sidebar
   expect(current()).toContain("Journal");
   expect(vt).toHaveBeenCalledTimes(1);

@@ -3,6 +3,7 @@ import { useLook } from "./look";
 import { move } from "./motion";
 import { PlansApproach } from "./plan/PlansApproach";
 import { PlansGauge } from "./plan/PlansGauge";
+import { blockedPlans } from "./today/words";
 import type { TodayModel } from "./useToday";
 
 // Plan detail carries the time chart; it and uPlot load only when a plan opens. The Shell's
@@ -30,6 +31,7 @@ export function Plans({ model, initial = null }: { model: TodayModel | null; ini
         key={open}
         id={open}
         row={model?.closest.find((p) => p.plan_id === open) ?? null}
+        gate={model ? blockedPlans(model).get(open) : undefined}
         asOf={model?.as_of ?? ""}
         onBack={(keyboard) =>
           move(

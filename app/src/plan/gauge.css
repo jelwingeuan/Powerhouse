@@ -1,3 +1,83 @@
-/* Your plans and Plan detail in the gauge look (PlansGauge.tsx, PlanGauge.tsx). Every rule starts with
-   .plans-gauge or .plan-gauge; the pieces' own rules are in shell.css. */
-.content .today.plan-gauge { max-width: 1100px; } /* over shell.css's .content .today */
+/* Plan detail in the gauge look, over plan.css. Every rule starts with .plan-gauge. */
+.content .today.plan-gauge { --pad: clamp(32px, 3.2vw, 56px); max-width: 1600px; margin: 0 auto; padding: 24px var(--pad) 48px; line-height: 20px; } /* over shell.css's .content .today */
+.plan-gauge {
+  container: plan / inline-size;
+
+  .action { min-height: 28px; padding: 3px 12px; border-color: transparent; border-radius: 7px; background: var(--button); font-size: var(--body); line-height: 20px; font-weight: 500; white-space: nowrap; }
+
+  /* The way back left, what you can do right. */
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; min-height: 28px; }
+
+  /* Whose plan, and its figures. */
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px 32px; margin: 20px 0 12px; }
+  h1 { width: fit-content; margin: 0; font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -0.018em; }
+  h1 + p { color: var(--ink-2); }
+  .figures { display: flex; flex-wrap: wrap; gap: 16px 28px; margin: 0; }
+  .figures dd:not(.src) { display: flex; align-items: center; gap: 5px; font-weight: 600; }
+  .figures .i { width: 14px; height: 14px; }
+
+  /* The rail. Its steps stand behind it, so the price and its marker are over them. */
+  .big-rail { position: relative; }
+  .big-rail > i { position: absolute; top: 52px; height: 16px; border-left: 1.5px solid var(--mark); transform: translateX(-50%); }
+  .big-rail > .half { top: 60px; height: 8px; }
+  .big-rail > .one { position: absolute; top: 86px; overflow: hidden; white-space: nowrap; transform: translateX(-50%); color: var(--ink-2); }
+  .big-rail .target > span::after { content: var(--reward, none); }
+  .big-rail .flag.none { top: 28px; } /* no post to carry it */
+  header + .price-rail { margin-top: 16px; }
+  .aside-under { margin-top: 8px; color: var(--ink-2); }
+  .since { display: grid; line-height: 20px; }
+  .since > span { display: flex; align-items: center; gap: 5px; }
+  .big-rail .since .move { font-size: inherit; line-height: inherit; letter-spacing: 0; &.up { color: var(--up); } &.down { color: var(--down); } }
+
+  /* The chart's title, its days and Show as table on one line. */
+  .kit-frame { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 16px; margin-top: 32px; }
+  .kit-frame > * { flex: 0 0 100%; min-width: 0; }
+  .kit-frame > :is(.label, .kit-headline) { flex: none; margin: 0; }
+  .kit-headline { font-size: var(--body); line-height: 20px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+  .kit-acts { position: absolute; top: 4px; right: 0; }
+  .kit-acts .kit-link { min-height: 0; padding: 0; font-size: var(--body); line-height: 20px; }
+  .kit-cap { margin-top: 8px; }
+  .plan-plot { isolation: isolate; }
+  .plan-plot .kit-ytick { display: none; } /* the round prices are Grid's, among your levels */
+
+  .plan-grid p span { position: absolute; left: calc(100% + 16px); line-height: 20px; transform: translateY(-50%); color: var(--ink-2); }
+  .plan-ahead { container-type: inline-size; background: var(--hover); text-align: center; color: var(--ink-2); }
+  .plan-ahead::after { content: "Ahead"; line-height: 18px; }
+  .plan-zone { background: var(--plot-zone); border: solid var(--zone-edge); border-width: 1px 0; box-sizing: border-box; }
+  .plan-lv { transform: translateY(-50%); }
+  .plan-lv.stop { border-top: 2px solid var(--post); }
+  .plan-lv.target { border-top: 1.5px solid var(--post-2); }
+  .plan-lv.breached { border-color: var(--critical); }
+  .plan-reach { position: absolute; right: 0; height: 0; border-top: 1px dashed var(--accent); }
+  .plan-reach i { position: absolute; top: -7px; left: -7px; width: 13px; height: 13px; box-sizing: border-box; border: 2px solid var(--content); border-radius: 50%; background: var(--accent); }
+  .plan-reach.record { border-color: var(--ink-2); i { border-color: var(--ink); background: var(--content); } }
+  .plan-reach.breached { border-color: var(--critical); i { background: var(--critical); } }
+  .held & .plan-reach { border-color: var(--mark); i { background: var(--mark); } }
+  .leads { position: absolute; top: 0; left: -14px; width: 8px; height: 100%; overflow: visible; }
+  .leads path { stroke: var(--mark); fill: none; }
+  .plan-labels p { font-size: var(--body); line-height: 20px; color: var(--ink-2); }
+  .plan-labels .word { margin-left: 8px; }
+  .two .word { display: block; margin: 0; }
+  :root.prov & .plan-labels p { width: calc(var(--right) - 16px); line-height: 16px; white-space: normal; }
+
+  .lane .name { position: absolute; left: calc(100% + var(--right)); line-height: 28px; transform: translateX(-100%); } /* in the figures' column */
+
+  /* No bars: your levels stand on the rail. */
+  .nothing { margin-top: 8px; }
+
+  /* The rest: your words in a column beside the checks, or where there is room in one each. */
+  .below { display: grid; grid-template: auto 1fr / minmax(0, 1.4fr) minmax(0, 1fr); gap: 32px 48px; margin-top: 32px; }
+  .below > div { grid-row: span 2; display: grid; align-content: start; gap: 32px; }
+  .plantext + p { margin-top: 12px; text-wrap: pretty; }
+  .plan-tm .label { flex-wrap: wrap; justify-content: flex-start; row-gap: 0; }
+  .plan-tm .kit-frame .label { flex: 0 0 100%; order: 1; font-size: var(--body); line-height: 20px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+  .plan-tm .kit-frame > :not(.label, .kit-headline) { order: 2; }
+  .plan-tm .kit-headline { max-width: calc(100% - 104px); font-size: var(--t-symbol); line-height: 24px; font-weight: 600; color: var(--ink); }
+
+  @media (forced-colors: active) {
+    .plan-reach { border-color: Highlight; i { background: Highlight; } }
+  }
+  @container plan (min-width: 1040px) { .below:has(> :nth-child(3)) { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); } }
+  @container plan (max-width: 640px) { .below { grid-template: none / minmax(0, 1fr); > div { grid-row: auto; } } }
+  @container (max-width: 48px) { .plan-ahead::after { content: none; } }
+}

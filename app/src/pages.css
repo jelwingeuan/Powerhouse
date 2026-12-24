@@ -1,0 +1,168 @@
+/* Practice, Journal, Events, Health and the places with no data yet: one frame, two looks. .top is the page's
+   title, .board what it's for and, where there is one, .side what goes beside it. In approach .side is the
+   raised panel at the window's edge, as Needs you is on Today; in gauge it's under the board, on its columns.
+   Rows are written narrow first; a part wide enough for columns gets them at the end of each look. */
+.content :is(.page, :has(+ .page)) { --pad: 32px; } /* the page, and what the service has to say above it */
+.content .page { box-sizing: border-box; min-height: 100vh; line-height: 20px; }
+.content :is(.banner, .starting) + .page { min-height: 0; }
+.page {
+  > :is(.board, .side) { container: part / inline-size; min-width: 0; }
+  > .top > :first-child, > .side > section, section.day { margin-top: 0; }
+  .big { margin: 0; font-size: var(--t-verdict); line-height: 46px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: proportional-nums; text-wrap: balance; }
+  .section-title + .big { margin-top: 24px; }
+  .lead { max-width: 640px; font-size: var(--t-symbol); line-height: 22px; text-wrap: balance; }
+  .big + .lead { margin-top: 8px; }
+  .empty { margin-top: 24px; font-size: var(--t-symbol); line-height: 22px; }
+  .top > .action { margin-top: 16px; }
+  .top > .from { margin-top: 12px; }
+  .meta { line-height: 16px; }
+  .from { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .why { padding: 0; font-weight: 500; }
+  section > p { margin-top: 8px; }
+  b { font-weight: 600; }
+
+  .rows { margin: 8px -12px 0; }
+  .rows > li { display: grid; box-sizing: border-box; column-gap: 16px; align-items: center; padding: 0 12px; border-radius: 8px; }
+  .rows > li:is(:hover, :focus, :focus-within) { background: var(--hover); }
+  .rows b { font-size: var(--t-symbol); letter-spacing: -0.005em; white-space: nowrap; }
+  .kind, .plan, .state { color: var(--ink-2); white-space: nowrap; }
+
+  /* Journal and Events: the kind as a quiet word, the text as ink, where it's from at the side. */
+  .rows > .entry { grid-template-columns: 88px minmax(0, 1fr) auto; padding-block: 8px; }
+  .entry p { grid-area: 2 / 2 / 3 / -1; text-wrap: pretty; }
+  .entry .src { grid-column: 2; }
+  .entry .plan { grid-area: 1 / 3; justify-self: end; }
+  .entry .ref { white-space: nowrap; }
+  .event { grid-template-columns: 88px minmax(0, 1fr) auto 88px; min-height: 40px; } /* the button's room, so the sources line up */
+  .event b { margin-right: 8px; }
+  .top .chips { margin: 16px -12px 0; }
+  .top .chip { border-color: transparent; color: var(--ink-2); }
+  .top .chip[data-hovered] { border-color: transparent; color: var(--ink); }
+  .top .chip[data-selected] { background: var(--button); border-color: transparent; color: var(--ink); }
+
+  /* Health. Each feed's state and age end its two lines. One that stopped is fogged, as its
+     prices are; what to do about it is the ink. */
+  .rows > .feed { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; align-items: baseline; align-content: start; padding-block: 10px; }
+  .feed p { color: var(--ink-2); }
+  .feed .note { font-weight: 600; color: var(--ink); }
+  .feed .state { grid-area: 1 / 2; justify-self: end; color: var(--ink); }
+  .feed .from { justify-self: end; }
+  .feed.blind .state { padding: 0 6px; margin: 0 -6px; border-radius: 4px; background: var(--fog); font-weight: 600; }
+  &.last :is(.feed .state, .quota b) { padding: 0 6px; margin: 0 -6px; border-radius: 4px; background: repeating-linear-gradient(45deg, var(--hatch) 0 1px, transparent 1px 4px); }
+  &.last .quota i { background: var(--mark); }
+  .feed.off b { font-weight: 500; }
+  .feed.off .state { color: var(--ink-2); }
+  .side p + .action { margin-top: 8px; }
+  .login { margin-top: 12px; }
+  .quota { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; align-items: baseline; margin-top: 20px; }
+  .quota b { font-size: var(--t-title); line-height: 24px; letter-spacing: -0.012em; }
+  .quota :is(.bar, .used) { grid-column: 1 / -1; }
+  .quota :is(.what, .used) { color: var(--ink-2); }
+  .quota .bar { display: block; height: 8px; overflow: hidden; border-radius: 4px; background: var(--channel); }
+  .quota i { display: block; height: 100%; min-width: 3px; border-radius: inherit; background: var(--ink); }
+
+  /* Practice. The clock and the controls in one bar, and the bars under it are the page. */
+  .line { margin-top: 4px; }
+  .said { margin-top: 12px; font-weight: 500; }
+  .clock { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 40px; margin-top: 20px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  .fig { display: grid; align-content: start; justify-items: start; white-space: nowrap; }
+  .fig span { color: var(--ink-2); }
+  .fig b { font-size: var(--t-symbol); line-height: 22px; }
+  .clock .fig b, .fig .now { font-size: var(--t-price); line-height: 32px; letter-spacing: -0.02em; }
+  .figs { display: flex; flex-wrap: wrap; gap: 16px 32px; margin-top: 12px; }
+  .figs :has(> .now) { flex-basis: 100%; }
+  .ask { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+  .ask .action { margin-top: 24px; }
+  .side .sheet-form > .action { justify-self: start; }
+  .cells { width: 100%; margin-top: 8px; border-collapse: collapse; text-align: left; white-space: nowrap; }
+  .cells th { font-weight: 400; }
+  .cells :is(th, td) { height: 40px; padding: 0 16px 0 0; }
+  .cells :is(th, td):last-child { padding: 0; }
+  .cells thead :is(th, td) { height: 28px; color: var(--ink-2); }
+  .cells .num { text-align: right; }
+  .cells b { font-size: var(--t-symbol); }
+  .cells th b { margin-right: 8px; }
+  .cells tbody span { display: block; color: var(--ink-2); }
+  .cells tr:has(span) :is(th, td) { height: 56px; }
+  &.practice .kit-frame { position: relative; } /* Show as table ends the title's line */
+  &.practice .kit-frame > .label { justify-content: flex-start; padding-right: 112px; }
+  &.practice .kit-acts { position: absolute; top: 0; right: 0; }
+  &.practice .kit-link { min-height: 28px; font-size: var(--body); font-weight: 500; }
+  @container part (max-width: 440px) { .cells { display: block; overflow-x: auto; } }
+
+  .disclaimer { margin-top: auto; padding-top: 24px; font-size: var(--body); }
+}
+
+/* ---- Approach ---- */
+:root[data-look="approach"] {
+  .page { display: grid; grid-template: auto 1fr / minmax(0, 1fr); }
+  .page:has(> .side) { grid-template-columns: minmax(0, 1fr) clamp(304px, 27.8vw, 416px); }
+  .page > .top { padding: 24px var(--pad) 0; }
+  .page > .board { display: flex; flex-direction: column; padding: 0 var(--pad) 16px; }
+  .page > .side { --hover: var(--button); grid-area: 1 / 2 / 3; position: sticky; top: 0; align-self: start; box-sizing: border-box; height: 100vh; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 32px; padding: 26px 24px 16px; background: var(--side); }
+  .page > .side > * { flex: none; }
+  .page.practice { grid-template-rows: auto auto 1fr; }
+  .practice > .side { grid-row: 1 / 4; }
+  .practice > .lists { grid-area: 3 / 1; }
+  .page .side .section-title { flex-wrap: wrap; }
+  .page .side .sub { margin: 0; }
+  .page .day { padding-top: 32px; }
+  /* Two feeds beside each other. */
+  .page .rows:has(> .feed) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 0 24px; }
+  /* The day stands beside its rows, as a plan's name does beside its rail. */
+  @container part (min-width: 800px) {
+    .page .day { display: grid; grid-template-columns: 176px minmax(0, 1fr); }
+    .page .day .section-title { display: block; }
+    .page .day .sub { display: block; margin: 0; }
+    .page .day > * + * { grid-column: 2; }
+    .page .day .rows { margin: -4px -12px 0; }
+  }
+  @container part (min-width: 960px) {
+    .page .rows > .entry { grid-template-columns: 88px 104px minmax(0, 1fr) 48px 160px 80px; min-height: 40px; }
+    .page .entry > * { grid-area: auto; justify-self: start; }
+  }
+  @media (max-width: 900px) {
+    .content :is(.page, :has(+ .page)) { --pad: 20px; }
+    .content .page { grid-template: auto 1fr auto / minmax(0, 1fr); }
+    .content .page.practice { grid-template-rows: auto auto auto 1fr; }
+    .page > :is(.side, .lists) { grid-area: auto; }
+    .page > .side { position: static; height: auto; margin-top: 24px; padding: 24px var(--pad); }
+  }
+}
+
+/* ---- Gauge ---- */
+:root[data-look="gauge"] {
+  .content :is(.page, :has(+ .page)) { --pad: clamp(24px, 3.2vw, 56px); }
+  .content .page { --right: 164px; max-width: 1280px; margin: 0 auto; padding: 32px var(--pad) 48px; }
+  .page .big { line-height: 48px; font-weight: 700; letter-spacing: -0.0225em; }
+  .page :is(.side > section, .day) { margin-top: 32px; }
+  @container part (min-width: 720px) {
+    .page .rows > .feed { grid-template-columns: 148px minmax(0, 1fr) 80px var(--right); column-gap: 12px; align-items: center; align-content: center; min-height: 48px; }
+    .page .feed > .state, .page .feed > .from { grid-area: auto; justify-self: start; }
+    .page .quota { grid-template-columns: 148px minmax(0, 1fr) var(--right); gap: 0 12px; align-items: center; margin-top: 16px; }
+    .page .quota b { order: 1; justify-self: start; line-height: 28px; }
+    .page .quota .bar { grid-column: auto; }
+    .page .quota .used { order: 2; grid-column: 2; }
+  }
+  @container part (min-width: 800px) {
+    .page .rows > .entry { grid-template-columns: 88px 104px minmax(0, 1fr) 48px 160px 80px; min-height: 40px; }
+    .page .entry > * { grid-area: auto; justify-self: start; }
+  }
+  /* What you type goes beside what you look at, on the page's one raised surface. */
+  @media (min-width: 1101px) {
+    .practice { display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) 320px; column-gap: 40px; }
+    .practice > .top { grid-column: 1 / -1; }
+    .practice > .lists { grid-area: 3 / 1; }
+    .practice > .side { grid-area: 2 / 2 / 4; align-self: start; margin-top: 24px; padding: 20px; border-radius: 12px; background: var(--raised); }
+    .practice > .side > :first-child { margin-top: 0; }
+  }
+}
+@media (prefers-contrast: more) { .page .top .chip[data-selected] { border-color: var(--ink); } }
+@media (forced-colors: active) {
+  .page .quota .bar { border: 1px solid CanvasText; }
+  .page.last :is(.feed .state, .quota b) { border: 1px solid CanvasText; }
+  .page .quota i, .chips > .chip[data-selected], .page .top .chip[data-selected] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  .rows > li:is(:focus, :focus-within) { outline: 1px solid Highlight; }
+}

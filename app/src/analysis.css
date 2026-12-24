@@ -1,80 +1,166 @@
-/* Analysis (⌘7). Grey ramp cells per mockup A, every value printed; light text on steps 4–5,
+/* Analysis (⌘7), one layout in both looks. Every value is printed; light text on ramp steps 4 and 5,
    where ink fails contrast. Nothing animates. */
-.analysis { max-width: 1100px; padding: 0 20px 20px; }
-.mk-tabs { display: flex; gap: 4px; margin: 8px 0 4px; }
-.mk-tabs button { font: inherit; padding: 4px 16px; border: 1px solid var(--hairline); border-radius: 6px; background: none; color: var(--ink); }
-.mk-tabs button[aria-selected="true"] { background: color-mix(in srgb, var(--ink) 10%, transparent); font-weight: 600; }
-.mk-tabs button:focus-visible, .mk-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.analysis { --pad: 32px; --names: 12.5em; box-sizing: border-box; max-width: 1840px; margin: 0 auto; padding: 24px var(--pad) 32px; line-height: 20px; container: analysis / inline-size; }
+:root[data-look="gauge"] .analysis { --pad: clamp(32px, 3.2vw, 56px); padding-top: 32px; }
+.analysis > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
+.analysis .meta { line-height: 16px; }
+.analysis b { font-weight: 600; }
+.analysis .strong { font-weight: 600; }
+.analysis .disclaimer { margin-top: 32px; font-size: var(--body); }
+.analysis > [role="tabpanel"] { margin-top: 24px; }
+.analysis .banner { margin: 0 0 24px; padding: 8px 12px; border-radius: 8px; }
+.analysis .banner span { padding: 0 6px; margin-left: -6px; border-radius: 4px; background: var(--content); }
 
-.mk-lane { margin-top: 10px; }
-.mk-lane-label { font-size: var(--meta); font-weight: 400; color: var(--ink-2); margin: 0 0 2px; }
-.mk-lane-label .strong { font-weight: 600; color: var(--ink); }
-.mk-gap { position: absolute; left: 0; top: 50%; transform: translateY(-50%); text-align: center; pointer-events: none; }
-.mk-marks { margin-top: 26px; }
+/* A choice of two or three: the tabs, and what By setup groups by. */
+.seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--button); }
+.seg button { min-height: 24px; padding: 0 14px; border: 0; border-radius: 6px; background: none; font: inherit; font-weight: 500; color: var(--ink); }
+.seg button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.seg button:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--seg, var(--content)); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 1px 3px rgb(0 0 0 / 0.14); font-weight: 600; }
+@media (prefers-color-scheme: dark) { .seg { --seg: #636366; } }
+/* 28 px to press, whatever their size. */
+:is(.seg button, .me-gbar, .tkc, .mk-what .kit-link, .me-pos .ticker) { position: relative; }
+:is(.seg button, .me-gbar, .tkc, .mk-what .kit-link, .me-pos .ticker)::before { content: ""; position: absolute; inset: min(0px, (100% - 28px) / 2) 0; }
+:is(.seg button, .mk-cell, .me-bin, .me-gbar, .me-chip, .me-scatter svg):is(:focus-visible, [data-focus-visible]) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.mk-scroll { overflow-x: auto; margin-top: 8px; }
-.mk-grid { display: grid; gap: 2px; width: max-content; font-variant-numeric: tabular-nums; }
+/* The page's sentence, then its key figures. */
+.finding { font-size: var(--t-verdict); line-height: 46px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: proportional-nums; text-wrap: balance; }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); gap: 24px; margin: 0; }
+.finding + .figures { margin-top: 20px; }
+.finding + p { margin-top: 8px; font-size: var(--t-symbol); line-height: 22px; }
+.figures dt { color: var(--ink-2); }
+.figures dd { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; margin: 0; }
+.figures dd:not(.meta) { font-size: var(--t-price); line-height: 36px; font-weight: 600; letter-spacing: -0.02em; }
+.figures .note { font-size: var(--body); line-height: 20px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+.figures .note + .pv { margin-left: 8px; }
+.figures .none { font-weight: 400; color: var(--ink-2); }
+.figures .meta { column-gap: 12px; }
+.lead dd:not(.meta) { font-size: var(--t-verdict); line-height: 46px; letter-spacing: -0.025em; font-variant-numeric: proportional-nums; }
+.lead dd .none { font-size: var(--t-title); line-height: 46px; letter-spacing: -0.012em; }
+.analysis :is(.hatch, .fog):not(.kit-tail, .banner) { padding: 0 6px; border-radius: 4px; }
+
+/* The sections, 32 px apart; the two after the heatmap share a row, and Me has two columns. */
+.mk-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; margin-top: 32px; }
+.mk-page > *, .me-column { min-width: 0; }
+.me-column { display: flex; flex-direction: column; gap: 32px; }
+@container analysis (min-width: 760px) {
+  .mk-page { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; }
+  .mk-page > :first-child, .mk-page > .me-journal, .mk-page > .kit-frame:nth-child(2) { grid-column: 1 / -1; }
+}
+/* A section: its title with Show as table at the end of that line, the finding, its limits, the chart, its sources. */
+.analysis .kit-frame { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-content: start; margin: 0; }
+.analysis .kit-frame > * { grid-column: 1 / -1; min-width: 0; }
+.analysis .kit-frame > .label { grid-area: 1 / 1; flex-wrap: wrap; justify-content: flex-start; }
+.analysis .kit-cap { display: contents; }
+.analysis .kit-acts { grid-area: 1 / 2; align-self: baseline; }
+.analysis .kit-acts .kit-link { min-height: 28px; font-size: var(--body); font-weight: 500; }
+.analysis .kit-link[data-hovered] { text-decoration: underline; text-underline-offset: 3px; }
+.analysis .kit-headline { margin: 4px 0 0; font-size: var(--t-symbol); line-height: 22px; font-weight: 400; letter-spacing: 0; text-wrap: pretty; }
+.analysis .kit-frame > .label ~ :is(.kit-headline + .meta, .meta:nth-child(2), .kit-blank) { max-width: 96ch; padding: 0; font-size: var(--body); line-height: 20px; color: var(--ink-2); text-wrap: pretty; }
+.analysis .kit-sources { grid-column: 1 / -1; margin-top: 12px; }
+.analysis .kit-blank ~ .kit-cap .kit-sources { display: none; }
+.analysis .kit-time { margin-top: 12px; }
+
+/* The regime board: what each lane is on the left, its line on the one time axis. */
+.mk-board { --side: 248px; position: relative; margin-top: 16px; }
+.mk-lane { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); align-items: center; }
+.mk-lane + .mk-lane { margin-top: 8px; }
+.mk-lane .kit-time { margin: 0; }
+.mk-side h3 { margin: 0; font-size: var(--body); font-weight: 400; color: var(--ink-2); }
+.mk-side p:not(.meta, .mk-word) { font-size: var(--t-title); line-height: 24px; font-weight: 600; letter-spacing: -0.012em; }
+.mk-rules { position: absolute; top: 0; bottom: 22px; left: var(--side); pointer-events: none; }
+.mk-rules i { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--hairline); }
+/* The crosshair is in every lane at once, so each says its day and value on one line; the side has its name. */
+.mk-board .kit-tip { display: flex; gap: 8px; top: 50%; padding: 2px 8px; transform: translateY(-50%); }
+.mk-board .kit-tip p > :first-child { display: none; }
+.mk-gap { position: absolute; left: 0; top: 50%; box-sizing: border-box; padding-right: 24px; transform: translateY(-50%); text-align: right; pointer-events: none; }
+.mk-word { display: flex; align-items: center; gap: 8px; }
+.mk-word:nth-child(2) { font-weight: 600; }
+.mk-word i { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.mk-strip { position: relative; height: 24px; }
+.mk-strip i { position: absolute; top: 0; bottom: 0; }
+@container analysis (max-width: 720px) {
+  .mk-lane { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
+  .mk-lane + .mk-lane { margin-top: 16px; }
+  .mk-side { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
+  .mk-board { --side: 0px; }
+  .mk-rules { display: none; }
+}
+
+/* Heatmaps: the names stay put, and the columns share the width until they would crowd. */
+.mk-scroll { overflow-x: auto; margin-top: 16px; scroll-padding-left: var(--names); }
+.mk-grid { display: grid; width: max-content; min-width: 100%; box-sizing: border-box; padding: 1px 1px 1px 0; gap: 2px; font-variant-numeric: tabular-nums; }
 .mk-tr { display: contents; }
-.mk-col { text-align: center; white-space: nowrap; padding-bottom: 2px; }
-.mk-row { display: flex; align-items: center; padding-right: 8px; white-space: nowrap; }
+.mk-col { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 4px; white-space: nowrap; }
+.mk-col b { font-weight: 600; color: var(--ink); }
+.mk-row { display: flex; align-items: center; padding-right: 12px; white-space: nowrap; }
 .mk-scroll .mk-row { position: sticky; left: 0; z-index: 1; background: var(--content); }
-.mk-diag { display: flex; align-items: center; justify-content: center; }
-.mk-cell { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 40px;
-  padding: 2px; border: 0; background: none; font: inherit; color: var(--ink); text-align: center; }
+.mk-diag { display: flex; align-items: center; justify-content: center; white-space: nowrap; }
+.mk-cell { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 30px;
+  padding: 0; border: 0; background: none; font: inherit; line-height: 18px; color: var(--ink); text-align: center; white-space: nowrap; }
+.mk-cell:has(.n) { min-height: 40px; }
 .mk-ramp { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .mk-cell > :not(svg) { position: relative; }
 .mk-dash { fill: none; stroke: var(--ink-off); stroke-dasharray: 2 2; }
 .mk-cell[data-step="4"], .mk-cell[data-step="5"] { color: var(--content); }
-.mk-cell .n, .mk-cell .word { font-size: var(--meta); }
+.mk-cell .n, .mk-cell .word { font-size: var(--meta); line-height: 14px; letter-spacing: -0.02em; }
 .mk-cell .word { color: var(--ink-2); }
-:root.prov .mk-cell .pv[data-src]::after { display: block; content: attr(data-src) " · " attr(data-age); color: inherit; }
-.mk-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin-top: 8px; }
-.mk-legend span { display: inline-flex; align-items: center; gap: 4px; }
+:root.prov .mk-cell .pv[data-src]::after { display: block; content: attr(data-src) " " attr(data-age); color: inherit; }
+.mk-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin-top: 12px; }
+.mk-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .mk-legend .mk-ramp { position: static; width: 22px; height: 10px; }
 
-.mk-events { margin-top: 8px; }
-.mk-ev { flex-wrap: wrap; gap: 4px 12px; border-bottom: 1px solid var(--hairline); padding: 4px 0; }
-.mk-when { width: 11ch; }
-.mk-what { flex: 1; min-width: 16ch; }
-.mk-touch { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.tkc { font: inherit; font-size: var(--meta); font-weight: 600; letter-spacing: 0.04em; border: 1px solid var(--hairline); border-radius: 4px;
-  padding: 0 5px; line-height: 16px; background: none; color: var(--ink); }
-.tkc.held { border-color: var(--ink-2); }
+/* The next two weeks, and a posture change under the board. */
+.mk-events { margin-top: 12px; }
+:is(.mk-ev, .mk-marks li) { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) max-content; align-items: baseline; gap: 4px 16px; padding: 8px 0; }
+.mk-marks { margin-top: 16px; }
+.mk-marks .kit-link { justify-self: start; }
+.mk-what .kit-link { min-height: 20px; padding: 0; font-size: var(--t-symbol); text-align: start; }
+.mk-what .meta { display: flex; gap: 12px; }
+.mk-what .meta > :first-child::first-letter { text-transform: uppercase; }
+.mk-touch { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tkc { padding: 0 8px; border: 0; border-radius: 6px; background: var(--button); font: inherit; line-height: 24px; font-weight: 500; color: var(--ink); }
 button.tkc { color: var(--link-ink); }
+button.tkc[data-hovered] { background: var(--button-h); }
 
-@media (forced-colors: active) {
-  .mk-ramp rect { fill: Canvas !important; stroke: CanvasText; }
-  .mk-cell[data-step] { color: CanvasText; }
-  .tkc { border-color: CanvasText; }
-}
-
-/* Analysis › Me. Signed R on the grey ramp, every value printed; the selected bar, bin or
-   cell takes the accent outline (selection), never a colour of its own. */
-.me-chips { margin-top: 8px; }
-.me-chip { display: inline-flex; gap: 6px; align-items: center; min-height: var(--row); padding: 0 8px; color: var(--ink); }
-.me-lane { margin-right: 56px; }
-.me-lane-label { margin: 22px 0 2px; }
-.me-hist { display: flex; align-items: flex-end; gap: 3px; height: 160px; margin-top: 10px; padding-bottom: 30px; }
-.me-bin { position: relative; flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
-  border: 0; padding: 0; background: none; font: inherit; color: var(--ink); min-width: 28px; }
-.me-bar { position: relative; display: block; width: 100%; min-height: 1px; }
-.me-count { order: -1; font-size: var(--meta); }
-.me-edge { position: absolute; top: calc(100% + 4px); left: 0; white-space: nowrap; }
+/* Analysis › Me. R is in the signed pair, beside its printed sign; the selected bar, bin or
+   cell takes the accent outline (selection). */
+.me-now { display: flex; align-items: center; min-height: 28px; margin-top: 16px; color: var(--ink-2); }
+.me-now:empty { display: none; }
+.me-chip { min-height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: var(--button); font: inherit; font-weight: 500; color: var(--ink); }
+.me-chip[data-hovered] { background: var(--button-h); }
+.me .mk-page { margin-top: 24px; }
+.me .kit-frame > .seg { justify-self: start; grid-column: 1; margin-top: 12px; }
+.me .kit-ytick { margin-left: 6px; } /* clear of the ring at the curve's end */
+.me-key { width: 16px; height: 0; border-top: 2px solid var(--ink); }
+.me-key.shade { height: 10px; border: 0; border-radius: 2px; background: var(--shade); }
+.me-hist { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 176px; margin: 16px 20px 24px; }
+.me-bin { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border: 0; padding: 0; background: none; font: inherit; color: var(--ink); }
+.me-bar { display: block; flex: none; width: 100%; border-radius: 3px 3px 0 0; background: currentColor; }
+.me-count { line-height: 20px; }
+.me-edge { position: absolute; top: calc(100% + 6px); left: -1px; transform: translateX(-50%); white-space: nowrap; }
+.me-last { position: absolute; top: 0; right: 0; height: 100%; }
 .me-bin[aria-pressed="true"], .me-gbar[aria-pressed="true"], .mk-cell[aria-selected="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
-.me-bin:focus-visible, .me-gbar:focus-visible, .me-seg button:focus-visible, .me-scatter svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.me-seg { display: inline-flex; gap: 4px; margin: 8px 0 4px; }
-.me-seg button { font: inherit; min-height: var(--row); padding: 0 12px; border: 1px solid var(--hairline); border-radius: 6px; background: none; color: var(--ink); }
-.me-seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 10%, transparent); font-weight: 600; }
-.me-groups { margin-top: 8px; font-variant-numeric: tabular-nums; }
-.me-group { display: grid; grid-template-columns: 12em minmax(120px, 1fr) minmax(16em, auto); gap: 12px; align-items: center; min-height: var(--row); }
-.me-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.me-gbar { position: relative; display: block; height: 16px; border: 0; padding: 0; background: none; }
-.me-fill { position: absolute; top: 0; bottom: 0; }
-.me-zero { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--hairline); }
+
+.me-groups { display: grid; grid-template-columns: auto minmax(64px, 1fr) repeat(3, max-content); column-gap: 16px; margin-top: 12px; }
+.me-group { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: 6px 0; }
+.me-name { max-width: 12em; overflow-wrap: break-word; }
+.me-gbar { position: relative; display: block; height: 20px; border: 0; padding: 0; border-radius: 3px; background: none; }
+.me-fill { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 0 3px 3px 0; background: currentColor; }
+.me-fill.down { border-radius: 3px 0 0 3px; }
+.share .me-fill { border-radius: 3px; background: var(--ramp-4); }
+.share { background: var(--step); }
+.me-zero { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--mark); }
 /* The 95% interval on mean R: a line across the bar with end caps, ink not colour. */
-.me-ci { position: absolute; top: 50%; height: 7px; transform: translateY(-50%); border: 1px solid var(--ink); border-width: 0 1px; background: linear-gradient(var(--ink), var(--ink)) center / 100% 1px no-repeat; }
-.me-val .strong, .me-pos .strong { font-weight: 600; }
-.me-scatter { position: relative; margin: 10px 56px 22px 0; }
+.me-ci { position: absolute; top: 50%; height: 8px; transform: translateY(-50%); border: 1px solid var(--ink); border-width: 0 1px; background: linear-gradient(var(--ink), var(--ink)) center / 100% 1px no-repeat; }
+.me-val { display: grid; grid-template-columns: subgrid; grid-column: 3 / -1; align-items: baseline; justify-items: end; }
+.me-val.meta { display: block; text-align: right; }
+.me-val .strong { font-size: var(--t-symbol); }
+.me-band { grid-column: 2 / -1; text-align: right; }
+/* Holding Option: a group's figures share one source, so it is said once, under the first; a bin's is under the chart. */
+:root.prov .me-val .strong::after { display: block; content: attr(data-src) " " attr(data-age); text-align: right; }
+:root.prov :is(.me-val .pv:not(.strong), .me-band .pv, .me-count)::after { content: none; }
+
+.me-scatter { position: relative; margin: 16px 48px 24px 0; }
 .me-scatter svg { display: block; width: 100%; touch-action: none; user-select: none; cursor: crosshair; }
 .me-pt { fill: var(--ink); stroke: var(--ink); stroke-width: 1.2; }
 .me-pt.hollow { fill: var(--content); }
@@ -83,15 +169,43 @@ button.tkc { color: var(--link-ink); }
 .me-brush { fill: color-mix(in srgb, var(--accent) 9%, transparent); stroke: var(--accent); stroke-width: 1; }
 .me-xt { position: absolute; top: calc(100% + 4px); transform: translateX(-50%); }
 .me-yt { position: absolute; left: calc(100% + 6px); transform: translateY(-50%); }
-.me-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
-.me-cal { display: grid; grid-template-columns: 200px 1fr; gap: 20px; align-items: start; margin-top: 8px; }
-.me-cal svg { width: 200px; height: 200px; }
-.me-pos { flex-wrap: wrap; gap: 4px 12px; border-bottom: 1px solid var(--hairline); padding: 4px 0; }
-.me-r { min-width: 6ch; text-align: right; }
+.me-scatter ~ .meta:last-of-type { margin-top: 4px; }
+.me-cal { display: flex; flex-wrap: wrap; gap: 16px 24px; margin-top: 16px; }
+.me-cal > div { flex: 1 1 280px; }
+.me-cal > svg { flex: none; width: 184px; height: 184px; background: var(--step); border-radius: 4px; }
+.me-cal .mk-legend { margin: 0 0 8px; }
+.me-held { display: grid; grid-template-columns: repeat(3, max-content); column-gap: 24px; }
+.me-held + * { margin-top: 12px; }
+.me-held li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline; min-height: 28px; }
+
+.me-journal { margin: 0; }
+.me-journal > ul { display: grid; grid-template-columns: repeat(2, max-content) repeat(4, minmax(max-content, 1fr)) max-content; column-gap: 32px; margin-top: 8px; }
+.me-pos { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; min-height: 32px; }
+.me-r { justify-self: end; }
+.quiet-word { color: var(--ink-2); }
+.me-pos .meta { display: flex; gap: 12px; justify-self: end; }
+/* Too narrow for one line: what an event touches goes under it, as do a position's override and source. */
+@container analysis (max-width: 900px) {
+  .mk-touch { grid-column: 2; }
+  .me-journal > ul { grid-template-columns: repeat(3, max-content) minmax(0, 1fr) max-content; column-gap: 16px; }
+  .me-pos { padding: 6px 0; }
+  .me-pos .ticker { min-width: 0; }
+  .me-pos > :nth-child(5) { grid-area: 2 / 5; }
+  .me-pos > :nth-child(6) { grid-area: 1 / 5; }
+  .me-pos > .meta { grid-area: 2 / 3 / auto / 5; justify-self: start; }
+}
+
 @media (forced-colors: active) {
+  .mk-ramp rect { fill: Canvas !important; stroke: CanvasText; }
+  .mk-cell[data-step] { color: CanvasText; }
+  .tkc, .me-chip { border: 1px solid CanvasText; }
+  .mk-word i, .mk-strip i { border: 1px solid CanvasText; forced-color-adjust: none; }
+  .seg button:is([aria-selected="true"], [aria-pressed="true"]) { outline: 2px solid Highlight; }
   .me-pt { fill: CanvasText; stroke: CanvasText; }
   .me-pt.hollow { fill: Canvas; }
   .me-pt.focus { stroke: Highlight; }
+  .me-bar, .me-key.shade { background: CanvasText; forced-color-adjust: none; }
+  .me-fill { box-sizing: border-box; border: 1px solid CanvasText; background: Canvas; } /* an outline, so the interval shows across it */
   .me-zero { background: CanvasText; }
   .me-ci { border-color: CanvasText; background: linear-gradient(CanvasText, CanvasText) center / 100% 1px no-repeat; }
 }

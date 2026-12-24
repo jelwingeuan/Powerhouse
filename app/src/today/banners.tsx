@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Button } from "react-aria-components";
-import { installService, opendOpen, serviceStale } from "../core";
+import { Button, Switch } from "react-aria-components";
+import { installService, opendAutostart, opendOpen, serviceStale } from "../core";
 import { age } from "../kit/format";
 import { NOT_INSTALLED, useCoreReason, type Link, type TodayModel } from "../useToday";
+import "../connect.css";
 
 /** The manual way, for when the button's way fails. */
 const MAC_INSTALL = "sudo /Applications/Powerhouse.app/Contents/MacOS/ph install";
@@ -151,4 +152,29 @@ export function useOpend() {
       .finally(() => setBusy(false));
   };
   return { busy, error, open };
+}
+
+/** Whether OpenD opens when you log in, and what came of changing it. */
+export type AtLoginState = { on: boolean; said: string | null };
+
+/** The switch for it: on Today's Connect moomoo card once connected, and on Health. */
+export function AtLogin({ now, set }: { now: AtLoginState; set: (now: AtLoginState) => void }) {
+  const change = (on: boolean) =>
+    opendAutostart(on).then(
+      () => set({ on, said: on ? "OpenD now opens when you log in." : "OpenD no longer opens at login." }),
+      (e) => set({ on: !on, said: `Not changed: ${e}` }),
+    );
+  return (
+    <>
+      {now.said && (
+        <p className="meta" role="status">
+          {now.said}
+        </p>
+      )}
+      <Switch className="switch" isSelected={now.on} onChange={change}>
+        <span className="knob" aria-hidden="true" />
+        Open OpenD at login
+      </Switch>
+    </>
+  );
 }

@@ -34,21 +34,34 @@ test("the sidebar lists the ten places in the spec's order, Today first", () => 
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(model.verdict.text); // Today, unchanged
 });
 
-test("⌘1–9 and ⌘0 go to each place; the ones not built yet say so, with no data", () => {
+test("⌘1–9 and ⌘0 go to each place; each says what it is, with the disclaimer", async () => {
   render(<Shell model={model} />);
-  PLACES.forEach((p, i) => {
+  for (const [i, p] of PLACES.entries()) {
     press(String((i + 1) % 10), { metaKey: true });
-    expect(current()).toContain(p.name);
-    if (i > 1 && !["Analysis", "Journal", "Practice"].includes(p.name)) {
-      expect(screen.getByText("Coming in a later step.")).toBeTruthy();
-      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(p.name);
+    await waitFor(() => expect(current()).toContain(p.name));
+    expect(document.body.textContent).not.toMatch(/later step/i);
+    if (["Ideas", "Holdings", "Events", "Review"].includes(p.name)) {
+      await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(p.name));
       expect(screen.getByText("Analysis and education, not financial advice.")).toBeTruthy();
     }
-  });
+  }
   press("2", { metaKey: true });
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(`Your plans · ${model.closest.length}`);
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(`Your plans ${model.closest.length}`);
   press("1", { ctrlKey: true }); // Ctrl is Windows' key, not the Mac's
   expect(current()).toContain("Your plans");
+});
+
+test.each([
+  ["3", "Powerhouse doesn't look for ideas yet.", "Open Today", "Today"],
+  ["4", "Powerhouse doesn't read your holdings yet.", "Open Your plans", "Your plans"],
+  ["8", "Powerhouse doesn't write a review yet.", "Open Analysis", "Analysis"],
+])("⌘%s has no data yet: it says so, and a button goes to what does its job today", (key, says, button, to) => {
+  render(<Shell model={model} />);
+  press(key, { metaKey: true });
+  expect(screen.getByText(says)).toBeTruthy();
+  expect(document.querySelector("main")!.textContent).not.toMatch(BANNED);
+  fireEvent.click(screen.getByRole("button", { name: button }));
+  expect(current()).toContain(to);
 });
 
 test("on Windows it is Ctrl+1–9 and holding Ctrl shows the digits", () => {
@@ -95,6 +108,32 @@ test("J and K move through rows; an alert row has no record to read, so none is 
   expect(document.activeElement).toBe(first);
   expect(vi.mocked(coreGet)).not.toHaveBeenCalled(); // /record serves no alert or gate ids
   expect(screen.getByLabelText("Inspector").querySelector("h2")).toBeNull();
+});
+
+test("a picked filter leaves J, K and Esc to the page", async () => {
+  const entries = [["plan:P-14@1", "plan", "TSLA · P-14 · plan written"], ["fill:18", "fill", "AAPL · P-9 · exit 40"], ["fill:17", "fill", "AAPL · P-9 · entry 40"]].map(([ref, kind, text]) => ({ ref, kind, text, source: "you", age: "1h" }));
+  vi.mocked(coreGet).mockImplementation((path) => (path === "/journal" ? Promise.resolve({ entries } as never) : new Promise(() => {})));
+  render(<Shell model={model} />);
+  press("6", { metaKey: true });
+  const fills = await screen.findByRole("radio", { name: "Fill" });
+  act(() => fills.focus());
+  fireEvent.click(fills);
+  fireEvent.keyDown(fills, { key: "j" });
+  expect((document.activeElement as HTMLElement).dataset.ref).toBe("fill:18");
+  expect(inspector.get()?.ref).toBe("fill:18");
+  act(() => fills.focus());
+  fireEvent.keyDown(fills, { key: "Escape" });
+  expect(inspector.get()).toBeNull();
+  vi.mocked(coreGet).mockImplementation(() => new Promise(() => {}));
+});
+
+test("Analysis says when the service is away, as every place does; Review opens it on Me", async () => {
+  render(<Shell model={model} link={{ state: "held", age: 4, retry() {} }} />);
+  press("8", { metaKey: true });
+  fireEvent.click(await screen.findByRole("button", { name: "Open Analysis" }));
+  expect((await screen.findByRole("tab", { name: "Me" })).getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByText("Reconnecting. The numbers on screen are the last ones, not live.")).toBeTruthy();
+  press("7", { metaKey: true });
 });
 
 test("a selection marks the shell inspecting (the inspector's overlay when narrow); Close or Esc clears it", () => {

@@ -13,7 +13,7 @@ import { linkOf, type Link, type TodayModel } from "./useToday";
 export { spoken } from "./kit/format";
 export { Ring } from "./kit/Ring";
 export { ServiceLine } from "./today/banners";
-export { AlertRow, Disclaimer, DISCLAIMER, FLIP_MS, PlanRow, Verdict } from "./today/parts";
+export { Disclaimer, DISCLAIMER, FLIP_MS, PlanRow, Verdict } from "./today/parts";
 
 /** Today's sections reveal in a stagger the first time it opens each New York day. */
 function useFirstOpen(ready: boolean) {

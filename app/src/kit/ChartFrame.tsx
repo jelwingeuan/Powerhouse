@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "react-aria-components";
-import { fmt, when } from "./format";
+import { fmt, toSec, when } from "./format";
 import { pointAge, pointSource } from "./Provenance";
-import { FLAG, type Analysis, type Chart, type Series } from "./types";
+import { FLAG, type Analysis, type Chart, type Series, type When } from "./types";
 import "./kit.css";
 
 const FLAG_WORD: Record<number, string> = { [FLAG.stale]: "stale", [FLAG.blind]: "blind", [FLAG.noData]: "no data", [FLAG.expired]: "expired" };
@@ -101,15 +101,23 @@ export function ChartTable({ analysis, chart }: { analysis: Analysis; chart: Cha
 
 const STATE_WORD: Record<string, string> = { partial: "partial", stale: "stale", blind: "blind" };
 
-/** The chart's sources and their ages ("your journal ◔ 1h"), which the headline and state text rest on. */
+/** The chart's sources ("your journal ◔ 1h"), which the headline and state text rest on, each with the age of
+ *  its newest value here: the one the values print, never the age of the last fetch. */
 function Sources({ a, chart }: { a: Analysis; chart: Chart }) {
-  const keys = new Set([...chart.series.flatMap((s) => s.srcs ?? [s.src]), ...(chart.markers ?? []).map((m) => m.src)]);
+  const newest = new Map<string, When | null>();
+  for (const o of [...chart.series, ...(chart.markers ?? []).map((m) => ({ ...m, srcs: null }))])
+    for (let i = 0; i < Math.max(1, o.srcs?.length ?? 0, Array.isArray(o.asof) ? o.asof.length : 0); i++) {
+      const key = o.srcs?.[i] || o.src;
+      const at = (Array.isArray(o.asof) ? o.asof[i] : o.asof) ?? null;
+      const was = newest.get(key) ?? null;
+      if (was === null || (at !== null && toSec(at) > toSec(was))) newest.set(key, at);
+    }
   return (
     <span className="kit-sources">
-      {[...keys].map((k) => (
+      {[...newest].map(([k, asof]) => (
         <span key={k}>
           {a.sources[k]?.label ?? k} <span aria-hidden="true">◔ </span>
-          {a.sources[k]?.age ?? a.sources[k]?.state}
+          {pointAge(a, { src: k, asof })}
         </span>
       ))}
     </span>

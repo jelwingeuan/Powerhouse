@@ -23,7 +23,12 @@ from test_analysis import APP, BANNED, CONTRACTS, Frozen, feeds, serve, strings
 
 NOW = datetime(2026, 12, 1, 14, 42, tzinfo=UTC)  # the API serves a view at the minute
 OK = {"coinbase": (3, 600, "ok"), "kraken": (5, 600, "ok")}
-GATES = [{"gate": g, "ok": True, "reason": "ok"} for g in ("discipline", "drawdown", "earnings")]
+# A verdict under 3/3 failed the earnings gate, whose reason is the core's own.
+def gates(verdict: str) -> list[dict]:
+    late = not verdict.endswith("3/3")
+    return [{"gate": g, "ok": not (late and g == "earnings"),
+             "reason": "reports Tue 08 Dec · 5 trading days" if late and g == "earnings" else "ok"}
+            for g in ("discipline", "drawdown", "earnings")]
 
 
 def ts(day: date, hh: int, mm: int = 0) -> str:
@@ -62,7 +67,8 @@ def journal(data: Path, plan: dict, written: str, checks=(), override=None, edit
         for when, verdict in checks:
             at[0] = datetime.fromisoformat(when)
             j.record_call("rule_check", plan["symbol"], verdict, json.dumps(
-                {"plan": plan["id"], "version": 2, "gates": GATES}), [], [], feed_flags={})
+                {"plan": plan["id"], "version": 2, "gates": gates(verdict)}), [], [],
+                feed_flags={})
         if override:
             at[0] = datetime.fromisoformat(override)
             j.record_override(plan["id"], "earnings", "Synthetic reason, long enough to keep.")
@@ -229,6 +235,8 @@ def test_the_regular_plan_has_every_marker_kind_levels_and_mixed_sources():
         ("filing", "8-K item 2.02, 9.01"), ("journal", "plan edited, version 2"),
         ("journal", "rule check, rules 3/3"), ("journal", "rule check, rules 2/3"),
         ("override", "override, earnings gate"), ("earnings", "earnings, after the close")]
+    assert [m["failed"] for m in chart["markers"] if "failed" in m] == [
+        ["earnings gate · reports Tue 08 Dec · 5 trading days"]]
     assert chart["markers"][-1]["t"] == "2026-12-08"  # the newer calendar entry, ahead
     assert chart["x"] == {"kind": "day", "from": "2025-12-01", "to": "2026-12-10"}
     kinds = {lv["kind"]: lv for lv in model["levels"]}

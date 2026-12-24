@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Button } from "react-aria-components";
 import { openMain, quit, safer } from "./core";
-import { AlertRow, PlanRow, ServiceLine } from "./Today";
+import { read, dialOf } from "./kit/railmath";
+import { Rail } from "./kit/Rail";
+import { Ring } from "./kit/Ring";
+import { useLook } from "./look";
+import { ServiceLine } from "./today/banners";
+import { Item, Mark, NeedAction, PlanItem, PlanLink, Source } from "./today/parts";
+import { needOf } from "./today/words";
 import { linkOf, type Link, type TodayModel } from "./useToday";
 
 /**
@@ -13,6 +19,9 @@ import { linkOf, type Link, type TodayModel } from "./useToday";
 export function Flyout({ model, link = linkOf(model) }: { model: TodayModel | null; link?: Link }) {
   const [why, setWhy] = useState<string | null>(null);
   const f = model?.flyout;
+  const p0 = f?.p0 && needOf({ ...f.p0, ack: true }); // the panel's P0 is always an open alert
+  const scale = useLook() === "gauge" ? "plan" : "approach";
+  const dial = dialOf(f?.closest ?? []);
   useEffect(() => {
     // A menu closes on Escape, as well as on a click outside (flyout.rs).
     const key = (e: KeyboardEvent) => {
@@ -32,27 +41,48 @@ export function Flyout({ model, link = linkOf(model) }: { model: TodayModel | nu
         <>
           <header>
             <h1>{f.verdict}</h1>
-            <p className="meta">{f.mode}</p>
+            <p>
+              <span>{link.state === "held" ? "Waiting" : f.mode}</span> <span>{f.ai}</span>
+            </p>
           </header>
-          {/* The panel's P0 is always an open alert. */}
-          {f.p0 && (
+          {p0 && (
             <ul>
-              <AlertRow n={{ ...f.p0, ack: true }} />
+              <Item of={p0} className="alert">
+                <Mark of={p0} />
+                <b>{p0.symbol}</b>
+                <Source of={p0} />
+                <p>{p0.what}</p>
+                <NeedAction of={p0} />
+              </Item>
             </ul>
           )}
           <div>
-            <p className="row">Since you last looked · {f.since}</p>
             <ul>
-              {f.closest.map((p) => (
-                <PlanRow key={p.plan_id} plan={p} />
-              ))}
+              {f.closest.map((p) => {
+                const r = read(p);
+                return (
+                  <PlanItem key={p.plan_id} plan={p} className="row plan">
+                    <PlanLink plan={p} />
+                    <b className={r.v === null ? "hatch" : undefined}>{r.price}</b>
+                    <Rail row={p} size="s" scale={scale} dial={dial} />
+                    <span>{[r.distance, r.detail].filter(Boolean).join(", ")}</span>
+                    <span className="from meta" aria-hidden="true">
+                      {p.price.source} <Ring fill={p.price.ring} blind={p.price.blind} /> {p.price.age}
+                    </span>
+                  </PlanItem>
+                );
+              })}
             </ul>
-            <p className="row">Next · {f.next_event ? `${f.next_event.text} · ${f.next_event.at}` : "none"}</p>
+            <dl>
+              <dt>Since you last looked</dt>
+              <dd>{f.since}</dd>
+              <dt>Next</dt>
+              <dd>{f.next_event ? `${f.next_event.text}, ${f.next_event.at}` : "None"}</dd>
+            </dl>
           </div>
         </>
       )}
       <nav aria-label="Powerhouse">
-        {f && <p className="row meta">{f.ai}</p>}
         <Button className="item" onPress={() => openMain()}>
           Open Powerhouse
         </Button>
@@ -64,7 +94,7 @@ export function Flyout({ model, link = linkOf(model) }: { model: TodayModel | nu
         </Button>
       </nav>
       {why && (
-        <p className="meta why" role="alert">
+        <p className="why" role="alert">
           {why}
         </p>
       )}

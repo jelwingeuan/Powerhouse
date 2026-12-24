@@ -496,7 +496,7 @@ function EodButton({ n, describedBy }: { n: TodayModel["needs_you"][number]; des
   );
 }
 
-/* The flyout's and Your plans' rows, until they move to kit/Rail. */
+/* The flyout's rows. */
 
 const along = (x: number) => `${Math.min(1, Math.max(0, x)) * 100}%`;
 
@@ -534,25 +534,10 @@ function Quote({ symbol, price }: { symbol: string; price: Price }) {
   );
 }
 
-/** The flyout's P0: always an open alert, so only Acknowledge. */
-export function AlertRow({ n }: { n: TodayModel["needs_you"][number] }) {
-  const tid = useId(); // names which alert its Acknowledge clears
-  return (
-    <li className="row alert" data-item tabIndex={-1}>
-      <span className="glyph critical" role="img" aria-label="P0">
-        {n.glyph}
-      </span>
-      <span className="text" id={tid}>{n.text}</span>
-      <span className="meta">{`${n.source} · ${n.age} · ${n.row}`}</span>
-      <AckButton id={n.id} describedBy={tid} />
-    </li>
-  );
-}
-
-export function PlanRow({ plan: p, onOpen }: { plan: Plan; onOpen?: (keyboard: boolean) => void }) {
+export function PlanRow({ plan: p }: { plan: Plan }) {
   return (
     <li className={`row plan${p.price.blind ? " hatch" : ""}`} data-item tabIndex={-1}>
-      <PlanLink plan={p} onOpen={onOpen} />
+      <PlanLink plan={p} />
       <span className="meta side">{p.side}</span>
       <OldRail plan={p} />
       <Quote symbol={p.symbol} price={p.price} />

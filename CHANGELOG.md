@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-24
+
+### Added
+
+- **Events** lists the earnings dates ahead for your plans and your watchlist, day by day, and
+  says which of your plans each one holds back.
+- **Health** opens with what is wrong and the one thing to do about it, or "Everything is running."
+  It also has the switch that opens moomoo OpenD at login, so prices come back after a restart.
+- A plan whose rule check failed names the rules that failed.
+
+### Changed
+
+- **Every place is redesigned in both looks**: the plan page, Your plans, Analysis, Practice,
+  Journal, Events and Health. Analysis and Health open with the answer in words, then the figures
+  behind it.
+- Gains are green and losses are purple, always beside a printed + or − sign.
+- While the service is away, every place says so. Today, Your plans and Health mark their last
+  prices and states as not live.
+- Dates, sources and licences read as plain words. The exact time stamp is in the tooltip.
+- With nothing recorded yet, a page says what is missing and the next step, once.
+
+### Fixed
+
+- Practice keeps its chart's time labels when you zoom in.
+- Bars under R-multiples are drawn to scale.
+
 ## [1.3.0] - 2026-12-23
 
 ### Added
@@ -177,7 +203,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back if the new version fails its heartbeat.
 - Mac DMGs (ad hoc signed) and a Windows NSIS installer, built by local scripts.
 
-[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/jelwingeuan/Powerhouse/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.5...v1.3.0
 [1.2.5]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.3...v1.2.4

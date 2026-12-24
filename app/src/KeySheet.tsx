@@ -9,7 +9,7 @@ function keys(mod: string): [string, string][] {
     ["J K", "Next and previous row in a list; a row with a record opens it in the inspector"],
     [windows() ? "Hold Alt" : "Hold ⌥", "Source and age beside every number"],
     ["Tab", "Into a chart: the crosshair starts on the newest point and reads value, source and age"],
-    ["← →", "Move the crosshair one point · with ⇧, five · Home, End"],
+    ["← →", "Move the crosshair one point, five with ⇧, or to its ends with Home and End"],
     ["+ − 0", "Zoom in, out, reset"],
     ["Esc", "Clear the selection and close the inspector"],
     ["T", "Show as table, and back"],
@@ -25,7 +25,7 @@ export default function KeySheet({ mod, onClose }: { mod: string; onClose: () =>
       <Modal className="sheet">
         <Dialog aria-label="Keyboard">
           <Heading slot="title" className="section-title">
-            Keyboard <span className="sub">every action works without a pointer</span>
+            Keyboard <span className="sub">Every action works without a pointer</span>
           </Heading>
           <table className="keyt">
             <tbody>
@@ -37,9 +37,11 @@ export default function KeySheet({ mod, onClose }: { mod: string; onClose: () =>
               ))}
             </tbody>
           </table>
-          <Button className="action" slot="close" autoFocus>
-            Close
-          </Button>
+          <div className="sheet-foot">
+            <Button className="action" slot="close" autoFocus>
+              Close
+            </Button>
+          </div>
         </Dialog>
       </Modal>
     </ModalOverlay>
