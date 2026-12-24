@@ -17,6 +17,9 @@
 .seg button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .seg button:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--seg, var(--content)); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 1px 3px rgb(0 0 0 / 0.14); font-weight: 600; }
 @media (prefers-color-scheme: dark) { .seg { --seg: #636366; } }
+/* 28 px to press, whatever their size. */
+:is(.seg button, .me-gbar, .tkc, .mk-what .kit-link, .me-pos .ticker) { position: relative; }
+:is(.seg button, .me-gbar, .tkc, .mk-what .kit-link, .me-pos .ticker)::before { content: ""; position: absolute; inset: min(0px, (100% - 28px) / 2) 0; }
 :is(.seg button, .mk-cell, .me-bin, .me-gbar, .me-chip, .me-scatter svg):is(:focus-visible, [data-focus-visible]) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* The page's sentence, then its key figures. */
@@ -101,7 +104,7 @@
 .mk-cell[data-step="4"], .mk-cell[data-step="5"] { color: var(--content); }
 .mk-cell .n, .mk-cell .word { font-size: var(--meta); line-height: 14px; letter-spacing: -0.02em; }
 .mk-cell .word { color: var(--ink-2); }
-:root.prov .mk-cell .pv[data-src]::after { display: block; content: attr(data-src) " · " attr(data-age); color: inherit; }
+:root.prov .mk-cell .pv[data-src]::after { display: block; content: attr(data-src) " " attr(data-age); color: inherit; }
 .mk-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin-top: 12px; }
 .mk-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .mk-legend .mk-ramp { position: static; width: 22px; height: 10px; }
@@ -122,6 +125,7 @@ button.tkc[data-hovered] { background: var(--button-h); }
 /* Analysis › Me. R is in the signed pair, beside its printed sign; the selected bar, bin or
    cell takes the accent outline (selection). */
 .me-now { display: flex; align-items: center; min-height: 28px; margin-top: 16px; color: var(--ink-2); }
+.me-now:empty { display: none; }
 .me-chip { min-height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: var(--button); font: inherit; font-weight: 500; color: var(--ink); }
 .me-chip[data-hovered] { background: var(--button-h); }
 .me .mk-page { margin-top: 24px; }
@@ -131,15 +135,15 @@ button.tkc[data-hovered] { background: var(--button-h); }
 .me-key.shade { height: 10px; border: 0; border-radius: 2px; background: var(--shade); }
 .me-hist { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 176px; margin: 16px 20px 24px; }
 .me-bin { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border: 0; padding: 0; background: none; font: inherit; color: var(--ink); }
-.me-bar { display: block; flex: none; width: 100%; max-height: calc(100% - 20px); border-radius: 3px 3px 0 0; background: currentColor; }
+.me-bar { display: block; flex: none; width: 100%; border-radius: 3px 3px 0 0; background: currentColor; }
 .me-count { line-height: 20px; }
 .me-edge { position: absolute; top: calc(100% + 6px); left: -1px; transform: translateX(-50%); white-space: nowrap; }
 .me-last { position: absolute; top: 0; right: 0; height: 100%; }
 .me-bin[aria-pressed="true"], .me-gbar[aria-pressed="true"], .mk-cell[aria-selected="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.me-groups { display: grid; grid-template-columns: fit-content(40%) minmax(64px, 1fr) repeat(3, max-content); column-gap: 16px; margin-top: 12px; }
+.me-groups { display: grid; grid-template-columns: auto minmax(64px, 1fr) repeat(3, max-content); column-gap: 16px; margin-top: 12px; }
 .me-group { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: 6px 0; }
-.me-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-name { max-width: 12em; overflow-wrap: break-word; }
 .me-gbar { position: relative; display: block; height: 20px; border: 0; padding: 0; border-radius: 3px; background: none; }
 .me-fill { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 0 3px 3px 0; background: currentColor; }
 .me-fill.down { border-radius: 3px 0 0 3px; }
@@ -152,6 +156,9 @@ button.tkc[data-hovered] { background: var(--button-h); }
 .me-val.meta { display: block; text-align: right; }
 .me-val .strong { font-size: var(--t-symbol); }
 .me-band { grid-column: 2 / -1; text-align: right; }
+/* Holding Option: a group's figures share one source, so it is said once, under the first; a bin's is under the chart. */
+:root.prov .me-val .strong::after { display: block; content: attr(data-src) " " attr(data-age); text-align: right; }
+:root.prov :is(.me-val .pv:not(.strong), .me-band .pv, .me-count)::after { content: none; }
 
 .me-scatter { position: relative; margin: 16px 48px 24px 0; }
 .me-scatter svg { display: block; width: 100%; touch-action: none; user-select: none; cursor: crosshair; }
@@ -197,7 +204,8 @@ button.tkc[data-hovered] { background: var(--button-h); }
   .me-pt { fill: CanvasText; stroke: CanvasText; }
   .me-pt.hollow { fill: Canvas; }
   .me-pt.focus { stroke: Highlight; }
-  .me-bar, .me-fill { background: CanvasText; forced-color-adjust: none; }
+  .me-bar, .me-key.shade { background: CanvasText; forced-color-adjust: none; }
+  .me-fill { box-sizing: border-box; border: 1px solid CanvasText; background: Canvas; } /* an outline, so the interval shows across it */
   .me-zero { background: CanvasText; }
   .me-ci { border-color: CanvasText; background: linear-gradient(CanvasText, CanvasText) center / 100% 1px no-repeat; }
 }

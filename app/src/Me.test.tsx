@@ -187,6 +187,15 @@ test("cold reads honestly: each chart says why it is empty, nothing is drawn", a
   expect(el.querySelector(".me-journal")!.textContent).toContain("No positions yet");
 });
 
+test("with nothing closed the page says it once, with the next step, and each chart is one line", async () => {
+  const el = await show(goldens["./contracts/analysis.me.cold.json"]);
+  expect(el.querySelector(".finding")!.textContent).toBe("No closed positions yet.");
+  expect(el.querySelector(".finding + p")!.textContent).toBe("Open a plan and press Took it when you fill.");
+  expect(el.textContent!.match(/No closed positions/g)).toHaveLength(1);
+  expect(el.textContent).not.toContain("Not filtered");
+  expect(frameOf(el, "By setup").querySelector(".kit-blank")!.textContent).toBe("Win rate and mean R of closed positions.");
+});
+
 test.each(Object.entries(goldens))("%s: the four figures are the core's own, with their n; a share or a middle needs 30", async (_, a) => {
   const el = await show(a);
   const said = Object.fromEntries([...el.querySelectorAll(".figures > div")].map((d) => [d.querySelector("dt")!.textContent, d.querySelector("dd")!.firstElementChild!.firstChild!.textContent]));

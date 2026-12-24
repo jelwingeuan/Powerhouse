@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
 import { nice, ticks } from "d3-array";
 import { Button } from "react-aria-components";
-import { Banner, Figure, Panel, Ramp } from "./AnalysisParts";
+import { Banner, DOT, Figure, Panel, Ramp } from "./AnalysisParts";
 import { inspector } from "./inspect";
 import { MIN_N, signed } from "./kit/ChartFrame";
 import { age, fmt, toneOf, toSec, when } from "./kit/format";
@@ -106,25 +106,32 @@ const useFilter = () => useSyncExternalStore(selection.subscribe, filterOf);
 const pick = (from: string, label: string, ps: Pos[]) => selection.set({ ids: ps.map((p) => p.id), label, from });
 const picked = (sel: Sel, from: string, label: string) => sel.from === from && sel.label === label;
 
+const NONE = "No closed positions yet";
+/** What an empty chart will show, without its rules: "win rate and mean R of closed positions". */
+const oneLine = (s?: string | null) => s?.split(DOT)[0].split(";")[0];
+const brief = (c: Chart): Chart => (c.state === "empty" ? { ...c, state_text: c.headline?.includes(DOT) ? null : oneLine(c.state_text) } : c);
+
 /** A derived chart for ChartFrame (its table, sources and state), with the core's title, headline and state words when it sent them. */
 function frame(a: Analysis, id: string, title: string, kind: string, n: number, series: Series[], empty: string, filtered: boolean, gate = 0): Chart {
   const core = a.charts?.find((c) => c.id === id);
   const under = n > 0 && n < gate;
+  const measures = core?.state_text?.split(DOT)[0]; // what the chart is of; its limits are about every position
   return {
     id,
     title: core?.title ?? title,
-    headline: filtered || under ? null : (core?.headline ?? null), // the core's finding is about every position
+    // The core's finding is about every position, and the page's own line says when there are none.
+    headline: filtered || under || core?.headline?.startsWith(NONE) ? null : (core?.headline ?? null),
     kind,
     state: n === 0 ? "empty" : under ? "hidden" : filtered ? "ok" : core && core.state !== "empty" && core.state !== "hidden" ? core.state : "ok",
     state_text:
       n === 0
         ? filtered
           ? "None of the selected positions"
-          : (core?.state_text ?? empty)
+          : (oneLine(core?.state_text) ?? empty)
         : under
           ? `n ${n} · draws from ${gate}, so a handful never reads as a pattern`
           : filtered
-            ? `the selected positions only, n ${n}`
+            ? [`the selected positions only, n ${n}`, measures].filter(Boolean).join(DOT)
             : (core?.state_text ?? null),
     n,
     series,
@@ -261,7 +268,7 @@ function Histogram({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps
               onClick={() => pick(id, words, b.ps)}
             >
               {b.ps.length > 0 && <Value className="me-count" text={String(b.ps.length)} src={src} age={ag} />}
-              <span className={`me-bar ${b.lo < 0 ? "down" : "up"}`} style={{ height: `${(b.ps.length / most) * 100}%` }} />
+              <span className={`me-bar ${b.lo < 0 ? "down" : "up"}`} style={{ height: `calc((100% - 20px) * ${b.ps.length / most})` }} />
               {edge(b.lo)}
             </button>
           );
@@ -310,7 +317,7 @@ function scorecard(a: Analysis, id: string, filtered: boolean): Map<string, Ci> 
 
 function groupSeries(a: Analysis, gs: Group[], ci = new Map<string, Ci>()): Series[] {
   const base = { src: srcKey(a), y: gs.map((g) => g.name), n: gs.map((g) => g.ps.length), asof: gs.map((g) => newest(g.ps)) };
-  const exp: Series = { id: "exp", label: "Expectancy", unit: "r", precision: 1, ...base, v: gs.map(expectancy) };
+  const exp: Series = { id: "exp", label: "Expectancy", unit: "r", precision: 2, ...base, v: gs.map(expectancy) };
   if (ci.size) Object.assign(exp, { lo: gs.map((g) => ci.get(g.name)?.lo ?? null), hi: gs.map((g) => ci.get(g.name)?.hi ?? null), edge: gs.map((g) => !!ci.get(g.name)?.edge) });
   return [{ id: "win", label: "Win rate", unit: "pct", precision: 0, ...base, v: gs.map(winRate) }, exp];
 }
@@ -611,7 +618,7 @@ function EntryTime({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps
     id: "avg",
     label: "Mean R",
     unit: "r",
-    precision: 1,
+    precision: 2,
     src: srcKey(a),
     y: keys,
     v: keys.map((k) => expectancy({ name: k, ps: cells.get(k)! })),
@@ -622,9 +629,9 @@ function EntryTime({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps
   const first = rows.flatMap((r, ri) => cols.map((c, ci) => (cells.has(`${r} ${c}`) ? `${ri}|${ci}` : null))).find(Boolean) ?? "";
   const rv = useRoving(first, a);
   return (
-    <Panel a={a} chart={chart} aside={`${tz.replace(/^.*\//, "").replace(/_/g, " ")} time`}>
+    <Panel a={a} chart={chart} aside={closed.length ? `${tz.replace(/^.*\//, "").replace(/_/g, " ")} time` : undefined}>
       <div className="mk-scroll">
-        <div className="mk-grid" role="grid" aria-label="When you enter" onKeyDown={rv.key} style={{ gridTemplateColumns: `max-content repeat(${cols.length}, minmax(39px, 1fr))` }}>
+        <div className="mk-grid" role="grid" aria-label="When you enter" onKeyDown={rv.key} style={{ gridTemplateColumns: `max-content repeat(${cols.length}, minmax(44px, 1fr))` }}>
           <div role="row" className="mk-tr">
             <span role="columnheader" className="mk-row" />
             {cols.map((c) => (
@@ -652,7 +659,7 @@ function EntryTime({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps
                 const ok = n >= MIN_N;
                 const e = expectancy({ name: k, ps: cp });
                 const ag = age(newest(cp), a.as_of);
-                const said = ok ? `${k}: mean ${R(e)}, n ${n}` : `${k}: ${n} closed positions, under ${MIN_N}, no value shown`;
+                const said = ok ? `${k}: mean ${R2(e)}, n ${n}` : `${k}: ${n} closed positions, under ${MIN_N}, no value shown`;
                 const words = `entered ${k}`;
                 return (
                   <button
@@ -670,7 +677,7 @@ function EntryTime({ a, src, ps, filtered, sel }: { a: Analysis; src: string; ps
                     onClick={() => pick(id, words, cp)}
                   >
                     <Ramp step={ok ? step(e, R_EDGES) : null} />
-                    {ok ? <Value text={R(e)} src={src} age={ag} /> : <span className="word">n {n}</span>}
+                    {ok ? <Value text={R2(e)} src={src} age={ag} /> : <span className="word">n {n}</span>}
                     {ok && <span className="n">n {n}</span>}
                   </button>
                 );
@@ -816,7 +823,7 @@ function JournalList({ a, src, ps, total }: { a: Analysis; src: string; ps: Pos[
         {total > 0 && <span className="sub">{rows.length === total ? "Newest first." : `Of ${total} positions, newest first.`}</span>}
       </h2>
       {!rows.length ? (
-        <p className="kit-blank">{total ? "None of the selected positions." : "No positions yet: they come from Took it on your plans."}</p>
+        <p className="kit-blank">{total ? "None of the selected positions." : "No positions yet."}</p>
       ) : (
         <ul>
           {rows.map((p) => {
@@ -913,11 +920,19 @@ export default function Me({ a }: { a: Analysis }) {
   const ratings = a.charts?.find((c) => c.id === "me.ratings");
   const practice = a.charts?.find((c) => c.id === "me.practice");
   const clear = () => selection.set({ range: null, ids: null, label: null, from: null });
-  const loose = "Not filtered by a selection.";
+  const closed = all.filter(isClosed).length;
+  const loose = closed ? "Not filtered by a selection." : undefined;
   return (
     <div className="me">
       <Banner text={a.banner} />
-      <KeyFigures a={a} src={src} ps={shown} />
+      {closed ? (
+        <KeyFigures a={a} src={src} ps={shown} />
+      ) : (
+        <>
+          <p className="finding">No closed positions yet.</p>
+          <p>{all.length ? `${all.length} open. Press Took it on its plan when you exit, and the charts below fill in.` : "Open a plan and press Took it when you fill."}</p>
+        </>
+      )}
       <p className="sr-only" aria-live="polite">
         {on ? `Showing ${shown.length} of ${all.length} positions: ${words}. Esc clears.` : ""}
       </p>
@@ -926,10 +941,8 @@ export default function Me({ a }: { a: Analysis }) {
           <Button className="me-chip" onPress={clear} aria-label={`Clear the selection: ${words}, ${shown.length} of ${all.length} positions`}>
             {`${words}, ${shown.length} of ${all.length}`} <span aria-hidden="true">✕</span>
           </Button>
-        ) : all.length ? (
-          <p>{`${all.length} positions in your journal, ${all.filter(isClosed).length} closed. Select in any chart below and the others follow; Esc clears.`}</p>
         ) : (
-          <p>Your journal has no positions yet. Took it on a plan records the first one.</p>
+          closed > 0 && <p>{`${all.length} positions in your journal, ${closed} closed. Select in any chart below and the others follow; Esc clears.`}</p>
         )}
       </div>
       <div className="mk-page">
@@ -938,7 +951,7 @@ export default function Me({ a }: { a: Analysis }) {
           <Histogram a={a} src={src} ps={keep("me.r_hist")} filtered={on && sel.from !== "me.r_hist"} sel={sel} />
           <Scatter a={a} src={src} ps={keep("me.mae_mfe")} filtered={on && sel.from !== "me.mae_mfe"} sel={sel} />
           {cal ? (
-            <Panel a={a} chart={cal} aside={loose}>
+            <Panel a={a} chart={brief(cal)} aside={loose}>
               <Calibration a={a} chart={cal} />
             </Panel>
           ) : (
@@ -947,7 +960,7 @@ export default function Me({ a }: { a: Analysis }) {
             </Panel>
           )}
           {practice && (
-            <Panel a={a} chart={practice} aside={loose}>
+            <Panel a={a} chart={brief(practice)} aside={loose}>
               <PracticeBars a={a} chart={practice} />
             </Panel>
           )}
@@ -957,7 +970,7 @@ export default function Me({ a }: { a: Analysis }) {
           <EntryTime a={a} src={src} ps={keep("me.entry_time")} filtered={on && sel.from !== "me.entry_time"} sel={sel} />
           <Overrides a={a} src={src} ps={keep("me.overrides")} filtered={on && sel.from !== "me.overrides"} sel={sel} />
           {ratings ? (
-            <Panel a={a} chart={ratings} aside={loose}>
+            <Panel a={a} chart={brief(ratings)} aside={loose}>
               <Ratings a={a} chart={ratings} />
             </Panel>
           ) : (
