@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { coreGet } from "./core";
-import { Events, factsOf, reportDay } from "./Events";
+import { Events, factsOf, reportOf } from "./Events";
 import { needOf } from "./today/words";
 import type { TodayModel } from "./useToday";
 import marketCold from "./contracts/analysis.market.cold.json";
@@ -74,10 +74,23 @@ test("an old calendar and one that isn't in yet are said beside the count", () =
   expect(factsOf(null, false)).toBe("");
 });
 
-test("a report's day is the next one with that date, over a new year too; other gates have none", () => {
+test("a report's day is the next one with that date, over a new year too; one that is over, and other gates, have none", () => {
   const gate = (what: string) => needOf({ id: "gate:P-14", glyph: "!", text: `TSLA · P-14 · earnings gate · ${what}`, source: "rule check", age: "1m", row: "rules", ack: false } as TodayModel["needs_you"][number]);
   const day = (iso: string) => Date.parse(iso) / 1000;
-  expect(reportDay(gate("reports Thu 03 Dec · 2 trading days"), day("2026-12-01"))).toBe(day("2026-12-03"));
-  expect(reportDay(gate("reports Tue 05 Jan · 3 trading days"), day("2026-12-30"))).toBe(day("2027-01-05"));
-  expect(reportDay(gate("no price"), day("2026-12-01"))).toBeNull();
+  expect(reportOf(gate("reports Thu 03 Dec · 2 trading days"), day("2026-12-01"))).toEqual({ at: day("2026-12-03"), away: "2 trading days" });
+  expect(reportOf(gate("reports Thu 03 Dec · 0 trading days"), day("2026-12-03"))!.at).toBe(day("2026-12-03"));
+  expect(reportOf(gate("reports Thu 03 Dec · 0 trading days"), day("2026-12-04"))).toBeNull(); // not next year's
+  expect(reportOf(gate("reports Tue 05 Jan · 3 trading days"), day("2026-12-30"))!.at).toBe(day("2027-01-05"));
+  expect(reportOf(gate("no price"), day("2026-12-01"))).toBeNull();
+});
+
+test("two plans held by one report are two rows and one date, whichever of its gates each failed first", async () => {
+  const m = structuredClone(model);
+  const held = m.needs_you.find((n) => n.id === "gate:P-14")!;
+  const earnings = "earnings gate · reports Thu 03 Dec · 2 trading days";
+  m.needs_you.push({ ...held, id: "gate:P-15", text: "TSLA · P-15 · sizing gate · set 1R in Settings · +1 more", failed: ["sizing gate · set 1R in Settings", earnings] });
+  render(<Events model={m} onPlan={() => {}} />);
+  expect(await screen.findByText("4 earnings dates ahead, 2 on your plans.")).toBeTruthy();
+  const rows = [...screen.getByRole("region", { name: "Thu 3 Dec" }).querySelectorAll("li > p")].map((p) => p.textContent!).filter((t) => t.startsWith("TSLA"));
+  expect(rows).toEqual(["TSLA In 2 trading days, holds your plan P-14 back", "TSLA In 2 trading days, holds your plan P-15 back"]);
 });

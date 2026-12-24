@@ -13,13 +13,15 @@ const DAY = 86400;
 /** The New York day `iso` falls on, as epoch seconds. */
 const dayOf = (iso: string) => toSec(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(iso)));
 
-/** The day in an earnings gate's words ("Reports Thu 03 Dec, 2 trading days"), on or after `now`; null for any other row. */
-export function reportDay(n: Need, now: number): number | null {
-  const said = /^Reports \w+ (\d+ \w+)/.exec(n.what)?.[1];
+/** What a plan's earnings gate says ("reports Thu 03 Dec · 2 trading days"), whichever of its gates it is: the day, and how
+ *  far off. Null for any other row, and once that day is over: the rule check only runs again in the morning. */
+export function reportOf(n: Need, now: number): { at: number; away: string } | null {
+  const [, said, away = ""] = /\breports \w+ (\d+ \w+)(?: · (\d+ trading days?))?/.exec((n.failed ?? [n.text]).join("\n")) ?? [];
   if (!said) return null;
   const at = (year: number) => Date.parse(`${said} ${year} 00:00:00 GMT`) / 1000;
   const year = new Date(now * 1000).getUTCFullYear();
-  return at(year) < now ? at(year + 1) : at(year);
+  const day = at(year) < now - 180 * DAY ? at(year + 1) : at(year); // no year in it: in December, January is the next one
+  return day < now ? null : { at: day, away };
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -45,14 +47,16 @@ export function Events({ model, onPlan }: { model: TodayModel | null; onPlan: Op
   const dates = (chart?.markers ?? []).map((m) => ({ at: toSec(m.t), m }));
   const same = (at: number, symbol: string) => dates.find((d) => d.at === at && d.m.symbols.includes(symbol))?.m;
   const held = (model?.needs_you ?? []).map(needOf).flatMap((n) => {
-    const at = reportDay(n, now);
-    return at === null ? [] : [{ at, n, m: same(at, n.symbol) }];
+    const report = reportOf(n, now);
+    return report ? [{ ...report, n, m: same(report.at, n.symbol) }] : [];
   });
   const rest = dates.filter(({ m }) => !held.some((h) => h.m === m));
   const events = model?.events ?? [];
   const days = [...new Set([...(events.length ? [now] : []), ...held.map((r) => r.at), ...rest.map((r) => r.at)])].sort((x, y) => x - y);
-  const n = held.length + rest.length;
-  const mine = held.length + rest.filter(({ m }) => m.touches?.plans.length).length;
+  // Two plans held by one report are two rows, and one date.
+  const reports = new Set(held.map((h) => `${h.n.symbol} ${h.at}`)).size;
+  const n = reports + rest.length;
+  const mine = reports + rest.filter(({ m }) => m.touches?.plans.length).length;
   const facts = factsOf(chart?.headline, n > 0);
   return (
     <main className="page">
@@ -79,11 +83,11 @@ export function Events({ model, onPlan }: { model: TodayModel | null; onPlan: Op
                 ))}
               {held
                 .filter((r) => r.at === day)
-                .map(({ n, m }) => (
+                .map(({ n, m, away }) => (
                   <Item key={n.id} of={n} className="event">
                     <span className="kind">Earnings</span>
                     <p>
-                      <b>{n.symbol}</b> {cap([hourOf(m), n.what.replace(/^Reports [^,]*, /, "in "), `holds your plan ${n.plan} back`].filter(Boolean).join(", "))}
+                      <b>{n.symbol}</b> {cap([hourOf(m), away && `in ${away}`, `holds your plan ${n.plan} back`].filter(Boolean).join(", "))}
                     </p>
                     <Source of={n} />
                     <NeedAction of={n} onPlan={onPlan} />
