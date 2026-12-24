@@ -178,8 +178,10 @@ export function Since({ now: { row, record, change } }: { now: PriceNow }) {
 const verdictOf = (m: Marker) => cap(m.label.replace("rule check, ", "").replace(/^rules (\d+)\/(\d+)$/, "$1 of $2 rules pass"));
 /** The rule checks on record, the oldest first. */
 const checksOf = (a: Analysis) => (a.charts?.[0]?.markers ?? []).filter((m) => m.kind === "journal" && m.label.startsWith("rule check"));
-/** One runs every morning: those that say what the one before them did, but for the latest. */
-const routineOf = (a: Analysis) => new Set(checksOf(a).filter((m, i, all) => m.label === all[i - 1]?.label && i < all.length - 1));
+/** What a check found: how many rules passed, and which failed (its reasons change by the day). */
+const foundOf = (m?: Marker) => m && [m.label, ...(m.failed ?? []).map((rule) => rule.split(" · ")[0])].join();
+/** One runs every morning: those that found what the one before them did, but for the latest. */
+const routineOf = (a: Analysis) => new Set(checksOf(a).filter((m, i, all) => foundOf(m) === foundOf(all[i - 1]) && i < all.length - 1));
 
 /** The plan at a glance, a figure each: the gate that blocks it or its latest rule check, what you
  *  overrode, and its last day. A figure with a record opens it. With `now`, also what a layout may

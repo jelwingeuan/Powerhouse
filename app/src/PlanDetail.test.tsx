@@ -430,6 +430,16 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
     expect(rows().length).toBeLessThan(6);
   });
 
+  test("a rule check where another rule failed is a change, though as many passed", async () => {
+    const a = yearOld();
+    const [one, next] = a.charts![0].markers!.filter((m) => m.label === "rule check, rules 3/3").slice(10);
+    Object.assign(one, { label: "rule check, rules 2/3", failed: ["earnings gate · reports Tue 08 Dec · 5 trading days"] });
+    Object.assign(next, { label: "rule check, rules 2/3", failed: ["discipline gate · max entries per session reached"] });
+    const c = await plan(a);
+    const shown = [...c.querySelectorAll("[data-title^='rule check']")].map((e) => e.textContent!);
+    expect(shown.filter((t) => t.includes("Discipline gate"))).toHaveLength(1);
+  });
+
   test("a new window height or a ticking price sizes the chart there is, and never makes another", async () => {
     const a = golden("regular");
     const view = render(<Plan a={a} row={live(a, 61_199)} />);
