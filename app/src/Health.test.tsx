@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { NOT_NOW } from "./ConnectMoomoo";
 import { coreGet, opendAutostart, opendStatus } from "./core";
 import { Health, verdictOf, type HealthView } from "./Health";
 import type { Link, TodayModel } from "./useToday";
@@ -42,6 +43,30 @@ test("the first sentence is the worst thing, and says what to do", () => {
   const checked = (w: object) => ({ ...regular, sources: { ...regular.sources, watchdog: { ...watchdog, ...w } } });
   expect(say(checked({ age: null }))).toMatch(/^No feed has been checked yet/);
   expect(say(checked({ age: "9m", ring: 1 }))).toMatch(/^The feed check stopped. It last ran 9m ago/);
+  // Full Stop stops the check on purpose: nothing broke, and no restart helps.
+  expect(Object.values(verdictOf(view(checked({ age: "9m", ring: 1 })), true)).join(" ")).toBe("Powerhouse is stopped. That is Full Stop. No feed is checked until you re-arm it, so what is below is from before.");
+  // OpenD closed is known before its feed counts as stopped, but only where there is a moomoo feed and the reading is fresh.
+  const closed = (w: object = {}) => ({ ...regular, quota: { ...regular.quota, opend: "down", ...w } });
+  expect(say(closed())).toBe("OpenD is closed. Open OpenD and sign in: moomoo's prices wait for it.");
+  expect(say(closed({ state: "stale" }))).toBe("Everything is running. Nothing for you to do.");
+  expect(say({ ...closed(), feeds: regular.feeds.filter((f) => f.feed !== "moomoo") })).toBe("Everything is running. Nothing for you to do.");
+});
+
+test("a name frees up on its New York day, and one with no time on record is left out", async () => {
+  const g = structuredClone(regular) as unknown as HealthView;
+  g.quota.history!.symbols = [{ ts: null }, { ts: "2026-12-14T01:30:00+00:00" }]; // Sun 13 Dec, 20:30 in New York
+  await show(g);
+  expect(screen.getByRole("region", { name: "moomoo" }).textContent).toContain("One frees up Sun 20 Dec.");
+});
+
+test("OpenD never read: a button brings the steps back on Today, even after Not now", async () => {
+  vi.mocked(coreGet).mockResolvedValue(cold);
+  localStorage.setItem(NOT_NOW, "1");
+  const onToday = vi.fn();
+  render(<Health model={model} onToday={onToday} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect moomoo on Today" }));
+  expect(onToday).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem(NOT_NOW)).toBeNull();
 });
 
 test("each feed says its state, what it brings and its age; a feed with no key is optional, not an error", async () => {

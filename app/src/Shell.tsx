@@ -220,7 +220,7 @@ export function Shell({ model, link = linkOf(model) }: { model: TodayModel | nul
         ) : place === "Journal" ? (
           <Journal asOf={model?.as_of ?? ""} />
         ) : place === "Health" ? (
-          <Health model={model} link={link} />
+          <Health model={model} link={link} onToday={(keyboard) => setAt(0, keyboard)} />
         ) : place === "Practice" ? (
           <Suspense fallback={<p className="meta pad">Reading your practice sessions…</p>}>
             <Practice />
