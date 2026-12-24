@@ -164,6 +164,7 @@ section { margin-top: 32px; }
 /* The menu-bar panel and tray flyout: 320 wide, rows like a menu. The window is a fixed
    size, so the actions stay in view and only the status block scrolls. */
 .flyout { --icon: 16px; box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 8px; line-height: 20px; }
+.flyout.held { gap: 9px; } /* room for the reconnecting line, so nothing under it scrolls */
 .flyout > * { flex: none; }
 .flyout header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .flyout h1 { margin: 0; font-size: var(--t-symbol); font-weight: 600; letter-spacing: -0.005em; }

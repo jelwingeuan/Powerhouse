@@ -79,3 +79,10 @@ test("Escape closes it, like a menu", () => {
   fireEvent.keyDown(window, { key: "Escape" });
   expect(hide).toHaveBeenCalledTimes(1);
 });
+
+test("while the service is away it says Waiting, not that it is running", () => {
+  const model = goldens["./contracts/today.regular.json"];
+  render(<Flyout model={model} link={{ state: "held", age: 4, retry() {} }} />);
+  expect(screen.getByText("Waiting")).toBeTruthy();
+  expect(screen.queryByText(model.flyout.mode)).toBeNull();
+});

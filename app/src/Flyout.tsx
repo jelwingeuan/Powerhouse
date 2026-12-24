@@ -42,7 +42,7 @@ export function Flyout({ model, link = linkOf(model) }: { model: TodayModel | nu
           <header>
             <h1>{f.verdict}</h1>
             <p>
-              <span>{f.mode}</span> <span>{f.ai}</span>
+              <span>{link.state === "held" ? "Waiting" : f.mode}</span> <span>{f.ai}</span>
             </p>
           </header>
           {p0 && (
