@@ -410,3 +410,13 @@ def test_alert_rows_take_an_ack_and_the_flyout_holds_the_panel_rows(tmp_path):
     assert flyout["since"] == len(model["since"]["items"]) == 2
     assert (flyout["verdict"], flyout["next_event"], flyout["mode"], flyout["ai"]) == (
         "New entries allowed.", None, "Running", "AI off")
+
+
+def test_a_gate_row_names_every_gate_the_rule_check_failed(tmp_path):
+    data = regular(tmp_path)
+    check(data, "P-14", "TSLA", sizing="set 1R in Settings",
+          earnings="reports Thu 03 Dec · 2 trading days")
+    row = next(n for n in render.today(data, NOW)["needs_you"] if n["id"] == "gate:P-14")
+    assert row["text"] == "TSLA · P-14 · sizing gate · set 1R in Settings · +1 more"
+    assert row["failed"] == ["sizing gate · set 1R in Settings",
+                             "earnings gate · reports Thu 03 Dec · 2 trading days"]

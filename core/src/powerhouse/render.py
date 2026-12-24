@@ -346,7 +346,7 @@ def _gates(journal: Path, plans: list[dict], now: datetime) -> list[dict]:
             "id": f"gate:{pid}", "glyph": "!" if unknown else "✕",
             "text": f"{want[pid]['symbol']} · {pid} · {bad[0]}{more}",
             "source": "rule check", "age": age((now - _ts(r["ts"])).total_seconds()),
-            "row": f"J-{r['id']}", "ack": False,
+            "row": f"J-{r['id']}", "ack": False, "failed": bad,
         })
     return out
 
