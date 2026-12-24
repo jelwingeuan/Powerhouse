@@ -205,6 +205,19 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
     wide.mockRestore();
   });
 
+  test.runIf(gauge)("a target more than 10R away keeps a mark at each whole R", async () => {
+    const a = structuredClone(golden("regular"));
+    const zone = a.levels!.find((l) => l.kind === "entry_zone")!;
+    const target = a.levels!.find((l) => l.kind === "target")!;
+    const stop = a.levels!.find((l) => l.kind === "stop")!;
+    target.value = zone.hi! + 12 * (zone.hi! - stop.value!);
+    const rail = (await plan(a, live(a, 61_600))).querySelector(".big-rail")!;
+    const marks = [...rail.querySelectorAll<HTMLElement>("i[style]")].filter((i) => i.parentElement === rail);
+    expect(marks.length).toBeGreaterThan(9);
+    expect(marks.every((i) => !i.classList.contains("half"))).toBe(true);
+    expect(marks[0].style.left).toBe(rail.querySelector<HTMLElement>(".one")!.style.left);
+  });
+
   test("your levels and the round prices sit on the scale the line is drawn to", async () => {
     const a = golden("regular");
     const c = await plan(a, live(a, 61_199));

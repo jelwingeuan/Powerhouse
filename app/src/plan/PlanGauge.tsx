@@ -87,7 +87,7 @@ function BigRail({ now, blocked }: { now: PriceNow; blocked: boolean }) {
   const at = (k: number) => ((1 + k) / (1 + R)) * 100; // % of the rail, which is 1R to your entry and R more
   return (
     <div className="big-rail" style={R ? ({ "--reward": `", ${fmt(R, "r", Math.round(R * 10) % 10 ? 1 : 0)}"` } as CSSProperties) : undefined}>
-      {range(0.5, R, R > 10 ? 1 : 0.5).map((k) => (
+      {range(R > 10 ? 1 : 0.5, R, R > 10 ? 1 : 0.5).map((k) => (
         <i key={k} className={k % 1 ? "half" : undefined} style={{ left: `${at(k)}%` }} aria-hidden="true" />
       ))}
       {/* Named where it is 100 px clear of the ends, so of the words there. */}
