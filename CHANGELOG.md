@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Events** lists the earnings dates ahead for your plans and your watchlist, day by day, and
+  says which of your plans each one holds back.
+- **Health** opens with what is wrong and the one thing to do about it, or "Everything is running."
+  It also has the switch that opens moomoo OpenD at login, so prices come back after a restart.
+- A plan whose rule check failed names the rules that failed.
+
+### Changed
+
+- **Every place is redesigned in both looks**: the plan page, Your plans, Analysis, Practice,
+  Journal, Events and Health. Analysis and Health open with the answer in words, then the figures
+  behind it.
+- Gains are green and losses are purple, always beside a printed + or − sign.
+- While the service is away, every place says so, and keeps its last numbers hatched.
+- Dates, sources and licences read as plain words. The exact time stamp is in the tooltip.
+- With nothing recorded yet, a page says what is missing and the next step, once.
+
+### Fixed
+
+- Practice keeps its chart's time labels when you zoom in.
+- Bars under R-multiples are drawn to scale.
+
 ## [1.3.0] - 2026-12-23
 
 ### Added
