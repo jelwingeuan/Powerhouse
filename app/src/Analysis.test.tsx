@@ -310,7 +310,7 @@ test("Me is read only when its tab opens, and arrows switch tabs", async () => {
   expect(screen.getByRole("tab", { name: "Market" }).getAttribute("aria-selected")).toBe("true");
 });
 
-test("⌘7 opens Analysis, loaded lazily; Today is unchanged and never asks for the market", async () => {
+test("⌘5 opens Analysis, loaded lazily; Today is unchanged and never asks for the market", async () => {
   expect(shellSource).toMatch(/lazy\(\(\) => import\("\.\/Analysis"\)\)/);
   expect(shellSource).not.toMatch(/from "\.\/Analysis"/);
   vi.mocked(coreGet).mockImplementation((p: string) => (p === "/analysis/market" ? Promise.resolve(market) : new Promise(() => {})) as never);
@@ -318,7 +318,7 @@ test("⌘7 opens Analysis, loaded lazily; Today is unchanged and never asks for 
   render(<Shell model={model} />);
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(model.verdict.text);
   expect(vi.mocked(coreGet)).not.toHaveBeenCalledWith("/analysis/market");
-  act(() => void fireEvent.keyDown(window, { key: "7", metaKey: true }));
+  act(() => void fireEvent.keyDown(window, { key: "5", metaKey: true }));
   expect(await screen.findByRole("tab", { name: "Market" })).toBeTruthy();
   await waitFor(() => expect(vi.mocked(coreGet)).toHaveBeenCalledWith("/analysis/market"));
 });
@@ -328,7 +328,7 @@ test("a plan chip goes to Your plans with that plan open", async () => {
   a.charts![3].markers![0].touches = { holdings: [], plans: ["NVDA-1"], watchlist: [] };
   vi.mocked(coreGet).mockImplementation((p: string) => (p === "/analysis/market" ? Promise.resolve(a) : new Promise(() => {})) as never);
   render(<Shell model={today as unknown as TodayModel} />);
-  act(() => void fireEvent.keyDown(window, { key: "7", metaKey: true }));
+  act(() => void fireEvent.keyDown(window, { key: "5", metaKey: true }));
   fireEvent.click(await screen.findByRole("button", { name: "your plan NVDA-1, opens it in Your plans" }));
   // A transition: the move lands once Plan detail has loaded, so its header can take the morph.
   await waitFor(() => expect(screen.getByRole("button", { current: "page" }).textContent).toContain("Your plans"));
@@ -347,7 +347,7 @@ test("a plan chip opened by keyboard moves with no view transition", async () =>
   (document as unknown as { startViewTransition: unknown }).startViewTransition = vt;
   try {
     render(<Shell model={today as unknown as TodayModel} />);
-    act(() => void fireEvent.keyDown(window, { key: "7", metaKey: true }));
+    act(() => void fireEvent.keyDown(window, { key: "5", metaKey: true }));
     const chip = await screen.findByRole("button", { name: "your plan NVDA-1, opens it in Your plans" });
     act(() => {
       fireEvent.keyDown(chip, { key: "Enter" });

@@ -26,7 +26,7 @@ Synthetic fixture data only (the app's contract goldens), not real markets or a 
 Today: the verdict sentence, posture history, what needs you and the plans closest to trigger.
 
 ![Today in the Gauge look: the same facts beside a full sidebar, with exposure as one large figure](docs/screenshots/today-gauge.png)
-Today in Gauge, the second look. **Look** in the sidebar switches; Approach is the default.
+Today in Gauge, the second look. **Settings** switches between them; Approach is the default.
 
 ![Plan detail: your levels on the daily tape, the last price beside them, and what happened on each day](docs/screenshots/plan.png)
 Plan detail: your own levels on the daily tape, how far the last price is from them, and the rule check.
@@ -162,8 +162,13 @@ are, and first keeps the text as it was in the app's own data folder
 comments on them included; your journal keeps its history. A file that isn't a valid list, or a
 link in its place, is left alone and the sheet says why. You can still edit each file by hand.
 
-**Settings** (⌘, on Mac, Ctrl+, on Windows, and at the foot of the sidebar) holds the two numbers
-the sizing rule needs: your account size in US dollars and your risk per idea in percent. Until
+**Finding your way.** The sidebar has seven places: Today, Your plans, Events, Journal, Analysis,
+Practice and Guide, on ⌘1 to ⌘7 (Ctrl on Windows). Hold ⌘ to see the digits. **Running**, at the top
+left, says whether Powerhouse runs and how many feeds it hears; it opens **Health** (⌘0). Every key
+is in the **Guide**, and `?` shows the same list anywhere.
+
+**Settings** (⌘, on Mac, Ctrl+, on Windows, and in the sidebar) has the look, Approach or Gauge, which
+switches at once. Under it are the two numbers the sizing rule needs: your account size in US dollars and your risk per idea in percent. Until
 both are set, a plan stays blocked with "Set 1R in Settings". The app writes them to `rules.yaml`
 the same careful way, and your rules check every live plan again within a minute. A Hong Kong
 plan is sized in Hong Kong dollars, at 7.75 to the US dollar: the strong end of the official

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import regular from "./contracts/today.regular.json";
 import { riskRead, riskSave } from "./core";
@@ -88,4 +88,41 @@ test("a refusal keeps what was typed; an unreadable file says so and offers no f
   press("Settings");
   await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Not opened: rules.yaml has a mistake on line 2."));
   expect(screen.queryByLabelText(ACCOUNT)).toBeNull();
+});
+
+/** Each state of the sheet, and what shows that it is that one. */
+const STATES: [string, () => Promise<Record<string, string>>, string][] = [
+  ["while it reads", () => new Promise(() => {}), "Reading your settings…"],
+  ["when rules.yaml can't be read", () => Promise.reject("rules.yaml has a mistake on line 2"), "Not opened: rules.yaml has a mistake on line 2."],
+  ["with the form", () => Promise.resolve({}), "Your rules size each plan from these two numbers. They stay in a file on this computer."],
+];
+test.each(STATES)("the look is there %s, outside any form, and switches at once", async (_, read, says) => {
+  vi.mocked(riskRead).mockImplementation(read as typeof riskRead);
+  render(<Shell model={base} />);
+  press("Settings");
+  await screen.findByText(says);
+  const radio = (name: string) => within(screen.getByRole("radiogroup", { name: "Look" })).getByRole("radio", { name }) as HTMLInputElement;
+  expect(screen.getByRole("radiogroup", { name: "Look" }).closest("form")).toBeNull();
+  expect(radio("Approach").checked).toBe(true);
+  fireEvent.click(radio("Gauge"));
+  expect(document.documentElement.dataset.look).toBe("gauge");
+  expect(localStorage.getItem("powerhouse.look")).toBe("gauge");
+  expect(radio("Gauge").checked).toBe(true);
+  fireEvent.click(radio("Approach"));
+  expect(localStorage.getItem("powerhouse.look")).toBe("approach");
+});
+
+test("a change of look keeps the numbers being typed, and saves none", async () => {
+  render(<Shell model={base} />);
+  press("Settings");
+  await waitFor(() => field(ACCOUNT));
+  type(ACCOUNT, "12,500");
+  type(RISK, "0.7");
+  const gauge = screen.getByRole("radio", { name: "Gauge" });
+  act(() => gauge.focus());
+  fireEvent.click(gauge);
+  expect(document.documentElement.dataset.look).toBe("gauge");
+  expect([field(ACCOUNT).value, field(RISK).value]).toEqual(["12,500", "0.7"]);
+  expect(document.activeElement).toBe(gauge);
+  expect(riskSave).not.toHaveBeenCalled();
 });

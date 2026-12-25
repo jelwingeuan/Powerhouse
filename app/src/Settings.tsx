@@ -1,7 +1,8 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
-import { Button, Form } from "react-aria-components";
+import { Button, Form, Label, Radio, RadioGroup } from "react-aria-components";
 import { riskRead, riskSave } from "./core";
 import { fmt } from "./kit/format";
+import { look, LOOKS, useLook, type Look } from "./look";
 import { Foot, number, Sheet, Typed, useWrite } from "./Sheets";
 import { Disclaimer } from "./today/parts";
 import "./plansheet.css";
@@ -49,6 +50,18 @@ export function SettingsSheet() {
   );
 }
 
+/** The two looks. A pick shows at once and saves itself, so it is no part of the form. */
+const LookChoice = () => (
+  <RadioGroup className="chips" orientation="horizontal" value={useLook()} onChange={(v) => look.set(v as Look)}>
+    <Label>Look</Label>
+    {LOOKS.map((l) => (
+      <Radio key={l.id} className="chip" value={l.id}>
+        {l.name}
+      </Radio>
+    ))}
+  </RadioGroup>
+);
+
 /** The two numbers the sizing rule needs, typed by you: none is filled in or suggested. */
 function Risk({ onClose, onDone }: { onClose: () => void; onDone: (said: string) => void }) {
   const [typed, setTyped] = useState<{ account: string; percent: string } | null>(null);
@@ -66,6 +79,7 @@ function Risk({ onClose, onDone }: { onClose: () => void; onDone: (said: string)
   if (!typed)
     return (
       <Sheet title="Settings" onClose={onClose}>
+        <LookChoice />
         <p className="lead" role={unread ? "alert" : "status"}>
           {unread ? `Not opened: ${unread}.` : "Reading your settings…"}
         </p>
@@ -86,7 +100,8 @@ function Risk({ onClose, onDone }: { onClose: () => void; onDone: (said: string)
     if (ok.account && ok.percent) run(() => riskSave(account, percent), "Saved. Your rules check your plans again within a minute.", "Not saved");
   };
   return (
-    <Sheet title="Settings" aside="Your risk" onClose={onClose}>
+    <Sheet title="Settings" onClose={onClose}>
+      <LookChoice />
       <p className="lead">Your rules size each plan from these two numbers. They stay in a file on this computer.</p>
       <Form className="sheet-form" validationBehavior="aria" onSubmit={submit}>
         <Typed

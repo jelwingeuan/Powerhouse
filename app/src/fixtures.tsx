@@ -3,7 +3,7 @@
  * ./contracts, never live data or a real core (UI spec ruling 13); used for the README
  * screenshots. Not a Vite build input, so it never ships.
  *
- * ?at=<1-9, 0 or 10> opens a sidebar place as ⌘1–9, ⌘0 do; with at=2 the row whose symbol matches the
+ * ?at=<1-7, or 0> opens a place as ⌘1–7 and ⌘0 (Health) do; with at=2 the row whose symbol matches the
  * plan fixture opens in Plan detail; ?tab=Me opens Analysis › Me; ?look=gauge|approach is the look.
  * ?day=first|starting is the first day, set up or still setting up. ?write=<symbol> opens Write a
  * plan with levels made up here. ?link=starting|held|out is a core that never answers, or goes away.
@@ -14,8 +14,12 @@
  * ?plan=none stays on the list.
  * ?health=loggedout|starved|cold is Health in that state, ?login has OpenD open at login; ?events adds made-up events to today's.
  * ?press=<name>, as often as needed, presses the buttons whose names start so, in turn: a sheet, a
- * practice replay (press=Resume), the Keys. ?row=<n> focuses a list's nth row, so its record opens.
+ * practice replay (press=Resume), Settings. ?row=<n> focuses a list's nth row, so its record opens.
  * ?state=blind|cold|quiet|scored|stale is Analysis, both tabs, on that golden where there is one.
+ * ?feed=stopped has OpenD signed out, so moomoo's prices stopped, until Open OpenD is pressed.
+ * ?moved shows the line about what this version moved, as an owner from before it sees it.
+ * Saves answer from memory and are gone on reload: a plan (its row joins today's closest), an alert
+ * acknowledged, the end-of-day answers.
  */
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { fmt, when } from "./kit/format";
@@ -32,11 +36,14 @@ import timemachine from "./contracts/analysis.timemachine.regular.json";
 import first from "./contracts/today.firstday.json";
 import starting from "./contracts/today.starting.json";
 import regular from "./contracts/today.regular.json";
+import type { PlanFields } from "./core";
 import type { Analysis } from "./kit/types";
 import type { TodayModel } from "./useToday";
 
 const q = new URLSearchParams(location.search);
 if (q.has("look")) localStorage.setItem("powerhouse.look", q.get("look")!); // look.ts reads it as it loads
+if (q.has("moved")) localStorage.removeItem("powerhouse.moved.seen");
+else localStorage.setItem("powerhouse.moved.seen", "1");
 
 // Headless captures never finish a view transition, so the shot would show the page before it.
 if (navigator.userAgent.includes("Headless")) Object.assign(document, { startViewTransition: undefined });
@@ -45,6 +52,13 @@ const day = q.get("day");
 const today = (day === "first" ? first : day === "starting" ? starting : regular) as TodayModel;
 const plan = planFixture(q.get("plan") ?? "regular", Number(q.get("last")));
 const link = q.get("link");
+let signedOut = q.get("feed") === "stopped";
+if (signedOut) {
+  today.feeds.push({ feed: "moomoo", state: "blind", age: "11m", ring: 1 });
+  today.blind = ["moomoo"];
+  today.banner = "moomoo stopped: sign in to OpenD again · timing calls off"; // render.py's words
+  for (const s of today.setup!.steps) Object.assign(s, s.id === "opend" ? { text: "OpenD is open but signed out.", action: "Sign in to OpenD." } : { state: "done", action: null });
+}
 let up = link !== "starting"; // false: the core doesn't answer
 
 /** GET /journal, made up: every kind the core lists, in its words. */
@@ -91,7 +105,7 @@ const goldens = import.meta.glob("./contracts/analysis.{market,me}.*.json", { ea
 const golden = (view: string) => goldens[`./contracts/analysis.${view}.${q.get("state")}.json`] ?? goldens[`./contracts/analysis.${view}.regular.json`];
 
 const GET: [RegExp, unknown][] = [
-  [/^\/analysis\/health$/, healths[q.get("health") ?? (day === "starting" ? "cold" : "")] ?? health],
+  [/^\/analysis\/health$/, () => (signedOut ? loggedout : (healths[q.get("health") ?? (day === "starting" ? "cold" : "")] ?? health))],
   [/^\/journal$/, journal],
   [/^\/record\//, record],
   [/^\/replay\/[^/]+$/, { symbol: replay.symbol, days: ["2026-11-25", "2026-11-27", "2026-11-30"] }],
@@ -99,13 +113,40 @@ const GET: [RegExp, unknown][] = [
   [/^\/analysis\/market$/, golden("market")],
   [/^\/analysis\/me$/, golden("me")],
   [/^\/analysis\/posture$/, day === "first" ? posturePast : day === "starting" ? postureCold : posture],
-  [/^\/analysis\/plan\//, plan],
+  [/^\/analysis\/plan\//, planOf],
   [/^\/analysis\/timemachine\//, timemachine],
   [/^\/practice$/, practice],
 ];
 
+/** What a save does here, in memory. */
+const saves: Record<string, (args: never) => unknown> = {
+  opend_open: () => {
+    signedOut = false;
+    today.feeds = today.feeds.filter((f) => f.feed !== "moomoo").concat({ feed: "moomoo", state: "ok", age: "3s", ring: 0.1 });
+    for (const s of today.setup!.steps) Object.assign(s, { state: "done", action: null });
+    Object.assign(today, { blind: [], banner: null });
+    return "";
+  },
+  plan_save: ({ id, symbol, entry, stop, target }: { id: string | null } & PlanFields) => {
+    const [lo, hi] = [Math.min(...entry), Math.max(...entry)];
+    const side = stop < lo ? "LONG" : "SHORT";
+    const row = today.closest.find((r) => r.plan_id === id) ?? structuredClone(today.closest[0]);
+    if (!today.closest.includes(row)) {
+      Object.assign(row, { plan_id: "P-15", symbol, price: today.closest.find((r) => r.symbol === symbol)?.price ?? { ...row.price, value: null, text: "no price source", age: "never", ring: 1 } });
+      today.closest = [...today.closest, row];
+    }
+    Object.assign(row, { side, stop, target, zone: { lo, hi }, entry: side === "SHORT" ? lo : hi });
+    return row.plan_id;
+  },
+  risk_read: () => JSON.stringify({}),
+  risk_save: () => undefined,
+  core_ack: ({ id }: { id: number }) => void (today.needs_you = today.needs_you.filter((n) => n.id !== `alert:${id}`)),
+  core_eod: () => void (today.needs_you = today.needs_you.filter((n) => !n.sheet)),
+};
+
 mockIPC(
   (cmd, args) => {
+    if (cmd in saves) return saves[cmd](args as never);
     if (cmd === "core_link") return up ? ["fixture", 0] : Promise.reject("core not reachable");
     if (cmd === "tray_update") return null;
     if (cmd === "opend_status" && !q.has("day")) return JSON.stringify({ installed: true, path: null, version: "10.12", running: true, autostart: q.has("login") });
@@ -122,6 +163,39 @@ mockIPC(
 
 function end<T>(xs?: T[] | null): T | undefined {
   return xs?.[xs.length - 1];
+}
+
+/** GET /analysis/plan/<id>: ?plan's golden for its own id; for a row of today's closest, the regular one
+ *  with that row's name, levels and failed checks, its bars moved to fit between them. */
+function planOf(path: string): Analysis {
+  const id = path.split("/").pop()!;
+  const row = id === plan.plan!.id ? undefined : today.closest.find((r) => r.plan_id === id);
+  if (!row) return plan;
+  const golden = planFixture("regular", 0);
+  const a = JSON.parse(JSON.stringify(golden).split(golden.plan!.id).join(id).split(golden.plan!.symbol).join(row.symbol)) as Analysis;
+  a.plan!.side = row.side;
+  const at = (kind: string) => a.levels!.find((l) => l.kind === kind)!;
+  const [zone, stop, target] = [at("entry_zone"), at("stop"), at("target")];
+  const [from, to] = [stop.value!, row.target ? target.value! : zone.hi!];
+  const by = ((row.target ?? row.entry) - row.stop) / (to - from); // below 0 for a short: the bars turn over
+  const move = (v: number | null) => (v === null ? null : Math.round((row.stop + (v - from) * by) * 100) / 100);
+  const s = a.charts![0].series[0];
+  const [h, l] = by < 0 ? [s.l!, s.h!] : [s.h!, s.l!];
+  Object.assign(s, { o: s.o!.map(move), c: s.c!.map(move), h: h.map(move), l: l.map(move) });
+  const out = at("invalidation");
+  Object.assign(out, { value: move(out.value!), text: undefined });
+  Object.assign(zone, row.zone);
+  stop.value = row.stop;
+  if (row.target) target.value = row.target;
+  else a.levels = a.levels!.filter((x) => x !== target);
+  if (a.rail?.atr) a.rail.atr *= Math.abs(by);
+  const failed = today.needs_you.find((n) => n.id === `gate:${id}`)?.failed;
+  const reports = failed?.some((f) => f.startsWith("earnings"));
+  const chart = a.charts![0];
+  chart.markers = chart.markers!.filter((m) => m.kind !== "override" && (m.kind !== "earnings" || reports));
+  for (const m of chart.markers) if (m.kind === "earnings") m.t = "2026-12-03"; // the day TSLA's check names
+    else if (m.failed) Object.assign(m, failed ? { failed } : { label: "rule check, rules 3/3", failed: undefined });
+  return a;
 }
 
 /** A plan golden; the regular one can be mirrored, so a long becomes a short, and its last close moved. */
@@ -204,13 +278,13 @@ const until = (find: () => HTMLElement | null | undefined, then: (el: HTMLElemen
   if (el) then(el);
   else if (tries) setTimeout(() => until(find, then, tries - 1), 50);
 };
-if (q.has("at") && place >= 0 && place <= 10)
+if (q.has("at") && place >= 0 && place <= 7)
   until(
     () => document.querySelector<HTMLElement>(".sidebar"),
     () => setTimeout(() => {
       // after the Shell's key listener is attached
       const mac = document.documentElement.dataset.os !== "windows";
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: String(place % 10), metaKey: mac, ctrlKey: !mac }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: String(place), metaKey: mac, ctrlKey: !mac }));
       const open = `[aria-label$="your plan ${plan.plan!.id}"]`;
       // The scripted click counts as keyboard, so Plan detail's focused back link would show its ring.
       const blur = () => until(() => (document.activeElement?.matches(".kit-link") ? (document.activeElement as HTMLElement) : null), (b) => b.blur());
