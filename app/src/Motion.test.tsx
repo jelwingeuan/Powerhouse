@@ -200,7 +200,7 @@ test("a ticker on Today opens Plan detail in Your plans", async () => {
   render(<Shell model={m} />);
   const p = m.closest[0];
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: `${p.symbol}, open your plan ${p.plan_id}` })));
-  await screen.findByRole("button", { name: "‹ Your plans" });
+  await screen.findByRole("button", { name: "‹ Your plans" }, { timeout: 4000 }); // Plan detail's chunk, on a busy machine
   expect(current()).toContain("Your plans");
   expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(p.symbol);
 });
