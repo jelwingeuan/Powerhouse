@@ -113,7 +113,7 @@ const GET: [RegExp, unknown][] = [
   [/^\/analysis\/market$/, golden("market")],
   [/^\/analysis\/me$/, golden("me")],
   [/^\/analysis\/posture$/, day === "first" ? posturePast : day === "starting" ? postureCold : posture],
-  [/^\/analysis\/plan\//, plan],
+  [/^\/analysis\/plan\//, planOf],
   [/^\/analysis\/timemachine\//, timemachine],
   [/^\/practice$/, practice],
 ];
@@ -138,6 +138,8 @@ const saves: Record<string, (args: never) => unknown> = {
     Object.assign(row, { side, stop, target, zone: { lo, hi }, entry: side === "SHORT" ? lo : hi });
     return row.plan_id;
   },
+  risk_read: () => JSON.stringify({}),
+  risk_save: () => undefined,
   core_ack: ({ id }: { id: number }) => void (today.needs_you = today.needs_you.filter((n) => n.id !== `alert:${id}`)),
   core_eod: () => void (today.needs_you = today.needs_you.filter((n) => !n.sheet)),
 };
@@ -161,6 +163,39 @@ mockIPC(
 
 function end<T>(xs?: T[] | null): T | undefined {
   return xs?.[xs.length - 1];
+}
+
+/** GET /analysis/plan/<id>: ?plan's golden for its own id; for a row of today's closest, the regular one
+ *  with that row's name, levels and failed checks, its bars moved to fit between them. */
+function planOf(path: string): Analysis {
+  const id = path.split("/").pop()!;
+  const row = id === plan.plan!.id ? undefined : today.closest.find((r) => r.plan_id === id);
+  if (!row) return plan;
+  const golden = planFixture("regular", 0);
+  const a = JSON.parse(JSON.stringify(golden).split(golden.plan!.id).join(id).split(golden.plan!.symbol).join(row.symbol)) as Analysis;
+  a.plan!.side = row.side;
+  const at = (kind: string) => a.levels!.find((l) => l.kind === kind)!;
+  const [zone, stop, target] = [at("entry_zone"), at("stop"), at("target")];
+  const [from, to] = [stop.value!, row.target ? target.value! : zone.hi!];
+  const by = ((row.target ?? row.entry) - row.stop) / (to - from); // below 0 for a short: the bars turn over
+  const move = (v: number | null) => (v === null ? null : Math.round((row.stop + (v - from) * by) * 100) / 100);
+  const s = a.charts![0].series[0];
+  const [h, l] = by < 0 ? [s.l!, s.h!] : [s.h!, s.l!];
+  Object.assign(s, { o: s.o!.map(move), c: s.c!.map(move), h: h.map(move), l: l.map(move) });
+  const out = at("invalidation");
+  Object.assign(out, { value: move(out.value!), text: undefined });
+  Object.assign(zone, row.zone);
+  stop.value = row.stop;
+  if (row.target) target.value = row.target;
+  else a.levels = a.levels!.filter((x) => x !== target);
+  if (a.rail?.atr) a.rail.atr *= Math.abs(by);
+  const failed = today.needs_you.find((n) => n.id === `gate:${id}`)?.failed;
+  const reports = failed?.some((f) => f.startsWith("earnings"));
+  const chart = a.charts![0];
+  chart.markers = chart.markers!.filter((m) => m.kind !== "override" && (m.kind !== "earnings" || reports));
+  for (const m of chart.markers) if (m.kind === "earnings") m.t = "2026-12-03"; // the day TSLA's check names
+    else if (m.failed) Object.assign(m, failed ? { failed } : { label: "rule check, rules 3/3", failed: undefined });
+  return a;
 }
 
 /** A plan golden; the regular one can be mirrored, so a long becomes a short, and its last close moved. */
