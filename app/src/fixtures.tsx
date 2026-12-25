@@ -16,6 +16,9 @@
  * ?press=<name>, as often as needed, presses the buttons whose names start so, in turn: a sheet, a
  * practice replay (press=Resume), the Keys. ?row=<n> focuses a list's nth row, so its record opens.
  * ?state=blind|cold|quiet|scored|stale is Analysis, both tabs, on that golden where there is one.
+ * ?feed=stopped has OpenD signed out, so moomoo's prices stopped, until Open OpenD is pressed.
+ * Saves answer from memory and are gone on reload: a plan (its row joins today's closest), an alert
+ * acknowledged, the end-of-day answers.
  */
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { fmt, when } from "./kit/format";
@@ -32,6 +35,7 @@ import timemachine from "./contracts/analysis.timemachine.regular.json";
 import first from "./contracts/today.firstday.json";
 import starting from "./contracts/today.starting.json";
 import regular from "./contracts/today.regular.json";
+import type { PlanFields } from "./core";
 import type { Analysis } from "./kit/types";
 import type { TodayModel } from "./useToday";
 
@@ -45,6 +49,13 @@ const day = q.get("day");
 const today = (day === "first" ? first : day === "starting" ? starting : regular) as TodayModel;
 const plan = planFixture(q.get("plan") ?? "regular", Number(q.get("last")));
 const link = q.get("link");
+let signedOut = q.get("feed") === "stopped";
+if (signedOut) {
+  today.feeds.push({ feed: "moomoo", state: "blind", age: "11m", ring: 1 });
+  today.blind = ["moomoo"];
+  today.banner = "moomoo stopped: sign in to OpenD again · timing calls off"; // render.py's words
+  for (const s of today.setup!.steps) Object.assign(s, s.id === "opend" ? { text: "OpenD is open but signed out.", action: "Sign in to OpenD." } : { state: "done", action: null });
+}
 let up = link !== "starting"; // false: the core doesn't answer
 
 /** GET /journal, made up: every kind the core lists, in its words. */
@@ -91,7 +102,7 @@ const goldens = import.meta.glob("./contracts/analysis.{market,me}.*.json", { ea
 const golden = (view: string) => goldens[`./contracts/analysis.${view}.${q.get("state")}.json`] ?? goldens[`./contracts/analysis.${view}.regular.json`];
 
 const GET: [RegExp, unknown][] = [
-  [/^\/analysis\/health$/, healths[q.get("health") ?? (day === "starting" ? "cold" : "")] ?? health],
+  [/^\/analysis\/health$/, () => (signedOut ? loggedout : (healths[q.get("health") ?? (day === "starting" ? "cold" : "")] ?? health))],
   [/^\/journal$/, journal],
   [/^\/record\//, record],
   [/^\/replay\/[^/]+$/, { symbol: replay.symbol, days: ["2026-11-25", "2026-11-27", "2026-11-30"] }],
@@ -104,8 +115,33 @@ const GET: [RegExp, unknown][] = [
   [/^\/practice$/, practice],
 ];
 
+/** What a save does here, in memory. */
+const saves: Record<string, (args: never) => unknown> = {
+  opend_open: () => {
+    signedOut = false;
+    today.feeds = today.feeds.filter((f) => f.feed !== "moomoo").concat({ feed: "moomoo", state: "ok", age: "3s", ring: 0.1 });
+    for (const s of today.setup!.steps) Object.assign(s, { state: "done", action: null });
+    Object.assign(today, { blind: [], banner: null });
+    return "";
+  },
+  plan_save: ({ id, symbol, entry, stop, target }: { id: string | null } & PlanFields) => {
+    const [lo, hi] = [Math.min(...entry), Math.max(...entry)];
+    const side = stop < lo ? "LONG" : "SHORT";
+    const row = today.closest.find((r) => r.plan_id === id) ?? structuredClone(today.closest[0]);
+    if (!today.closest.includes(row)) {
+      Object.assign(row, { plan_id: "P-15", symbol, price: today.closest.find((r) => r.symbol === symbol)?.price ?? { ...row.price, value: null, text: "no price source", age: "never", ring: 1 } });
+      today.closest = [...today.closest, row];
+    }
+    Object.assign(row, { side, stop, target, zone: { lo, hi }, entry: side === "SHORT" ? lo : hi });
+    return row.plan_id;
+  },
+  core_ack: ({ id }: { id: number }) => void (today.needs_you = today.needs_you.filter((n) => n.id !== `alert:${id}`)),
+  core_eod: () => void (today.needs_you = today.needs_you.filter((n) => !n.sheet)),
+};
+
 mockIPC(
   (cmd, args) => {
+    if (cmd in saves) return saves[cmd](args as never);
     if (cmd === "core_link") return up ? ["fixture", 0] : Promise.reject("core not reachable");
     if (cmd === "tray_update") return null;
     if (cmd === "opend_status" && !q.has("day")) return JSON.stringify({ installed: true, path: null, version: "10.12", running: true, autostart: q.has("login") });
