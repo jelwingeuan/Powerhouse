@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { firstOpen } from "./motion";
 import { Shell } from "./Shell";
 import { FLIP_MS, Today, Verdict } from "./Today";
@@ -17,6 +17,7 @@ let reduce = false;
 let animate: ReturnType<typeof vi.fn>;
 let vt: ReturnType<typeof vi.fn>;
 
+beforeAll(() => import("./PlanDetail") as Promise<unknown>, 60_000); // its chunk can take longer than a wait, on a busy machine
 beforeEach(() => {
   reduce = false;
   window.matchMedia = vi.fn((q: string) => ({
@@ -200,7 +201,7 @@ test("a ticker on Today opens Plan detail in Your plans", async () => {
   render(<Shell model={m} />);
   const p = m.closest[0];
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: `${p.symbol}, open your plan ${p.plan_id}` })));
-  await screen.findByRole("button", { name: "‹ Your plans" }, { timeout: 4000 }); // Plan detail's chunk, on a busy machine
+  await screen.findByRole("button", { name: "‹ Your plans" });
   expect(current()).toContain("Your plans");
   expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(p.symbol);
 });
