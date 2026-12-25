@@ -144,6 +144,14 @@ test("a selection marks the shell inspecting (the inspector's overlay when narro
   expect(shell.classList.contains("inspecting")).toBe(false);
 });
 
+test("the inspector closes when you change place: its record was the last page's", async () => {
+  render(<Shell model={model} />);
+  act(() => inspector.show({ title: "8-K item 2.02", rows: [] }));
+  press("3", { metaKey: true });
+  await waitFor(() => expect(current()).toContain("Events"));
+  expect(inspector.get()).toBeNull();
+});
+
 test("closing the inspector from inside gives the focus back to the row that opened it, and it stays closed", () => {
   const { container } = render(<Shell model={model} />);
   const row = container.querySelector<HTMLElement>(".content [data-item]")!;

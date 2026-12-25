@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The look is chosen in Settings, and the keys are listed in the new **Guide**. `?` still shows them
   anywhere.
 
+### Fixed
+
+- The side panel with a record closes when you go to another place, instead of covering it.
+
 ## [1.4.1] - 2026-12-25
 
 This version starts recording things that count only from the day it is installed. After updating

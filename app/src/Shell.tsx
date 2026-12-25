@@ -110,12 +110,14 @@ export function Shell({ model, link = linkOf(model) }: { model: TodayModel | nul
   const [plan, setPlan] = useState<string | null>(null); // a plan another place asked to open
   const setAt = (place: Place, keyboard: boolean) =>
     move(() => {
+      inspector.show(null); // its record was the last page's
       setPlan(null);
       go(place);
     }, keyboard);
   // A plan another place asked to open: its row morphs into Plan detail's header.
   const openPlan = (id: string, keyboard: boolean) =>
     move(() => {
+      inspector.show(null);
       go("Your plans");
       setPlan(id);
     }, keyboard, "plan");
