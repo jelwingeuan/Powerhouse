@@ -5,7 +5,8 @@
  *
  * ?at=<1-7, or 0> opens a place as ⌘1–7 and ⌘0 (Health) do; with at=2 the row whose symbol matches the
  * plan fixture opens in Plan detail; ?tab=Me opens Analysis › Me; ?look=gauge|approach is the look.
- * ?day=first|starting is the first day, set up or still setting up. ?write=<symbol> opens Write a
+ * ?day=first|starting is the first day, set up or still setting up; eod is after the close, with its questions;
+ * quiet is a day with nothing left to do, or with ?health=cold only the Connect moomoo card. ?write=<symbol> opens Write a
  * plan with levels made up here. ?link=starting|held|out is a core that never answers, or goes away.
  * ?plan=quiet|stale|blind|cold|fired is the plan at=2 opens, or short: the regular one upside down, or
  * year: the regular one after a year, with a rule check each morning; ?target=none takes its target off;
@@ -19,7 +20,7 @@
  * ?feed=stopped has OpenD signed out, so moomoo's prices stopped, until Open OpenD is pressed.
  * ?moved shows the line about what this version moved, as an owner from before it sees it.
  * Saves answer from memory and are gone on reload: a plan (its row joins today's closest), an alert
- * acknowledged, the end-of-day answers.
+ * acknowledged, the end-of-day answers. Each drops what it settles from what next, down to "Nothing needs you".
  */
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { fmt, when } from "./kit/format";
@@ -33,6 +34,7 @@ import posture from "./contracts/analysis.posture.regular.json";
 import replay from "./contracts/practice.replay.json";
 import practice from "./contracts/practice.sessions.json";
 import timemachine from "./contracts/analysis.timemachine.regular.json";
+import eod from "./contracts/today.eod.json";
 import first from "./contracts/today.firstday.json";
 import starting from "./contracts/today.starting.json";
 import regular from "./contracts/today.regular.json";
@@ -49,14 +51,29 @@ else localStorage.setItem("powerhouse.moved.seen", "1");
 if (navigator.userAgent.includes("Headless")) Object.assign(document, { startViewTransition: undefined });
 
 const day = q.get("day");
-const today = (day === "first" ? first : day === "starting" ? starting : regular) as TodayModel;
+const today = (day === "first" ? first : day === "starting" ? starting : day === "eod" ? eod : regular) as TodayModel;
 const plan = planFixture(q.get("plan") ?? "regular", Number(q.get("last")));
 const link = q.get("link");
+/** Takes what a save settled out of today, and says so once nothing is left. */
+const settle = (gone: (id: string) => boolean) => {
+  today.needs_you = today.needs_you.filter((n) => !gone(n.id));
+  today.next = today.next!.filter((n) => !gone(n.id));
+  if (today.needs_you.length || today.blind.length) return;
+  today.quiet_line = "Nothing needs you · all feeds checked 2s ago"; // render.py's words, both
+  if (!today.next.length) today.next = [{ id: "calm", text: "Nothing needs you. This is a normal day." }];
+};
+const fresh = q.has("health"); // else Health has moomoo connected here, so there's no card to connect it
+if (!day || day === "eod") settle((id) => !fresh && (id === "connect" || id === "setup"));
+if (day === "quiet") settle((id) => !fresh || id !== "connect");
 let signedOut = q.get("feed") === "stopped";
 if (signedOut) {
   today.feeds.push({ feed: "moomoo", state: "blind", age: "11m", ring: 1 });
   today.blind = ["moomoo"];
   today.banner = "moomoo stopped: sign in to OpenD again · timing calls off"; // render.py's words
+  const alerts = today.next!.filter((n) => n.id.startsWith("alert:"));
+  const rest = today.next!.slice(alerts.length).filter((n) => n.id !== "calm");
+  today.next = [...alerts, { id: "feed", text: "moomoo stopped: sign in to OpenD again." }, ...rest];
+  today.quiet_line = null;
   for (const s of today.setup!.steps) Object.assign(s, s.id === "opend" ? { text: "OpenD is open but signed out.", action: "Sign in to OpenD." } : { state: "done", action: null });
 }
 let up = link !== "starting"; // false: the core doesn't answer
@@ -125,6 +142,7 @@ const saves: Record<string, (args: never) => unknown> = {
     today.feeds = today.feeds.filter((f) => f.feed !== "moomoo").concat({ feed: "moomoo", state: "ok", age: "3s", ring: 0.1 });
     for (const s of today.setup!.steps) Object.assign(s, { state: "done", action: null });
     Object.assign(today, { blind: [], banner: null });
+    settle((id) => id === "feed");
     return "";
   },
   plan_save: ({ id, symbol, entry, stop, target }: { id: string | null } & PlanFields) => {
@@ -136,12 +154,13 @@ const saves: Record<string, (args: never) => unknown> = {
       today.closest = [...today.closest, row];
     }
     Object.assign(row, { side, stop, target, zone: { lo, hi }, entry: side === "SHORT" ? lo : hi });
+    settle((id) => ["write", `plan:${row.plan_id}`, `gate:${row.plan_id}`].includes(id)); // as if its checks passed
     return row.plan_id;
   },
   risk_read: () => JSON.stringify({}),
   risk_save: () => undefined,
-  core_ack: ({ id }: { id: number }) => void (today.needs_you = today.needs_you.filter((n) => n.id !== `alert:${id}`)),
-  core_eod: () => void (today.needs_you = today.needs_you.filter((n) => !n.sheet)),
+  core_ack: ({ id }: { id: number }) => settle((x) => x === `alert:${id}`),
+  core_eod: () => settle((id) => id.startsWith("eod:")),
 };
 
 mockIPC(
@@ -243,7 +262,7 @@ if (q.get("at") === "2" && q.get("plan") !== "none") {
   if (q.has("gate")) today.needs_you.push({ ...today.needs_you.find((n) => n.id === "gate:P-14")!, id: `gate:${plan_id}`, text: `${symbol} · ${plan_id} · earnings gate · reports Tue 08 Dec · 5 trading days` });
 }
 // And the verdict's "was" is the posture golden's last flip, the one its chart draws.
-if (!day) {
+if (!day || day === "quiet") {
   const ceiling = posture.charts.find((c) => c.id === "posture.ceiling")!;
   const flip = ceiling.markers[ceiling.markers.length - 1];
   const days = ceiling.series[0].t;

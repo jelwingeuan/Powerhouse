@@ -141,7 +141,7 @@ def test_with_an_app_connected_the_line_is_the_very_model_it_was_sent(tmp_path, 
                     sent[got["render"]] = got
 
             listening = asyncio.create_task(listen())
-            await until(lambda: sent)
+            await until(lambda: sent and lines(tmp_path))  # the first minute is saved, so it isn't counted below
             for _ in range(3):
                 n = len(lines(tmp_path))
                 Clock.at += timedelta(minutes=1)

@@ -19,7 +19,7 @@ import { blockedPlans, needOf, sinceOf } from "./words";
 import "./gauge.css";
 
 /** The gauge look: one wide column, each rail from its stop to its target (docs/design/ui-v3/mockup-a.html). */
-export function TodayGauge({ model, onPlan, status, connect, table, setTable }: LayoutProps) {
+export function TodayGauge({ model, onPlan, status, connect, next, table, setTable }: LayoutProps) {
   const blocked = blockedPlans(model);
   const caughtUp = model.since.caught_up;
   return (
@@ -44,7 +44,7 @@ export function TodayGauge({ model, onPlan, status, connect, table, setTable }: 
                   <Source of={n} />
                 </div>
                 <div className="act">
-                  <NeedAction of={n} onPlan={onPlan} />
+                  {n.id !== next && <NeedAction of={n} onPlan={onPlan} />}
                 </div>
               </Item>
             ))}
@@ -80,7 +80,7 @@ export function TodayGauge({ model, onPlan, status, connect, table, setTable }: 
           )}
         </Section>
       ) : (
-        <NoPlans model={model} />
+        <NoPlans model={model} next={next} />
       )}
       <Watchlist names={model.watch} />
       {model.since.items.length > 0 && (

@@ -78,13 +78,16 @@ function Step({ n, title, note, state, said, children }: { n: number; title: str
   );
 }
 
+/** You said Not now, or it's connected: the card stays away. */
+export const connectGone = () => localStorage.getItem(NOT_NOW) === "1" || localStorage.getItem(DONE) === "1";
+
 /**
  * Connect moomoo, on Today until HK and US quotes are live once or you say Not now. OpenD comes
  * from moomoo's own site and is checked against moomoo's signature; you sign in inside
  * OpenD's own window; one admin prompt lets Powerhouse read its quotes. Quotes only.
  */
 export function ConnectMoomoo() {
-  const [gone, setGone] = useState(() => localStorage.getItem(NOT_NOW) === "1" || localStorage.getItem(DONE) === "1");
+  const [gone, setGone] = useState(connectGone);
   if (gone) return null;
   return (
     <Card

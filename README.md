@@ -162,6 +162,11 @@ are, and first keeps the text as it was in the app's own data folder
 comments on them included; your journal keeps its history. A file that isn't a valid list, or a
 link in its place, is left alone and the sheet says why. You can still edit each file by hand.
 
+**What next.** Today opens with one line: the most useful thing to do now, with its button. Plain rules
+pick it, in this order: an alert to acknowledge, a stopped feed or unfinished setup, the end-of-day
+questions, a blocked plan or one that ends within two trading days, your first plan. When there is
+nothing, it says so. It never suggests a position.
+
 **Finding your way.** The sidebar has seven places: Today, Your plans, Events, Journal, Analysis,
 Practice and Guide, on ⌘1 to ⌘7 (Ctrl on Windows). Hold ⌘ to see the digits. **Running**, at the top
 left, says whether Powerhouse runs and how many feeds it hears; it opens **Health** (⌘0). Every key

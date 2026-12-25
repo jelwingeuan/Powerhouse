@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Today opens with one line: the most useful thing to do now, with its button, or that nothing needs
+  you and this is a normal day. The Guide says how it is chosen.
+
 ### Changed
 
 - The sidebar has seven places instead of ten: Today, Your plans, Events, Journal, Analysis, Practice
