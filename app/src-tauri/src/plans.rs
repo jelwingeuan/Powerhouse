@@ -141,7 +141,11 @@ fn build<'a>(text: &str, events: &mut impl Iterator<Item = (Event<'a>, usize, us
     let flow = text[from..to].ends_with(['[', '{']);
     let node = match event {
         Event::Scalar(t, style, ..) => {
-            to = from + text[from..to].trim_end().len();
+            to = match style {
+                // The parser's own end can take in the comment after the quote.
+                ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted => literal(text, style, from, to).map_or(to, |q| q.end + 1),
+                _ => from + text[from..to].trim_end().len(),
+            };
             // A last line with no newline after it says the same as one with it.
             return Some(At { from, to, flow: false, node: Node::Text(t.trim_end_matches('\n').into(), style == ScalarStyle::Plain) });
         }
