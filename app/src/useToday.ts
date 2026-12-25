@@ -24,6 +24,8 @@ export type TodayModel = {
     inputs: string | null;
     age: string | null;
   };
+  /** What to do now, best first; the app shows the first it can. An older service leaves it out. */
+  next?: NextItem[];
   /** ack: an open P0/P1 alert, which Acknowledge clears; false for a failed gate. */
   /** eod:<day>: from 16:15 ET (13:15 on half days) until answered in the app, the end-of-day
    *  sheet (core entries.py), with its words. */
@@ -76,6 +78,9 @@ export type TodayModel = {
   disclaimer: string;
 };
 
+/** id: a needs_you row's, "plan:<id>", "feed", "connect", "setup", "write" or "calm". */
+export type NextItem = { id: string; text: string };
+
 export type Rating = "useful" | "noise";
 
 export type EodSheetModel = {
@@ -126,6 +131,7 @@ export function hold(m: TodayModel, s: number): TodayModel {
   return {
     ...m,
     verdict: { ...m.verdict, age: m.verdict.age && on(m.verdict.age) },
+    next: m.next?.map((n) => (n.id === "calm" ? { ...n, text: "Nothing needed you at the last update." } : n)),
     needs_you: m.needs_you.map(aged),
     closest: m.closest.map(plan),
     watch: m.watch?.map(priced).map((w) => (w.price.stale ? { ...w, change: null } : w)),

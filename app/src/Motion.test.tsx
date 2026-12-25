@@ -5,12 +5,13 @@ import { Shell } from "./Shell";
 import { FLIP_MS, Today, Verdict } from "./Today";
 import type { TodayModel } from "./useToday";
 import regular from "./contracts/today.regular.json";
-import quiet from "./contracts/today.quiet.json";
+import quietGolden from "./contracts/today.quiet.json";
 import blind from "./contracts/today.blind.json";
 
 vi.mock("./core", () => ({ serviceStale: () => Promise.resolve(false), ack: vi.fn(), rate: vi.fn(), coreGet: vi.fn(() => new Promise(() => {})) }));
 
 const BANNED = /\b(buy|sell|trade|send|execute|place)/i;
+const quiet = { ...quietGolden, next: [{ id: "calm", text: "Nothing needs you. This is a normal day." }] };
 const copy = (m: unknown) => structuredClone(m) as TodayModel;
 let reduce = false;
 let animate: ReturnType<typeof vi.fn>;
@@ -148,8 +149,8 @@ test("the quiet-day drawing sits beside the feeds-checked line, only on a quiet 
   const { container, rerender } = render(<Today model={q} />);
   const canvas = calm(container)!;
   expect(canvas.getAttribute("aria-hidden")).toBe("true");
-  expect(canvas.parentElement!.textContent).toBe(q.quiet_line); // beside it, in its row, no text over it
-  expect(within(canvas.parentElement!).getByText(q.quiet_line!)).toBeTruthy();
+  expect(canvas.parentElement).toBe(screen.getByRole("region", { name: "What next" })); // beside it, in its row, no text over it
+  expect(within(canvas.parentElement!).getByText("All feeds checked 2s ago")).toBeTruthy();
 
   rerender(<Today model={{ ...q, needs_you: copy(regular).needs_you }} />); // something needs you
   expect(calm(container)).toBeNull();

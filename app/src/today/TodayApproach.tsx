@@ -17,7 +17,7 @@ const What = ({ of }: { of: Need | Seen }) => (
 /** The approach look: one dial for every plan, centred on your entry, with what needs you beside it
  *  (docs/design/ui-v3/mockup-b.html). The panel comes before the dial in the page, so J, K and a
  *  screen reader meet it first. */
-export function TodayApproach({ model, onPlan, status, connect, table, setTable }: LayoutProps) {
+export function TodayApproach({ model, onPlan, status, connect, next, table, setTable }: LayoutProps) {
   const blocked = blockedPlans(model);
   const dial = dialOf(model.closest);
   const caughtUp = model.since.caught_up;
@@ -43,7 +43,7 @@ export function TodayApproach({ model, onPlan, status, connect, table, setTable 
                     {n.gate && <span>{n.gate}</span>}
                     <Rate of={n} />
                   </div>
-                  <NeedAction of={n} onPlan={onPlan} />
+                  {n.id !== next && <NeedAction of={n} onPlan={onPlan} />}
                   <div className="what">
                     <What of={n} />
                     <Source of={n} />
@@ -113,7 +113,7 @@ export function TodayApproach({ model, onPlan, status, connect, table, setTable 
             )}
           </Section>
         ) : (
-          <NoPlans model={model} />
+          <NoPlans model={model} next={next} />
         )}
         <Watchlist names={model.watch} />
         <Disclaimer />

@@ -79,6 +79,14 @@ section { margin-top: 32px; }
 /* The quiet-day drawing sits beside the line, never behind it. */
 .quiet { display: flex; align-items: center; gap: 16px; }
 .calm { flex: none; width: 160px; height: 32px; color: var(--ink); }
+/* What next: one line over the verdict, its button after the last word. */
+.next-up { margin: 0; line-height: 28px; text-wrap: pretty; }
+.next-up:focus { outline: none; }
+.next-up:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 2px; }
+.next-up b { margin-right: 8px; font-weight: 600; }
+.next-up .tag { display: inline-block; margin-right: 8px; color: var(--ink-2); }
+.next-up .why, .next-up .action ~ .meta { display: block; line-height: 20px; }
+.next-up .calm { margin-block: -2px; vertical-align: middle; }
 .mode { margin: 0 calc(0px - var(--pad)); padding: 4px var(--pad); background: var(--paused); color: var(--content); }
 
 /* The plans share one set of columns, so every rail has the same two ends. */

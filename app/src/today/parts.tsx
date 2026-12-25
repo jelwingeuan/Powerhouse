@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, ViewTransition, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useRef, useState, ViewTransition, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Button, Group, Meter } from "react-aria-components";
 import { ack, rate } from "../core";
 import { Icon } from "../kit/Icon";
@@ -8,9 +8,8 @@ import { Ring } from "../kit/Ring";
 import { MORPH, planName, reduced, spring, useReducedMotion, useVisible } from "../motion";
 import { planSheet } from "../PlanSheet";
 import { settings } from "../Settings";
-import { EodSheet } from "../Sheets";
-import type { Price, Rating, TodayModel } from "../useToday";
-import { quietDay, type Need, type Seen } from "./words";
+import type { NextItem, Price, Rating, TodayModel } from "../useToday";
+import { cap, needOf, quietDay, type Need, type Seen } from "./words";
 
 /**
  * Today's pieces, the same in both looks: what they say, do and announce. A layout
@@ -25,10 +24,12 @@ export type OpenPlan = (id: string, keyboard: boolean) => void;
 export type LayoutProps = {
   model: TodayModel;
   onPlan?: OpenPlan;
-  /** The mode line, the stale-service banner and the service's line: first, and never hidden. */
+  /** The mode line, the stale-service banner, what next and the service's line: first, and never hidden. */
   status: ReactNode;
   /** The Connect moomoo card, or what is still being set up; nothing while neither is wanted. */
   connect: ReactNode;
+  /** The id of what next: that line has the button, so its row below has none. */
+  next?: string;
   /** The closest plans as a table: kept here, so a change of look keeps it. */
   table: boolean;
   setTable: (on: boolean) => void;
@@ -101,23 +102,50 @@ export function Source({ of }: { of: Need | Seen }) {
 }
 
 /** What a needs-you row asks for: Acknowledge, Answer…, Open Settings or Open plan. One button, then its error if it fails. */
-export function NeedAction({ of, onPlan }: { of: Need; onPlan?: OpenPlan }) {
+export function NeedAction({ of, onPlan, primary }: { of: Need; onPlan?: OpenPlan; primary?: boolean }) {
   const say = sayId(of.id);
-  if (of.ack) return <AckButton id={of.id} describedBy={say} />;
-  if (of.sheet) return <EodButton n={of} describedBy={say} />;
+  const look = `action${primary ? " primary" : ""}`;
+  if (of.ack) return <AckButton id={of.id} describedBy={say} look={look} />;
+  if (of.sheet) return <EodButton id={of.id} describedBy={say} look={look} />;
   if (of.kind === "gate" && /\bin Settings\b/.test(of.what))
     return (
-      <Button className="action" aria-describedby={say} onPress={settings.open}>
+      <Button className={look} aria-describedby={say} onPress={settings.open}>
         Open Settings
       </Button>
     );
   if (of.plan && onPlan)
     return (
-      <Button className="action" aria-describedby={say} onPress={(e) => onPlan(of.plan!, e.pointerType === "keyboard")}>
+      <Button className={look} aria-describedby={say} onPress={(e) => onPlan(of.plan!, e.pointerType === "keyboard")}>
         Open plan
       </Button>
     );
   return null;
+}
+
+/** What to do now: the core's sentence and its one button, or that nothing needs you. A stopped feed's line is
+ *  the banner (ServiceLine), so nothing more is drawn for it. */
+export function NextUp({ item, model, onPlan }: { item: NextItem; model: TodayModel; onPlan?: OpenPlan }) {
+  const text = useId();
+  if (item.id === "feed") return null;
+  const calm = item.id === "calm";
+  const row = model.needs_you.find((n) => n.id === item.id);
+  const plan = /^plan:(.+)/.exec(item.id)?.[1];
+  const checked = calm && cap(model.quiet_line?.split(" · ").slice(1).join(" · ") ?? "");
+  return (
+    <section className="next-up" data-id={item.id} aria-label="What next" tabIndex={-1}>
+      {!calm && <span className="tag">Next</span>}
+      <b id={text}>{item.text}</b>{" "}
+      {row && <NeedAction of={needOf(row)} onPlan={onPlan} primary />}
+      {plan && onPlan && (
+        <Button className="action primary" aria-describedby={text} onPress={(e) => onPlan(plan, e.pointerType === "keyboard")}>
+          Open plan
+        </Button>
+      )}
+      {item.id === "write" && <WritePlan primary />}
+      {checked && <span className="tag">{checked}</span>}
+      {calm && <QuietDrawing model={model} />}
+    </section>
+  );
 }
 
 /** Useful and Noise, on the rows the core lets you rate; nothing on the others. */
@@ -177,14 +205,14 @@ export const WritePlan = ({ symbol, primary }: { symbol?: string; primary?: bool
 );
 
 /** In place of the closest plans: none is a fact, not a failed read, and the next step is yours. */
-export function NoPlans({ model }: { model: TodayModel }) {
+export function NoPlans({ model, next }: { model: TodayModel; next?: string }) {
   const first = model.setup?.steps.some((s) => s.id === "plan" && s.state !== "done");
   return (
-    <div className="no-plans">
+    <div className="no-plans" data-id="write">
       <p>
         <b>{first ? "Write your first plan." : "No plans waiting."}</b> Your entry, stop and target show here against the live price.
       </p>
-      <WritePlan primary />
+      {next !== "write" && <WritePlan primary />}
     </div>
   );
 }
@@ -265,17 +293,22 @@ export function EventList({ events }: { events: TodayModel["events"] }) {
   );
 }
 
-/** The quiet day's one line, and its drawing while nothing at all needs you. */
+/** The quiet day's one line, from a service too old to say what next, and its drawing. */
 export function Quiet({ model }: { model: TodayModel }) {
-  const still = useReducedMotion();
-  const visible = useVisible();
-  if (!model.quiet_line) return null;
+  if (!model.quiet_line || model.next) return null;
   return (
     <div className="quiet">
       <p>{model.quiet_line}</p>
-      {quietDay(model) && !still && visible && <QuietField />}
+      <QuietDrawing model={model} />
     </div>
   );
+}
+
+/** Only while nothing at all needs you. */
+function QuietDrawing({ model }: { model: TodayModel }) {
+  const still = useReducedMotion();
+  const visible = useVisible();
+  return quietDay(model) && !still && visible ? <QuietField /> : null;
 }
 
 const QUIET_FPS = 12;
@@ -411,23 +444,26 @@ export function Verdict({ verdict, children }: { verdict: TodayModel["verdict"];
   );
 }
 
+export type AckState = { busy: boolean; why: string | null };
+/** Each alert's acknowledge, by row id: Today's, for the same reason as Eod below. */
+export const Acks = createContext<[Record<string, AckState>, Dispatch<SetStateAction<Record<string, AckState>>>]>([{}, () => {}]);
+
 /** Clears the alert through the core; the row goes with the next push. A failure says why. */
-function AckButton({ id, describedBy }: { id: string; describedBy?: string }) {
-  const [busy, setBusy] = useState(false);
-  const [why, setWhy] = useState<string | null>(null);
+function AckButton({ id, describedBy, look }: { id: string; describedBy?: string; look: string }) {
+  const [acks, setAcks] = useContext(Acks);
+  const { busy = false, why = null } = acks[id] ?? {};
+  const set = (s: AckState) => setAcks((all) => ({ ...all, [id]: s }));
   const press = async () => {
-    setBusy(true);
-    setWhy(null);
+    set({ busy: true, why: null });
     try {
       await ack(id);
     } catch (e) {
-      setWhy(`Not acknowledged: ${e}`);
-      setBusy(false);
+      set({ busy: false, why: `Not acknowledged: ${e}` });
     }
   };
   return (
     <>
-      <Button className="action" isPending={busy} aria-describedby={describedBy} onPress={press}>
+      <Button className={look} isPending={busy} aria-describedby={describedBy} onPress={press}>
         Acknowledge
       </Button>
       {why && (
@@ -468,29 +504,23 @@ function RateButtons({ id, rating, describedBy }: { id: string; rating: Rating |
   );
 }
 
-/** The end-of-day row opens its sheet; the row goes once the core has the answers. */
-function EodButton({ n, describedBy }: { n: TodayModel["needs_you"][number]; describedBy: string }) {
-  const [open, setOpen] = useState(false);
-  const [said, setSaid] = useState<string | null>(null);
+/** The end-of-day sheet is Today's (Today.tsx), so what you typed stays when its button moves between the
+ *  row and what next. `said`: what came of it. */
+export const Eod = createContext<{ said: (id: string) => string | null; open: (id: string) => void }>({ said: () => null, open() {} });
+
+/** Opens the end-of-day sheet; the row goes once the core has the answers. */
+function EodButton({ id, describedBy, look }: { id: string; describedBy: string; look: string }) {
+  const { said, open } = useContext(Eod);
+  const done = said(id);
   return (
     <>
-      <Button className="action" aria-describedby={describedBy} onPress={() => setOpen(true)}>
+      <Button className={look} aria-describedby={describedBy} onPress={() => open(id)}>
         Answer…
       </Button>
-      {said && (
+      {done && (
         <span className="meta" role="status">
-          {said}
+          {done}
         </span>
-      )}
-      {open && (
-        <EodSheet
-          row={n}
-          onClose={() => setOpen(false)}
-          onDone={(s) => {
-            setOpen(false);
-            setSaid(s);
-          }}
-        />
       )}
     </>
   );

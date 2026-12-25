@@ -23,6 +23,10 @@
 .today-gauge .banner .action { margin: 0; }
 .today-gauge .banner [role="alert"] { flex-basis: 100%; }
 
+.today-gauge .next-up { margin: 0 0 16px; }
+.today-gauge .next-card { margin: 0 0 24px; }
+.today-gauge .next-card section { margin-top: 0; }
+
 /* ---- The verdict and the ceiling ---- */
 .today-gauge .hero { --h: 68px; --last: 184px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--right); column-gap: 24px; }
 .today-gauge .verdict, .today-gauge .hero .kit-frame { display: contents; }
@@ -196,6 +200,7 @@
 }
 /* A narrow column: the facts and the rail go under the name. */
 @container (max-width: 720px) {
+  .today-gauge .next-up .calm { display: none; } /* it would take a line of its own */
   .today-gauge .hero { --right: 120px; }
   .today-gauge .hero .kit-cap { grid-row: 6; grid-column: 1 / -1; justify-self: start; }
   .today-gauge .need, .today-gauge .near, .today-gauge .seen { grid-template-columns: 16px minmax(0, 1fr) auto; row-gap: 4px; padding-top: 6px; padding-bottom: 6px; }

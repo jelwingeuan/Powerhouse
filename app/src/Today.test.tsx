@@ -1,14 +1,16 @@
+import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import past from "./contracts/analysis.posture.past.json";
 import posture from "./contracts/analysis.posture.regular.json";
 import { ack, coreGet, opendOpen, rate } from "./core";
 import css from "./today.css?raw";
+import approachCss from "./today/approach.css?raw";
 import { read } from "./kit/railmath";
 import { look, LOOKS } from "./look";
 import { PlanRow, spoken, Today } from "./Today";
 import { needOf, sinceOf } from "./today/words";
-import type { TodayModel } from "./useToday";
+import { hold, type TodayModel } from "./useToday";
 
 vi.mock("./core", () => ({ serviceStale: () => Promise.resolve(false), ack: vi.fn(), rate: vi.fn(), coreGet: vi.fn(() => new Promise(() => {})), opendStatus: () => new Promise(() => {}), opendOpen: vi.fn(), onOpendProgress: () => Promise.resolve(() => {}) }));
 
@@ -23,6 +25,7 @@ const BANNED = /\b(buy|sell|trade|send|execute|place)/i;
 afterEach(() => {
   cleanup();
   look.set("approach");
+  localStorage.removeItem("powerhouse.connect-moomoo.not-now");
 });
 
 /** The text an element shows or reads out, without the row's hidden sentence. */
@@ -141,12 +144,17 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
     expect(document.querySelectorAll(".price-rail")).toHaveLength(m.closest.length);
   });
 
-  test("a quiet day collapses to one line", () => {
-    const model = golden("quiet");
+  test("a service too old to say what next: the quiet line, and every row keeps its button", () => {
+    render(<Today model={{ ...golden("regular"), next: undefined }} />);
+    expect(screen.queryByRole("region", { name: "What next" })).toBeNull();
+    expect(within(item("alert:5")).getByRole("button", { name: "Acknowledge" }).className).toBe("action");
+    cleanup();
+    const model = { ...golden("quiet"), next: undefined };
     render(<Today model={model} />);
     expect(screen.getByText(model.quiet_line!)).toBeTruthy();
     expect(screen.queryByText(/^Needs you/)).toBeNull();
     expect(screen.getByText("Write your first plan.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Write a plan" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Show as table/ })).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -219,7 +227,7 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
     expect([...container.querySelectorAll("button")].filter((b) => b.textContent === "Open OpenD")).toHaveLength(1); // said once
   });
 
-  test("Acknowledge sits on alert rows only, sends the row id, and says why when refused", async () => {
+  test("Acknowledge is for alerts only, sends the row id, and says why when refused", async () => {
     const model = golden("regular");
     render(<Today model={model} />);
     const buttons = screen.getAllByRole("button", { name: "Acknowledge" });
@@ -227,7 +235,7 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
     vi.mocked(ack).mockRejectedValueOnce("core not reachable");
     fireEvent.click(buttons[0]);
     expect(ack).toHaveBeenCalledWith("alert:5");
-    await waitFor(() => expect(within(item("alert:5")).getByRole("alert").textContent).toBe("Not acknowledged: core not reachable"));
+    await waitFor(() => expect(within(screen.getByRole("region", { name: "What next" })).getByRole("alert").textContent).toBe("Not acknowledged: core not reachable"));
     expect(buttons[0].hasAttribute("disabled")).toBe(false); // free to try again
   });
 
@@ -249,6 +257,204 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
     expect(await within(since).findByRole("alert")).toHaveProperty("textContent", "Not rated: core not reachable");
     expect(container.textContent).not.toMatch(BANNED);
   });
+});
+
+describe.each(LOOKS.map((l) => l.id))("what next, %s", (id) => {
+  beforeEach(() => look.set(id));
+  const line = () => screen.getByRole("region", { name: "What next" });
+  const buttons = (el: HTMLElement) => [...el.querySelectorAll("button")].map((b) => b.textContent);
+  const model = (next: TodayModel["next"], m: Partial<TodayModel> = {}): TodayModel => ({ ...golden("regular"), next, ...m });
+  const from = (name: string, first: string) => {
+    const m = golden(name);
+    return { ...m, next: m.next!.slice(m.next!.findIndex((n) => n.id === first)) };
+  };
+  const calm = { needs_you: [], quiet_line: "Nothing needs you · all feeds checked 2s ago" };
+  /** Connect moomoo asks for this, and draws its card once it's read. */
+  const notConnected = () => vi.mocked(coreGet).mockImplementation((path) => (path === "/analysis/health" ? Promise.resolve({ quota: { opend: null, subscription: null, line: "" } }) : new Promise(() => {})) as never);
+
+  test.each([
+    ["alert:5", "Next AAPL: stop breached at 189.4. ", "Acknowledge"],
+    ["alert:4", "Next NVDA: near your entry. ", "Acknowledge"],
+    ["eod:2026-11-30", "Next The end-of-day questions for Mon 30 Nov are waiting. ", "Answer…"],
+    ["gate:P-12", "Next NVDA is blocked: max entries per session reached. ", "Open plan"],
+  ])("%s: the core's sentence and its button, which its row gives up", (first, text, button) => {
+    const m = from("regular", first);
+    render(<Today model={m} onPlan={() => {}} />);
+    expect(line().textContent!.replace("Next", "Next ")).toBe(text + button);
+    expect(buttons(line())).toEqual([button]);
+    expect(line().querySelector("button")!.className).toBe("action primary");
+    expect(line().getAttribute("aria-live") ?? line().querySelector("[aria-live], [role=status], [role=alert]")).toBeNull();
+    for (const n of m.needs_you) {
+      const left = [...item(n.id).querySelectorAll("button")].filter((b) => !b.closest(".rate"));
+      expect(left).toHaveLength(n.id === first ? 0 : 1);
+    }
+    if (first === "alert:4") expect(within(item(first)).getByRole("button", { name: "Useful" })).toBeTruthy();
+  });
+
+  test("a plan about to end opens; no plan yet is written from here, not from below", () => {
+    const onPlan = vi.fn();
+    render(<Today model={model([{ id: "plan:P-11", text: "Your BTC-USD plan ends today." }])} onPlan={onPlan} />);
+    fireEvent.click(within(line()).getByRole("button", { name: "Open plan" }));
+    expect(onPlan.mock.calls[0][0]).toBe("P-11");
+    cleanup();
+    render(<Today model={golden("firstday")} />);
+    expect(buttons(line())).toEqual(["Write a plan"]);
+    expect(document.querySelector(".no-plans")!.textContent).toMatch(/^Write your first plan/);
+    expect(document.querySelector(".no-plans button")).toBeNull();
+  });
+
+  test("a stopped feed is the banner alone, and an id this app doesn't know is passed over", () => {
+    const m = model([{ id: "later", text: "?" }, { id: "feed", text: "moomoo stopped: open OpenD and sign in." }], { banner: "moomoo stopped: open OpenD and sign in · timing calls off" });
+    render(<Today model={m} />);
+    expect(screen.queryByRole("region", { name: "What next" })).toBeNull();
+    expect(screen.getAllByText(/moomoo stopped/)).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Open OpenD" })).toHaveLength(1);
+  });
+
+  test("Connect moomoo moves up; Not now passes the turn on, and focus with it", async () => {
+    notConnected();
+    render(<Today model={from("regular", "connect")} onPlan={() => {}} />);
+    expect(screen.queryByRole("region", { name: "What next" })).toBeNull(); // still asking, and nothing else flashes by
+    const card = await screen.findByRole("region", { name: /moomoo/ });
+    expect(line().contains(card)).toBe(true);
+    expect(line().textContent).not.toContain("isn't allowed");
+    const no = within(card).getByRole("button", { name: "Not now" });
+    act(() => no.focus());
+    fireEvent.click(no);
+    await waitFor(() => expect(line().textContent).toContain("NVDA is blocked"));
+    expect(document.activeElement).toBe(within(line()).getByRole("button", { name: "Open plan" }));
+  });
+
+  test("after Not now, with nothing else to do, the day is calm; paused, the mode line says it", () => {
+    localStorage.setItem("powerhouse.connect-moomoo.not-now", "1");
+    const only = [{ id: "connect", text: "Powerhouse isn't allowed to read moomoo quotes yet. Allow moomoo quotes." }];
+    const { rerender } = render(<Today model={model(only, calm)} />);
+    expect(line().textContent).toBe("Nothing needs you. All feeds checked 2s ago");
+    rerender(<Today model={model(only, { ...calm, mode: { label: "PAUSE_ALERTS", words: "Paused: alerts" } })} />);
+    expect(screen.queryByRole("region", { name: "What next" })).toBeNull();
+    expect(screen.getByText("Paused: alerts")).toBeTruthy();
+  });
+
+  test("unfinished setup's strip moves up too", () => {
+    const m = structuredClone(golden("starting"));
+    Object.assign(m.setup!.steps.find((s) => s.id === "opend")!, { state: "todo", text: "OpenD is open but signed out.", action: "Sign in to OpenD." });
+    render(<Today model={{ ...m, next: [{ id: "setup", text: "OpenD is open but signed out. Sign in to OpenD." }, ...m.next!] }} />);
+    expect(within(line()).getByRole("region", { name: "Setting up" })).toBeTruthy();
+    expect(buttons(line())).toEqual(["Open OpenD"]);
+    expect(document.querySelector(".no-plans button")).toBeTruthy(); // not what next, so it keeps its own
+  });
+
+  test("calm: nothing needs you, the feeds in quiet words, once; and what it was while the core is away", () => {
+    const m = model([{ id: "calm", text: "Nothing needs you. This is a normal day." }], calm);
+    const { rerender } = render(<Today model={m} />);
+    expect(line().textContent).toBe("Nothing needs you. This is a normal day. All feeds checked 2s ago");
+    expect(line().querySelector("canvas.calm")).toBeTruthy();
+    expect(screen.getAllByText(/Nothing needs you/)).toHaveLength(1);
+    rerender(<Today model={hold(m, 5)} />);
+    expect(line().textContent!.trim()).toBe("Nothing needed you at the last update.");
+  });
+
+  test("once acknowledged, focus goes on to the next button, or to the line when it has none", () => {
+    vi.mocked(ack).mockResolvedValue(undefined);
+    const m = from("regular", "alert:5");
+    const { rerender } = render(<Today model={m} onPlan={() => {}} />);
+    act(() => within(line()).getByRole("button", { name: "Acknowledge" }).focus());
+    rerender(<Today model={from("regular", "gate:P-12")} onPlan={() => {}} />);
+    expect(document.activeElement).toBe(within(line()).getByRole("button", { name: "Open plan" }));
+    rerender(<Today model={model([{ id: "calm", text: "Nothing needs you. This is a normal day." }], calm)} />);
+    expect(document.activeElement).toBe(line());
+    rerender(<Today model={m} />);
+    act(() => (document.activeElement as HTMLElement).blur());
+    rerender(<Today model={from("regular", "alert:4")} />);
+    expect(document.activeElement).toBe(document.body); // it wasn't there, so it isn't taken
+  });
+
+  test("a P0 that takes the line doesn't take focus: it stays with the item it was on, in its row and back", () => {
+    const { rerender } = render(<Today model={from("regular", "alert:4")} onPlan={() => {}} />);
+    act(() => within(line()).getByRole("button", { name: "Acknowledge" }).focus());
+    rerender(<Today model={golden("regular")} onPlan={() => {}} />);
+    expect(line().textContent).toContain("AAPL: stop breached");
+    expect(document.activeElement).toBe(within(item("alert:4")).getByRole("button", { name: "Acknowledge" }));
+    rerender(<Today model={from("regular", "alert:4")} onPlan={() => {}} />);
+    expect(document.activeElement).toBe(within(line()).getByRole("button", { name: "Acknowledge" }));
+    rerender(<Today model={golden("regular")} onPlan={() => {}} />);
+    const m = golden("regular");
+    const without = (id: string) => ({ ...m, needs_you: m.needs_you.filter((n) => n.id !== id), next: m.next!.filter((n) => n.id !== id) });
+    rerender(<Today model={without("alert:4")} onPlan={() => {}} />); // its row went: not on to the P0's button
+    expect(document.activeElement).toBe(line());
+  });
+
+  test("a P0 over a plan about to end, or no plan yet, leaves focus on that plan or its button", () => {
+    const p0 = golden("regular").next![0];
+    const plan = { id: "plan:P-11", text: "Your BTC-USD plan ends today." };
+    const { rerender } = render(<Today model={model([plan])} onPlan={() => {}} />);
+    act(() => within(line()).getByRole("button", { name: "Open plan" }).focus());
+    rerender(<Today model={model([p0, plan])} onPlan={() => {}} />);
+    expect(document.activeElement).toBe(within(near("P-11")).getByRole("button"));
+    cleanup();
+    const write = { id: "write", text: "You have no plan yet. Its levels are yours to write." };
+    const { rerender: again } = render(<Today model={model([write], { closest: [] })} />);
+    act(() => within(line()).getByRole("button", { name: "Write a plan" }).focus());
+    again(<Today model={model([p0, write], { closest: [] })} />);
+    expect(document.activeElement).toBe(document.querySelector(".no-plans button"));
+  });
+
+  test("a P0 that moves the Connect moomoo card down leaves focus in it", async () => {
+    notConnected();
+    const { rerender } = render(<Today model={from("regular", "connect")} />, { wrapper: StrictMode }); // as main.tsx has it
+    const no = await screen.findByRole("button", { name: "Not now" });
+    act(() => no.focus());
+    rerender(<Today model={golden("regular")} />);
+    expect(line().textContent).toContain("AAPL: stop breached");
+    expect(no.isConnected).toBe(true);
+    expect(document.activeElement).toBe(no);
+    rerender(<Today model={from("regular", "connect")} />);
+    expect(line().contains(no)).toBe(true);
+    expect(document.activeElement).toBe(no);
+  });
+
+  test("an acknowledge under way, or refused, goes with its button when a P0 takes the line", async () => {
+    let refuse = (_: string) => {};
+    vi.mocked(ack).mockReturnValueOnce(new Promise((_, no) => (refuse = no)));
+    const { rerender } = render(<Today model={from("regular", "alert:4")} />);
+    fireEvent.click(within(line()).getByRole("button", { name: "Acknowledge" }));
+    rerender(<Today model={golden("regular")} />);
+    expect(within(item("alert:4")).getByRole("button", { name: "Acknowledge" }).hasAttribute("data-pending")).toBe(true);
+    expect(within(line()).getByRole("button", { name: "Acknowledge" }).hasAttribute("data-pending")).toBe(false);
+    await act(async () => refuse("core busy"));
+    expect(within(item("alert:4")).getByRole("alert").textContent).toBe("Not acknowledged: core busy");
+    rerender(<Today model={from("regular", "alert:4")} />);
+    expect(within(line()).getByRole("alert").textContent).toBe("Not acknowledged: core busy");
+  });
+
+  test("the end-of-day sheet closes when the core goes out, and stays closed when it's back", () => {
+    const m = from("regular", "eod:2026-11-30");
+    const { rerender } = render(<Today model={m} />);
+    fireEvent.click(within(line()).getByRole("button", { name: "Answer…" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    rerender(<Today model={null} />);
+    rerender(<Today model={m} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("a P0 that takes the line leaves the end-of-day answers you are typing", () => {
+    const { rerender } = render(<Today model={from("regular", "eod:2026-11-30")} />);
+    fireEvent.click(within(line()).getByRole("button", { name: "Answer…" }));
+    fireEvent.change(screen.getByLabelText("2/3 Why?"), { target: { value: "The range held." } });
+    rerender(<Today model={golden("regular")} />);
+    expect((screen.getByLabelText("2/3 Why?") as HTMLTextAreaElement).value).toBe("The range held.");
+  });
+});
+
+test("approach, narrow: the side panel goes only when it's empty, not when it holds an older service's quiet line", () => {
+  const hides = /(\.today-approach \.side-panel:not\(.*\)) \{ display: none; \}/.exec(approachCss)![1];
+  const bare = { ...golden("quiet"), since: { ...golden("quiet").since, items: [] }, events: [] };
+  localStorage.setItem("powerhouse.connect-moomoo.not-now", "1");
+  const { rerender } = render(<Today model={{ ...bare, next: undefined }} />);
+  expect(document.querySelector(".side-panel .quiet")).toBeTruthy();
+  expect(document.querySelector(hides)).toBeNull();
+  rerender(<Today model={{ ...bare, next: [{ id: "calm", text: "Nothing needs you. This is a normal day." }] }} />);
+  expect(document.querySelector(hides)).toBeTruthy();
 });
 
 test("a change of look keeps the table and the Connect moomoo card as they were", async () => {
