@@ -12,6 +12,12 @@
     "inputs": "5 of 5 inputs",
     "age": "2m"
   },
+  "next": [
+    {
+      "id": "write",
+      "text": "You have no plan yet. Its levels are yours to write."
+    }
+  ],
   "needs_you": [],
   "since": {
     "items": [],
@@ -204,7 +210,7 @@
   "tray": {
     "state": "calm",
     "title": null,
-    "tooltip": "Nothing needs you"
+    "tooltip": "You have no plan yet. Its levels are yours to write."
   },
   "flyout": {
     "verdict": "New entries allowed.",

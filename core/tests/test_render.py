@@ -420,3 +420,218 @@ def test_a_gate_row_names_every_gate_the_rule_check_failed(tmp_path):
     assert row["text"] == "TSLA · P-14 · sizing gate · set 1R in Settings · +1 more"
     assert row["failed"] == ["sizing gate · set 1R in Settings",
                              "earnings gate · reports Thu 03 Dec · 2 trading days"]
+
+
+# --- "next": what to do now, best first ------------------------------------------------------
+
+def nexts(data: Path, now=NOW) -> list[tuple]:
+    return [(n["id"], n["text"]) for n in render.today(data, now)["next"]]
+
+
+def ids(data: Path, now=NOW) -> list[str]:
+    return [i for i, _ in nexts(data, now)]
+
+
+def settled(data: Path, at=NOW) -> Path:
+    """Nothing to do: moomoo works, a watchlist, one plan with weeks to go, its checks passed."""
+    feeds(data, at, coinbase=(3, 600, "ok"), moomoo=(12, 600, "ok"))
+    connected(data)
+    collectors.write_json(data / "state" / "moomoo_quota.json", {
+        "ts": ago(at, minutes=1), "opend": "up"})
+    plans(data, "{id: P-1, symbol: MSFT, entry: 500, stop: 480, expiry_day: 2027-06-30}")
+    return data
+
+
+def answered(data: Path, day: str, at: datetime) -> None:
+    with contextlib.closing(Journal(data, now=lambda: at)) as j:
+        entries.eod(j, {"day": day, "what": "Watched.", "why": "No setup.", "feel": "calm"})
+
+
+def test_next_puts_everything_in_order_and_the_next_one_moves_up(tmp_path):
+    data = settled(tmp_path)
+    collectors.write_json(data / "state" / "moomoo_quota.json", {
+        "ts": ago(EOD, minutes=1), "opend": "down"})
+    feeds(data, EOD, coinbase=(3, 600, "ok"), moomoo=(700, 600, "blind"))
+    (data / "state" / "moomoo_watchlist.json").unlink()
+    collectors.write_json(data / LAST, {"ts": ago(EOD, seconds=9), "refused": [], "rows": {
+        s: {"price": price, "prev_close": price, "name": "", "seen": ago(EOD, seconds=9),
+            "ts": ago(EOD, seconds=9)} for s, price in (("NVDA", 150.0), ("TSLA", 251.0))}})
+    plans(data,
+          "{id: P-2, symbol: NVDA, entry: [140, 141], stop: 137, expiry_day: 2026-12-02}",
+          "{id: P-3, symbol: TSLA, entry: [250, 252], stop: 258, expiry_day: 2026-12-11}",
+          "{id: P-4, symbol: AMD, entry: 120, stop: 110, expiry_day: 2026-12-03}",
+          "{id: P-5, symbol: INTC, entry: 40, stop: 38, expiry_day: 2026-12-01}")
+    check(data, "P-2", "NVDA", earnings=render.UNKNOWN, discipline="daily stop reached")
+    check(data, "P-3", "TSLA", discipline="max trades per session reached")
+    check(data, "P-4", "AMD", earnings=render.UNKNOWN)
+    db = open_outbox(data)
+    alert(db, "P1", "plan", "NVDA", "near your entry", "your plan P-2", "Finnhub", 2)
+    alert(db, "P0", "plan", "AAPL", "stop breached at 189.4", "your plan P-9", "Finnhub", 5)
+    want = [
+        ("alert:2", "AAPL: stop breached at 189.4."),
+        ("alert:1", "NVDA: near your entry."),
+        ("feed", "moomoo stopped: open OpenD and sign in."),
+        ("eod:2026-12-01", "The end-of-day questions for Tue 1 Dec are waiting."),
+        ("gate:P-3", "TSLA is blocked: max entries per session reached."),  # inside its zone
+        ("gate:P-2", "NVDA is blocked: daily stop reached."),  # not the unknown date
+        ("plan:P-5", "Your INTC plan ends today."),
+        ("plan:P-4", "Your AMD plan ends on Thu 3 Dec."),  # P-2, blocked, isn't said twice
+        ("gate:P-4", "AMD can't be checked: earnings date unknown."),
+        ("setup", "Your watchlist is empty. Add stocks to it in moomoo."),
+    ]
+    now = EOD
+    assert nexts(data, now) == want
+
+    def gone(n: int) -> None:
+        assert nexts(data, now) == want[n:]
+
+    with db:
+        db.execute("UPDATE outbox SET status = 'acked' WHERE id = 2")
+    gone(1)
+    with db:
+        db.execute("UPDATE outbox SET status = 'acked' WHERE id = 1")
+    db.close()
+    gone(2)
+    feeds(data, EOD, coinbase=(3, 600, "ok"), moomoo=(12, 600, "ok"))
+    collectors.write_json(data / "state" / "moomoo_quota.json", {
+        "ts": ago(EOD, minutes=1), "opend": "up"})
+    collectors.write_json(data / "state" / "moomoo_watchlist.json", {"symbols": []})
+    gone(3)
+    answered(data, "2026-12-01", EOD)
+    gone(4)
+    check(data, "P-3", "TSLA")
+    gone(5)
+    check(data, "P-2", "NVDA")
+    want.insert(7, ("plan:P-2", "Your NVDA plan ends on Wed 2 Dec."))  # its own turn now
+    gone(6)
+    collectors.write_json(data / "state" / "moomoo_watchlist.json", {
+        "symbols": [{"symbol": "MSFT", "name": ""}]})
+    check(data, "P-4", "AMD")
+    assert nexts(data, now) == want[6:9]
+    plans(data, "{id: P-1, symbol: MSFT, entry: 500, stop: 480, expiry_day: 2027-06-30}")
+    assert nexts(data, now) == [("calm", "Nothing needs you. This is a normal day.")]  # removed
+
+
+@pytest.mark.parametrize("closed,opens", [
+    (datetime(2026, 12, 1, 21, 20, tzinfo=UTC), datetime(2026, 12, 2, 14, 30, tzinfo=UTC)),
+    (datetime(2026, 12, 4, 21, 20, tzinfo=UTC), datetime(2026, 12, 7, 14, 30, tzinfo=UTC)),
+    # Christmas Eve is a half day, Christmas a Friday: the next open is Monday's.
+    (datetime(2026, 12, 24, 18, 20, tzinfo=UTC), datetime(2026, 12, 28, 14, 30, tzinfo=UTC)),
+], ids=["a normal day", "a Friday", "before a holiday"])
+def test_the_days_questions_lead_only_until_the_next_open(tmp_path, closed, opens):
+    data = settled(tmp_path)
+    plans(data, "{id: P-1, symbol: MSFT, entry: 500, stop: 480, expiry_day: 2027-06-30}",
+          "{id: P-2, symbol: NVDA, entry: 140, stop: 137, expiry_day: 2027-06-30}")
+    check(data, "P-2", "NVDA", discipline="max trades per session reached")
+    day = f"eod:{closed.date()}"
+    for at, first in ((closed, day), (opens - timedelta(minutes=1), day), (opens, "gate:P-2")):
+        feeds(data, at, moomoo=(12, 600, "ok"))
+        collectors.write_json(data / "state" / "moomoo_quota.json", {
+            "ts": ago(at, minutes=1), "opend": "up"})
+        got = ids(data, at)
+        assert (got[0], sorted(got)) == (first, [day, "gate:P-2"])
+
+
+def test_a_plan_is_named_in_its_last_two_trading_days(tmp_path):
+    data = settled(tmp_path)
+    friday = datetime(2026, 12, 4, 15, 0, tzinfo=UTC)
+    feeds(data, friday, moomoo=(12, 600, "ok"))
+    collectors.write_json(data / "state" / "moomoo_quota.json", {
+        "ts": ago(friday, minutes=1), "opend": "up"})
+    answered(data, "2026-12-03", friday)
+    for ends, said in (("2026-12-04", "Your AMD plan ends today."),
+                       ("2026-12-07", "Your AMD plan ends on Mon 7 Dec."),
+                       ("2026-12-08", "Your AMD plan ends on Tue 8 Dec."),
+                       ("2026-12-09", None)):  # three trading days
+        plans(data, f"{{id: P-0201, symbol: AMD, entry: 120, stop: 110, expiry_day: {ends}}}")
+        assert nexts(data, friday) == [
+            ("plan:P-0201", said) if said else ("calm", "Nothing needs you. This is a normal day.")]
+    # 20:30 on the 7th in New York is the 8th in UTC: still its last day but one.
+    late = datetime(2026, 12, 8, 1, 30, tzinfo=UTC)
+    plans(data, "{id: P-0201, symbol: AMD, entry: 120, stop: 110, expiry_day: 2026-12-08}")
+    assert ("plan:P-0201", "Your AMD plan ends on Tue 8 Dec.") in nexts(data, late)
+
+
+def test_a_stopped_feed_is_next_only_with_something_to_do(tmp_path):
+    data = settled(tmp_path)
+    answered(data, "2026-11-30", NOW)
+    assert ids(data) == ["calm"]
+    feeds(data, coinbase=(3, 600, "ok"), moomoo=(12, 600, "ok"), finnhub=(310, 300, "blind"))
+    assert nexts(data) == [("feed", "Finnhub stopped: check your internet connection.")]
+    doc = json.loads((data / "state" / "feeds.json").read_bytes())
+    doc["feeds"]["finnhub"]["fix"] = None
+    (data / "state" / "feeds.json").write_text(json.dumps(doc))
+    model = render.today(data, NOW)
+    assert model["next"] == [] and model["banner"].startswith("Blind · Finnhub")  # it says it
+
+
+def test_unfinished_setup_is_next_in_the_cards_words(tmp_path):
+    data = settled(tmp_path)
+    answered(data, "2026-11-30", NOW)
+    connected(data, "logged_out")
+    assert nexts(data)[0] == ("setup", "OpenD is open but signed out. Sign in to OpenD.")
+    # Another feed's stop says nothing about OpenD, so both are named.
+    feeds(data, moomoo=(12, 600, "ok"), finnhub=(310, 300, "blind"))
+    assert ids(data)[:2] == ["feed", "setup"]
+    feeds(data, coinbase=(3, 600, "ok"))
+    assert nexts(data)[0] == ("connect", "Powerhouse isn't allowed to read moomoo quotes yet."
+                              " Allow moomoo quotes.")
+
+
+def test_no_plan_ever_written_and_nothing_is_calm_while_paused(tmp_path):
+    data = firstday(tmp_path)
+    assert nexts(data) == [("write", "You have no plan yet. Its levels are yours to write.")]
+    (data / "MODE").write_text("PAUSE_ALERTS")
+    assert ids(data) == ["write"]
+    settled(data)
+    answered(data, "2026-11-30", NOW)
+    assert ids(data) == []
+    (data / "MODE").write_text("RUN")
+    assert ids(data) == ["calm"]
+    # A plan taken out of plans.yaml is neither named nor "no plan yet".
+    plans(data, "{id: P-2, symbol: AMD, entry: 120, stop: 110, expiry_day: 2026-12-01}")
+    assert ids(data) == ["plan:P-2"]
+    plans(data, "{id: P-1, symbol: MSFT, entry: 500, stop: 480, expiry_day: 2027-06-30}")
+    assert ids(data) == ["calm"]
+
+
+def test_next_withholds_a_banned_word_as_the_rows_do(tmp_path):
+    data = settled(tmp_path)
+    plans(data, "{id: P-2, symbol: NVDA, entry: 140, stop: 137, expiry_day: 2026-12-11}",
+          "{id: P-3, symbol: SELL, entry: 10, stop: 9, expiry_day: 2026-12-02}")
+    check(data, "P-2", "NVDA", discipline="do not buy the open")
+    got = dict(nexts(data))
+    assert got["gate:P-2"] == "NVDA is blocked: (withheld)."
+    assert got["plan:P-3"] == "(withheld)"
+    assert not [t for t in got.values() if BANNED.search(t)]
+
+
+def test_the_tray_says_what_is_next(tmp_path):
+    def tray(data=tmp_path):
+        got = render.today(data, NOW)["tray"]
+        return got["state"], got["tooltip"]
+
+    feeds(tmp_path, coinbase=(3, 600, "ok"))
+    assert tray() == ("calm", "Nothing needs you")  # connecting moomoo is your choice
+    settled(tmp_path)
+    answered(tmp_path, "2026-11-30", NOW)
+    assert tray() == ("calm", "Nothing needs you. This is a normal day.")
+    plans(tmp_path, "{id: P-2, symbol: AMD, entry: 120, stop: 110, expiry_day: 2026-12-01}")
+    assert tray() == ("calm", "Your AMD plan ends today.")
+    check(tmp_path, "P-2", "AMD", discipline="max trades per session reached")
+    db = open_outbox(tmp_path)
+    alert(db, "P1", "plan", "NVDA", "near your entry", "your plan P-12", "Finnhub", 2)
+    db.close()
+    assert tray() == ("attention", "2 need you: NVDA: near your entry.")
+    (tmp_path / "MODE").write_text("PAUSE_ALERTS")
+    assert tray() == ("paused", "Paused: alerts · watchers running")
+
+
+def test_the_tray_counts_and_names_the_same_things(tmp_path):
+    feeds(tmp_path, coinbase=(3, 600, "ok"))
+    plans(tmp_path, "{id: P-2, symbol: AMD, entry: 120, stop: 110, expiry_day: 2026-12-11}")
+    check(tmp_path, "P-2", "AMD", discipline="max trades per session reached")
+    model = render.today(tmp_path, NOW)
+    assert model["next"][0]["id"] == "connect"  # your choice, so not one that needs you
+    assert model["tray"]["tooltip"] == (
+        "1 needs you: AMD is blocked: max entries per session reached.")

@@ -12,7 +12,8 @@ watchlist not already there, with the change from the previous close; "setup" wh
 and the next step, read from state files only. Vendor and rules.yaml names are mapped to
 labels, rule wording like "trades" becomes "entries", and upstream text with a banned
 word left is withheld. From 16:15 ET (13:15 on half days) the end-of-day sheet is a needs
-you row, with the sheet's questions, until it is answered in the app (entries.py). "flyout"
+you row, with the sheet's questions, until it is answered in the app (entries.py). "next" is
+what to do now, best first, each {"id", "text"}: the app shows the first one it can. "flyout"
 holds the menu-bar panel's and tray flyout's rows.
 """
 
@@ -25,7 +26,8 @@ from pathlib import Path
 
 from powerhouse import collectors, entries
 from powerhouse.bars import _session_day
-from powerhouse.clock import HONG_KONG, MARKET, NEW_YORK, regular_hours, session_state
+from powerhouse.clock import (HONG_KONG, MARKET, NEW_YORK, add_trading_days, regular_hours,
+                              session_state)
 from powerhouse.collectors.moomoo_history import DAILY, NEEDS
 from powerhouse.feeds import load_feeds
 from powerhouse.mode import read_mode
@@ -494,19 +496,22 @@ def _last_tick(f: dict, lag: float | None) -> str:
     return age(f["age_s"] + (lag or 0.0)) if f["last_tick"] else "never"
 
 
+def _stopped(status: dict) -> list[str]:
+    """What the owner can fix: "moomoo stopped: open OpenD and sign in", a line for each fix."""
+    fixes: dict[str, list[str]] = {}
+    for n, f in status.items():
+        if f["blind"] and f.get("fix"):
+            fixes.setdefault(f["fix"], []).append(LABEL.get(n, n))
+    return [f"{', '.join(names)} stopped: {fix}" for fix, names in fixes.items()]
+
+
 def _banner(status: dict, lag: float | None) -> str | None:
     """One line for the banner and the tray, the same on every surface: what stopped and what
     to do about it, or since when. Coarse ages (5m, not 5m 12s), so neither the banner's live
     region nor the tray changes every second."""
-    fixes: dict[str, list[str]] = {}
-    said = []
-    for n, f in status.items():
-        if f["blind"] and f.get("fix"):
-            fixes.setdefault(f["fix"], []).append(LABEL.get(n, n))
-        elif f["blind"]:
-            said.append(f"{LABEL.get(n, n)} · last tick {_last_tick(f, lag)}")
-    said = [f"{', '.join(names)} stopped: {fix}" for fix, names in fixes.items()] + (
-        ["Blind · " + " · ".join(said)] if said else [])
+    said = [f"{LABEL.get(n, n)} · last tick {_last_tick(f, lag)}" for n, f in status.items()
+            if f["blind"] and not f.get("fix")]
+    said = _stopped(status) + (["Blind · " + " · ".join(said)] if said else [])
     return " · ".join(said) + " · timing calls off" if said else None
 
 
@@ -522,7 +527,67 @@ def _mode(data: Path) -> dict:
     return {"label": label, "words": words}
 
 
-def _tray(mode: dict, needs: list, p0: list, blind: list, banner: str | None) -> dict:
+def _next(needs: list, status: dict, setup: dict, plans: list[dict], mode: dict,
+          now: datetime) -> list[dict]:
+    """What to do now, best first: every candidate that applies. plans: the live ones, nearest
+    to their trigger first. No ages in a text, so it doesn't change every second."""
+    out = []
+
+    def add(item: str, text: str) -> None:
+        out.append({"id": item, "text": _say(text.replace(" · ", ", ").rstrip(".") + ".")})
+
+    for n in needs:
+        if n["id"].startswith("alert:"):
+            add(n["id"], n["text"].replace(" · ", ": ", 1))
+    stopped = _stopped(status)
+    for text in stopped:
+        add("feed", text)
+    steps = {s["id"]: s for s in setup["steps"]}
+    todo = next((s for s in (steps["opend"], steps["quotes"]) if s["action"]), None)
+    if steps["allowed"]["state"] != "done":
+        add("connect", f"{steps['allowed']['text']} {steps['allowed']['action']}")
+    elif todo and not any("OpenD" in text for text in stopped):
+        add("setup", f"{todo['text']} {todo['action']}")
+
+    def sheet() -> None:
+        add(eod["id"], f"The end-of-day questions for {day:%a} {day.day} {day:%b} are waiting.")
+
+    eod = next((n for n in needs if n["id"].startswith("eod:")), None)
+    day = eod and date.fromisoformat(eod["sheet"]["day"])
+    fresh = eod and now < regular_hours(add_trading_days(day, 1))[0]
+    if fresh:
+        sheet()
+    gates = {n["id"]: n for n in needs if n["id"].startswith("gate:")}
+    rows = [(p, gates[f"gate:{p['id']}"]) for p in plans if f"gate:{p['id']}" in gates]
+    blocked = set()
+    for p, n in rows:
+        if n["glyph"] != "!":
+            blocked.add(p["id"])
+            reasons = [f.split(" · ", 1)[1] for f in n["failed"]]
+            add(n["id"], f"{p['symbol']} is blocked: {next(r for r in reasons if r != UNKNOWN)}")
+    today = now.astimezone(NEW_YORK).date()
+    soon = add_trading_days(today, 2) if plans else today
+    for p in sorted(plans, key=lambda p: p["expiry_day"]):
+        ends = date.fromisoformat(p["expiry_day"])
+        if ends <= soon and p["id"] not in blocked:
+            add(f"plan:{p['id']}", f"Your {p['symbol']} plan ends " + (
+                "today." if ends == today else f"on {ends:%a} {ends.day} {ends:%b}."))
+    if eod and not fresh:
+        sheet()
+    if steps["plan"]["state"] == "todo":
+        add("write", "You have no plan yet. Its levels are yours to write.")
+    for p, n in rows:
+        if n["glyph"] == "!":
+            add(n["id"], f"{p['symbol']} can't be checked: {UNKNOWN}.")
+    if steps["watchlist"]["state"] == "todo":
+        add("setup", f"{steps['watchlist']['text']} {steps['watchlist']['action']}")
+    if not out and not any(f["blind"] for f in status.values()) and mode["label"] == "RUN":
+        add("calm", "Nothing needs you. This is a normal day.")
+    return out
+
+
+def _tray(mode: dict, needs: list, p0: list, blind: list, banner: str | None,
+          todo: list) -> dict:
     if p0:
         r, text = p0[0]
         if r["kind"] == "plan" and r["instrument"]:
@@ -539,10 +604,13 @@ def _tray(mode: dict, needs: list, p0: list, blind: list, banner: str | None) ->
         what = mode["words"].removeprefix("Paused: ")
         return {"state": "paused", "title": what[:1].upper() + what[1:],
                 "tooltip": f"{mode['words']} · watchers running"}
+    # moomoo is the owner's choice: not connecting it needs nobody, and is a calm day too.
     if needs:
+        first = next(t["text"] for t in todo if t["id"] != "connect")
         return {"state": "attention", "title": None,
-                "tooltip": f"{len(needs)} need{'s' * (len(needs) == 1)} you: {needs[0]['text']}"}
-    return {"state": "calm", "title": None, "tooltip": "Nothing needs you"}
+                "tooltip": f"{len(needs)} need{'s' * (len(needs) == 1)} you: {first}"}
+    return {"state": "calm", "title": None, "tooltip": todo[0]["text"] if todo and (
+        todo[0]["id"] != "connect") else "Nothing needs you"}
 
 
 def today(data_dir: Path, now: datetime, prices: dict | None = None) -> dict:
@@ -578,22 +646,26 @@ def today(data_dir: Path, now: datetime, prices: dict | None = None) -> dict:
     kept = _snapshots(data)
     closest = _closest(data, plans, status, now, prices, kept["rows"])
     names, whose = collectors.watched(data)
+    setup = _setup(data, journal, status, verdict["rule"] is not None, names, whose,
+                   kept["refused"], now)
+    near = {c["plan_id"]: k for k, c in enumerate(closest)}
+    todo = _next(needs, status, setup, sorted(plans, key=lambda p: near[p["id"]]), mode, now)
     return {
         "as_of": now.astimezone(UTC).isoformat(timespec="seconds"),
         "mode": mode,
         "verdict": verdict,
+        "next": todo,
         "needs_you": needs,
         "since": {"items": since, "caught_up": True},  # no fold yet: the list holds all of it
         "closest": closest,
         "watch": _watch(names, closest, status, now, prices, kept["rows"]),
-        "setup": _setup(data, journal, status, verdict["rule"] is not None, names, whose,
-                        kept["refused"], now),
+        "setup": setup,
         "events": events,  # no event calendar in the core yet
         "feeds": feeds,
         "blind": blind,
         "banner": banner,
         "quiet_line": quiet,
-        "tray": _tray(mode, needs, p0, blind, banner),
+        "tray": _tray(mode, needs, p0, blind, banner, todo),
         "flyout": {  # status only: no disclaimer on the panel or flyout
             "verdict": verdict["text"],
             "p0": next((n for n in needs if n["glyph"] == "◉"), None),  # the newest

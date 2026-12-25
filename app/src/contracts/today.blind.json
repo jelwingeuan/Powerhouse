@@ -12,6 +12,20 @@
     "inputs": null,
     "age": null
   },
+  "next": [
+    {
+      "id": "feed",
+      "text": "Finnhub stopped: check your internet connection."
+    },
+    {
+      "id": "connect",
+      "text": "Powerhouse isn't allowed to read moomoo quotes yet. Allow moomoo quotes."
+    },
+    {
+      "id": "setup",
+      "text": "Your watchlist is empty. Add stocks to it in moomoo."
+    }
+  ],
   "needs_you": [],
   "since": {
     "items": [

@@ -12,6 +12,20 @@
     "inputs": null,
     "age": null
   },
+  "next": [
+    {
+      "id": "connect",
+      "text": "Powerhouse isn't allowed to read moomoo quotes yet. Allow moomoo quotes."
+    },
+    {
+      "id": "eod:2026-12-01",
+      "text": "The end-of-day questions for Tue 1 Dec are waiting."
+    },
+    {
+      "id": "setup",
+      "text": "Your watchlist is empty. Add stocks to it in moomoo."
+    }
+  ],
   "needs_you": [
     {
       "id": "eod:2026-12-01",
@@ -197,7 +211,7 @@
   "tray": {
     "state": "attention",
     "title": null,
-    "tooltip": "1 needs you: End of day · Tue 1 Dec · did you enter NVDA? · then 3 questions"
+    "tooltip": "1 needs you: The end-of-day questions for Tue 1 Dec are waiting."
   },
   "flyout": {
     "verdict": "Posture: not enough data",
