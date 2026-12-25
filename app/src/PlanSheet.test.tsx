@@ -45,7 +45,7 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
     const dialog = screen.getByRole("dialog", { name: "Write a plan" });
     expect(value("Symbol")).toBe("NVDA");
     expect(dialog.textContent).toContain("NVIDIA182.90moomoo");
-    for (const l of ["Entry", "To (optional)", "Stop", "Target (optional)", "Why (optional)", "Last day (optional)"]) {
+    for (const l of ["Entry", "To (optional)", "Stop", "Target (optional)", "Why (optional)", "Last day (optional)", "Setup (optional)"]) {
       expect(value(l)).toBe("");
       expect(screen.getByLabelText(l).getAttribute("placeholder")).toBeNull();
     }
@@ -66,12 +66,13 @@ describe.each(LOOKS.map((l) => l.id))("%s", (id) => {
     expect(screen.getByText("Short: your stop is above your entry.")).toBeTruthy();
     type("Stop", "176");
     type("Why (optional)", "Retest holds");
+    type("Setup (optional)", " breakout ");
     const said = [dialog.textContent, ...[...dialog.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"))].join("\n");
     expect(said).not.toMatch(BANNED);
 
     press("Save plan");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(planSave).toHaveBeenCalledWith(null, { symbol: "NVDA", entry: [180, 181], stop: 176, target: 196, why: "Retest holds", expiry: null });
+    expect(planSave).toHaveBeenCalledWith(null, { symbol: "NVDA", entry: [180, 181], stop: 176, target: 196, why: "Retest holds", expiry: null, setup: "breakout" });
     expect(screen.getByText("P-1 saved. It shows here within a minute.").getAttribute("role")).toBe("status");
     rerender(<Shell model={{ ...first, closest: [{ ...model.closest[0], plan_id: "P-1" }] }} />); // the core read it
     expect(screen.queryByText(/^P-1 saved/)).toBeNull();
@@ -137,7 +138,7 @@ test("a dropped connection takes nothing you typed away", () => {
 
 describe("Edit", () => {
   const open = async () => {
-    vi.mocked(planRead).mockResolvedValue({ symbol: "NVDA", entry: ["140.50", "141.20"], stop: "137.80", why: "base" });
+    vi.mocked(planRead).mockResolvedValue({ symbol: "NVDA", entry: ["140.50", "141.20"], stop: "137.80", why: "base", setup: "first pullback" });
     render(<PlanSheet model={model} />);
     act(() => planSheet.open({ id: "P-12" }));
     expect(screen.getByRole("dialog", { name: "Edit your plan" }).textContent).toContain("Reading P-12…");
@@ -146,13 +147,25 @@ describe("Edit", () => {
 
   test("opens the same sheet with the file's own words, and saves over that plan", async () => {
     await open();
-    expect(["Symbol", "Entry", "To (optional)", "Stop", "Target (optional)", "Why (optional)"].map(value)).toEqual(["NVDA", "140.50", "141.20", "137.80", "", "base"]);
+    expect(["Symbol", "Entry", "To (optional)", "Stop", "Target (optional)", "Why (optional)", "Setup (optional)"].map(value)).toEqual(["NVDA", "140.50", "141.20", "137.80", "", "base", "first pullback"]);
     vi.mocked(planSave).mockResolvedValue("P-12");
     type("Stop", "138.2");
     type("Last day (optional)", "2099-01-05");
     press("Save changes");
-    await waitFor(() => expect(planSave).toHaveBeenCalledWith("P-12", { symbol: "NVDA", entry: [140.5, 141.2], stop: 138.2, target: null, why: "base", expiry: "2099-01-05" }));
+    await waitFor(() => expect(planSave).toHaveBeenCalledWith("P-12", { symbol: "NVDA", entry: [140.5, 141.2], stop: 138.2, target: null, why: "base", expiry: "2099-01-05", setup: "first pullback" }));
     expect(await screen.findByText("P-12 changed. Your rules check it again within a minute.")).toBeTruthy();
+  });
+
+  test("the setup alone can change, not past 40 characters, and an emptied one is none", async () => {
+    await open();
+    vi.mocked(planSave).mockResolvedValue("P-12");
+    type("Setup (optional)", "a".repeat(41));
+    press("Save changes");
+    expect(screen.getByText("That's too long. Use at most 40 characters.")).toBeTruthy();
+    expect(planSave).not.toHaveBeenCalled();
+    type("Setup (optional)", "");
+    press("Save changes");
+    await waitFor(() => expect(planSave).toHaveBeenCalledWith("P-12", { symbol: "NVDA", entry: [140.5, 141.2], stop: 137.8, target: null, why: "base", expiry: null, setup: null }));
   });
 
   test("Remove asks once, and only then takes it out", async () => {

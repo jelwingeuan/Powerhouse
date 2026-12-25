@@ -81,7 +81,7 @@ function Write({ of, model, onClose, onDone }: { of: Ask; model: TodayModel | nu
     if (!id) return;
     let open = true;
     planRead(id).then(
-      ({ entry: [lo = "", hi = ""], symbol = "", stop = "", target = "", why = "", expiry = "" }) => open && setTyped({ symbol, lo, hi, stop, target, why, expiry }),
+      ({ entry: [lo = "", hi = ""], symbol = "", stop = "", target = "", why = "", expiry = "", setup = "" }) => open && setTyped({ symbol, lo, hi, stop, target, why, expiry, setup }),
       (e) => open && setUnread(String(e)),
     );
     return () => void (open = false);
@@ -141,6 +141,7 @@ function Write({ of, model, onClose, onDone }: { of: Ask; model: TodayModel | nu
         <div className="rest">
           <Typed label="Why (optional)" f={field("why")} area />
           <Typed label="Last day (optional)" hint="Left empty, 10 trading days" f={field("expiry")} date />
+          <Typed label="Setup (optional)" hint="A short name like breakout. Analysis groups your results by it." f={field("setup")} />
         </div>
         {sure ? (
           <div className="sheet-foot sure">
