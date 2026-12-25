@@ -188,6 +188,19 @@ def test_moomoo_only_excursions_say_snapshots(j, tmp_path):
         -2.0, 5.0, 2, "your tape, moomoo snapshots")
 
 
+def test_a_dip_between_two_moomoo_snapshots_is_the_worst_price(j, tmp_path):
+    tape = Tape(tmp_path)
+    for ts, low, high in ((at(11), 139.0, 141.0), (at(11, 1), 137.0, 146.0)):
+        tape.append("moomoo", "snapshot", "NVDA", ts,
+                    {"last_price": 140.5, "low_price": low, "high_price": high}, ts)
+    tape.close()
+    fill(j, "P-12", "entry", 10, 140, at(10))
+    pos = fill(j, "P-12", "exit", 10, 143, at(15))["positions"][0]
+    ex = entries.excursion(q(j), pos)
+    assert (ex["mae"], ex["mfe"], ex["n"], ex["source"]) == (
+        -3.0, 6.0, 2, "your tape, moomoo snapshots")
+
+
 def test_a_closed_position_with_no_ticks_journals_no_price_source(j):
     fill(j, "P-11", "entry", 0.5, 95500, at(10))
     pos = fill(j, "P-11", "exit", 0.5, 97000, at(15))["positions"][0]

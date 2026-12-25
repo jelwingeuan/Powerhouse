@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-25
+
+This version starts recording things that count only from the day it is installed. After updating
+the app, press **Update service…** on Today.
+
+### Added
+
+- What Today shows is saved once a minute on your computer, also while the app is closed, so a later
+  version can rewind a day exactly as it was. Health says when the last minute was saved.
+- **Setup**, an optional short name in Write a plan, like breakout. Analysis groups your results by it.
+
+### Fixed
+
+- The worst and best price of a closed Hong Kong position no longer miss a dip or a spike between
+  two of moomoo's 30-second prices. Positions already closed keep their old figures.
+- Editing a plan in the app no longer drops your comment after a value in quotes in `plans.yaml`.
+
 ## [1.4.0] - 2026-12-24
 
 ### Added
@@ -203,7 +220,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back if the new version fails its heartbeat.
 - Mac DMGs (ad hoc signed) and a Windows NSIS installer, built by local scripts.
 
-[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/jelwingeuan/Powerhouse/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/jelwingeuan/Powerhouse/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/jelwingeuan/Powerhouse/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.5...v1.3.0
 [1.2.5]: https://github.com/jelwingeuan/Powerhouse/compare/v1.2.4...v1.2.5

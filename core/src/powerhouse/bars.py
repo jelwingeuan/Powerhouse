@@ -12,6 +12,7 @@ close's source_ts), src (the tape source) and ref (the close's tape record, for 
 """
 
 import json
+import math
 from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -146,12 +147,30 @@ def daily_many(data_dir: Path, symbols: list[str], crypto: bool, frm: date, to: 
     return result
 
 
+def _between(snaps: list[tuple]) -> list[float]:
+    """Prices reached between two of [(time, session day, payload)] moomoo snapshots: a new low
+    or high of the day so far. A day's first one only sets the mark, as it may be from before
+    these snapshots; so does one that comes back after a wrong reading."""
+    out, marks = [], {}
+    for _, day, p in sorted(snaps, key=lambda s: s[0]):
+        for field, better in (("low_price", min), ("high_price", max)):
+            x = p.get(field)
+            if not isinstance(x, int | float) or not 0 < x < math.inf:
+                continue
+            mark = marks.get((day, field), x)
+            marks[day, field] = better(mark, x)
+            if marks[day, field] != mark:
+                out.append(x)
+    return out
+
+
 def extremes(data_dir: Path, symbol: str, crypto: bool, start: datetime, end: datetime,
              now: datetime) -> tuple | None:
     """(low, high, n, src) of symbol's prices on the tape from start to end, both included,
     as on the tape by now: equities from regular-session Finnhub prints else moomoo
-    snapshots (HK names: moomoo, HKEX session), crypto from Coinbase else Kraken (the first
-    source with any). None when the tape has none."""
+    snapshots (HK names: moomoo, HKEX session) with what the day reached between two of them,
+    crypto from Coinbase else Kraken (the first source with any). n counts the prices seen.
+    None when the tape has none."""
     names = sorted({_norm(symbol), _norm(symbol).replace("-", "/")})
     con = duckdb.connect()
     try:
@@ -159,7 +178,7 @@ def extremes(data_dir: Path, symbol: str, crypto: bool, start: datetime, end: da
             if (source in EQUITY) == crypto:
                 continue
             lo = hi = None
-            n = 0
+            n, snaps = 0, []
             d = start.astimezone(UTC).date()  # a file holds a tick by its received day
             while d <= min(end.astimezone(UTC).date() + timedelta(days=1),
                            now.astimezone(UTC).date()):
@@ -170,13 +189,18 @@ def extremes(data_dir: Path, symbol: str, crypto: bool, start: datetime, end: da
                         late = datetime.fromisoformat(rec["received_ts"]) > now
                     except (TypeError, ValueError, KeyError):
                         continue
-                    if late or not start <= ts <= end or (
-                            not crypto and _session_day(_norm(symbol), ts) is None):
+                    if late or not start <= ts <= end:
+                        continue
+                    day = None if crypto else _session_day(_norm(symbol), ts)
+                    if day is None and not crypto:
                         continue
                     lo, hi, n = min(price, lo or price), max(price, hi or price), n + 1
+                    if source == "moomoo":
+                        snaps.append((ts, day, rec["payload"]))
                 d += timedelta(days=1)
             if n:
-                return lo, hi, n, source
+                reached = _between(snaps)
+                return min([lo, *reached]), max([hi, *reached]), n, source
     finally:
         con.close()
     return None

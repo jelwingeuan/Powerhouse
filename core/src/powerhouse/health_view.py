@@ -3,10 +3,10 @@
 It reads the watchdog's state/feeds.json (each feed's state, age and ring, as /today shows
 them, with a note: what to do about a blind one, and the optional feeds that are off), the moomoo collector's state/moomoo_quota.json (OpenD up, logged out or down,
 subscription and history quota used and left, who holds the push quota and who missed it;
-stale once older than QUOTA_STALE) and state/quality.json (quality.py: the last DAYS New York
-days). As in the analysis views, a block's numbers name their source in "src", and sources{}
-gives that source's as_of, age, state and ring. readiness stays [] until Time Machine
-readiness exists.
+stale once older than QUOTA_STALE), state/quality.json (quality.py: the last DAYS New York
+days) and state/shown.json (shown.py: the last minute of Today saved). As in the analysis
+views, a block's numbers name their source in "src", and sources{} gives that source's as_of,
+age, state and ring. readiness stays [] until Time Machine readiness exists.
 """
 
 import json
@@ -19,11 +19,13 @@ from powerhouse.collectors.moomoo_quota import SAY
 from powerhouse.feeds import load_feeds
 from powerhouse.quality import EVERY_S, LISTS
 from powerhouse.router import age
+from powerhouse.shown import SAVED
 
 SCHEMA = "powerhouse.health/1"
 QUOTA_STALE = timedelta(minutes=15)
 WATCHDOG_STALE = timedelta(minutes=2)  # the watchdog rewrites feeds.json every few seconds
 QUALITY_STALE = timedelta(seconds=2 * EVERY_S)
+SHOWN_STALE = timedelta(minutes=5)  # one is saved every minute
 DAYS = 7
 
 
@@ -114,18 +116,29 @@ def _quality(data: Path, now: datetime) -> tuple[dict, dict]:
     return {"src": "quality", "days": days}, src
 
 
+def _shown(data: Path, now: datetime) -> tuple[dict, dict]:
+    ts = (_read(data / SAVED) or {}).get("ts")
+    stale_at = render._ts(ts) + SHOWN_STALE if ts else None
+    state = "no data" if not ts else "stale" if now > stale_at else "ok"
+    return {"src": "shown", "state": state}, analysis.source(
+        "Today, saved once a minute", "shown", ts, now, limit=age(SHOWN_STALE.total_seconds()),
+        stale_at=stale_at, state=state, note=None if ts else "nothing saved yet")
+
+
 def health(data_dir: Path, now: datetime) -> dict:
     """The model GET /health serves."""
     data = Path(data_dir)
     feeds, watchdog = _feeds(data, now)
     quota, quota_src = _quota(data, now)
     quality, quality_src = _quality(data, now)
+    shown, shown_src = _shown(data, now)
     return analysis._guard({
         "schema": SCHEMA,
         "as_of": now.astimezone(UTC).isoformat(timespec="seconds"),
         "tz": NEW_YORK.key,
-        "sources": {"watchdog": watchdog, "quota": quota_src, "quality": quality_src},
-        "feeds": feeds, "quota": quota, "quality": quality,
+        "sources": {"watchdog": watchdog, "quota": quota_src, "quality": quality_src,
+                    "shown": shown_src},
+        "feeds": feeds, "quota": quota, "quality": quality, "shown": shown,
         "readiness": [],  # Time Machine readiness: not built yet
         "disclaimer": render.NOT_ADVICE,
     })

@@ -43,6 +43,8 @@ about the replay; nothing is sent anywhere. Same token, Origin rule and JSON onl
 GET /journal lists those rows and plan versions, newest first, as final strings; read-only,
 with the same token and Origin rule. GET /analysis/health serves the Health screen's model
 (health_view.py: feeds, moomoo quota, data quality) like the other views, with an ETag.
+
+Once a minute, app or no app, the pusher also saves what Today showed (shown.py).
 """
 
 import asyncio
@@ -55,12 +57,13 @@ import os
 import re
 import secrets
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from pathlib import Path
 
 from aiohttp import WSCloseCode, web
 
-from powerhouse import analysis, entries, practice, render, timemachine
+from powerhouse import analysis, entries, practice, render, shown, timemachine
 from powerhouse.journal import Journal
 from powerhouse.clock import NEW_YORK
 from powerhouse.mode import read_mode, trip
@@ -71,7 +74,7 @@ PORT = 47821
 PUSH_S = 1.0  # at most one push a second
 DATA, TOKEN, PRICES = web.AppKey("data", Path), web.AppKey("token", str), web.AppKey("prices", dict)
 CLIENTS, TAPE = web.AppKey("clients", set), web.AppKey("tape", object)
-CACHE = web.AppKey("cache", dict)
+CACHE, SHOWN = web.AppKey("cache", dict), web.AppKey("shown", shown.Shown)
 TAURI = frozenset({"tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"})
 SAFER = ("PAUSE_ALERTS", "PAUSE_LLM", "FULL_STOP")
 
@@ -140,8 +143,8 @@ async def _auth(request: web.Request, handler):
     return await handler(request)
 
 
-async def _model(app: web.Application) -> dict:
-    return await asyncio.to_thread(render.today, app[DATA], datetime.now(UTC), app[PRICES])
+async def _model(app: web.Application, now: datetime | None = None) -> dict:
+    return await asyncio.to_thread(render.today, app[DATA], now or datetime.now(UTC), app[PRICES])
 
 
 async def _today(request: web.Request) -> web.Response:
@@ -432,31 +435,65 @@ async def _practice_post(request: web.Request) -> web.Response:
         log.warning("app: practice %s %r -> %d", what, key[:40], status)
 
 
-async def _push(app: web.Application) -> None:
-    last = None
+def _band(app: web.Application, now: datetime) -> dict | None:
+    """The market chart Today reads on its own, as of now. None when it can't be answered."""
+    try:
+        return json.loads(_answer(app, "posture", None, None, now)[0])
+    except Exception:
+        log.exception("Today saved without its market chart")
+        return None
+
+
+def _save(app: web.Application, *line) -> None:
+    """This minute of Today, for good (shown.py). A failure is logged, and no more."""
+    try:
+        app[SHOWN].save(*line)
+    except Exception:
+        log.exception("Today not saved")
+
+
+async def _send(app: web.Application, text: str) -> None:
+    for ws in list(app[CLIENTS]):
+        with contextlib.suppress(Exception):  # a closing client
+            await ws.send_str(text)
+
+
+async def _push(app: web.Application, saver: ThreadPoolExecutor) -> None:
+    last = saved = sending = None
     while True:
         await asyncio.sleep(PUSH_S)
-        if not app[CLIENTS]:
+        now, opened = datetime.now(UTC), bool(app[CLIENTS])
+        minute = now.replace(second=0, microsecond=0)
+        # An app that stopped reading gets no more until it does, but costs no saved minute.
+        push = opened and (sending is None or sending.done())
+        if not opened:
             last = None
+        if not push and minute == saved:
             continue
         try:
-            text = json.dumps(await _model(app))
+            model = await _model(app, now)
+            text = json.dumps(model)
         except Exception:  # e.g. the journal briefly locked: the next second retries
             log.exception("render failed")
             continue
-        if text != last:
+        if push and text != last:
             last = text
-            for ws in list(app[CLIENTS]):
-                with contextlib.suppress(Exception):  # a closing client
-                    await ws.send_str(text)
+            sending = asyncio.create_task(_send(app, text))
+        if minute != saved:
+            saved = minute
+            # Read now, not when a slow disk gets to it: no line may hold what came later.
+            band = await asyncio.to_thread(_band, app, now)
+            saver.submit(_save, app, now, opened, model, band)
 
 
 async def _pusher(app: web.Application):
-    task = asyncio.create_task(_push(app))
+    saver = ThreadPoolExecutor(1)  # one minute after the other, and no push waits for it
+    task = asyncio.create_task(_push(app, saver))
     yield
     task.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await task
+    await asyncio.to_thread(saver.shutdown)  # the last minute is written whole
 
 
 async def _close_clients(app: web.Application) -> None:
@@ -470,6 +507,7 @@ async def start(data_dir: Path, prices: dict | None = None, port: int | None = N
     app = web.Application(middlewares=[_origin, _auth])
     app[DATA], app[TOKEN], app[PRICES] = Path(data_dir), write_token(data_dir), prices
     app[CLIENTS], app[TAPE], app[CACHE] = set(), tape, {}
+    app[SHOWN] = shown.Shown(data_dir)
     app.router.add_get("/today", _today)
     app.router.add_get("/ws", _ws)
     app.router.add_get("/analysis/{view:.+}", _analysis)

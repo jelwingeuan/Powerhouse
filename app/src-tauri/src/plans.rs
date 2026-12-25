@@ -141,7 +141,11 @@ fn build<'a>(text: &str, events: &mut impl Iterator<Item = (Event<'a>, usize, us
     let flow = text[from..to].ends_with(['[', '{']);
     let node = match event {
         Event::Scalar(t, style, ..) => {
-            to = from + text[from..to].trim_end().len();
+            to = match style {
+                // The parser's own end can take in the comment after the quote.
+                ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted => literal(text, style, from, to).map_or(to, |q| q.end + 1),
+                _ => from + text[from..to].trim_end().len(),
+            };
             // A last line with no newline after it says the same as one with it.
             return Some(At { from, to, flow: false, node: Node::Text(t.trim_end_matches('\n').into(), style == ScalarStyle::Plain) });
         }
@@ -258,11 +262,11 @@ fn word(s: &str) -> String {
 /// A plan as the sheet hands it over; every level the owner's.
 struct Plan {
     side: &'static str,
-    fields: [(&'static str, Value); 6],
+    fields: [(&'static str, Value); 7],
 }
 
 impl Plan {
-    fn new(symbol: &str, entry: &[f64], stop: f64, target: Option<f64>, why: Option<String>, expiry: Option<String>) -> Result<Plan, String> {
+    fn new(symbol: &str, entry: &[f64], stop: f64, target: Option<f64>, why: Option<String>, expiry: Option<String>, setup: Option<String>) -> Result<Plan, String> {
         let symbol = symbol.trim().to_ascii_uppercase();
         let ticker = symbol.len() <= 15
             && symbol.starts_with(|c: char| c.is_ascii_alphanumeric())
@@ -292,7 +296,11 @@ impl Plan {
         if expiry.as_deref().is_some_and(|d| !day(d)) {
             return Err("the last day is a date like YYYY-MM-DD".into());
         }
-        let why = why.map(|w| w.trim().to_owned()).filter(|w| !w.is_empty());
+        let words = |w: Option<String>| w.map(|w| w.trim().to_owned()).filter(|w| !w.is_empty());
+        let (why, setup) = (words(why), words(setup));
+        if setup.as_deref().is_some_and(|s| s.chars().count() > 40) {
+            return Err("a setup is a short name, at most 40 characters".into());
+        }
         Ok(Plan {
             side,
             fields: [
@@ -302,6 +310,7 @@ impl Plan {
                 ("target", target.map_or(Value::Nothing, Value::Price)),
                 ("expiry_day", expiry.map_or(Value::Nothing, Value::Day)),
                 ("thesis", why.map_or(Value::Nothing, Value::Word)),
+                ("setup", setup.map_or(Value::Nothing, Value::Word)),
             ],
         })
     }
@@ -516,6 +525,7 @@ fn shown(text: &str, id: &str) -> Result<String, String> {
         ("target", field("target")?),
         ("why", field("thesis")?),
         ("expiry", field("expiry_day")?),
+        ("setup", field("setup")?),
     ]))
 }
 
@@ -550,8 +560,9 @@ pub async fn plan_save(
     target: Option<f64>,
     why: Option<String>,
     expiry: Option<String>,
+    setup: Option<String>,
 ) -> Result<String, String> {
-    let plan = Plan::new(&symbol, &entry, stop, target, why, expiry)?;
+    let plan = Plan::new(&symbol, &entry, stop, target, why, expiry, setup)?;
     saved(window, id, Some(plan)).await
 }
 
@@ -567,10 +578,10 @@ mod tests {
 
     /// NVDA, 140.5 to 141.2, stop 137.8, target 146: the numbers are the tests' own.
     fn long() -> Plan {
-        Plan::new("nvda", &[141.2, 140.5], 137.8, Some(146.0), Some("base \"breaks\"\nüber 日本 🙂".into()), Some("2026-12-31".into())).unwrap()
+        Plan::new("nvda", &[141.2, 140.5], 137.8, Some(146.0), Some("base \"breaks\"\nüber 日本 🙂".into()), Some("2026-12-31".into()), None).unwrap()
     }
     fn short(target: Option<f64>) -> Plan {
-        Plan::new("ON", &[50.0], 55.0, target, None, None).unwrap()
+        Plan::new("ON", &[50.0], 55.0, target, None, None, None).unwrap()
     }
 
     const HEADER: &str = "# Your plans.\n# - {id: P-9, symbol: TICKER}\n";
@@ -600,23 +611,23 @@ mod tests {
     #[test]
     fn an_edit_cuts_in_only_what_changed() {
         // The same levels: not one byte, so 140.50 stays 140.50.
-        let same = Plan::new("NVDA", &[140.5, 141.2], 137.8, None, None, None).unwrap();
+        let same = Plan::new("NVDA", &[140.5, 141.2], 137.8, None, None, None, None).unwrap();
         assert_eq!(change(MIXED, "P-1", &same).unwrap(), MIXED);
         let new = change(MIXED, "P-1", &long()).unwrap();
         lines_kept(MIXED, &new, &["P-1,"]);
         assert!(new.contains("- {id: P-1, symbol: NVDA, entry: [140.50, 141.20], stop: 137.80, target: 146, expiry_day: 2026-12-31, thesis: \"base \\\"breaks\\\"\\nüber 日本 🙂\"}  # tight\n"), "{new}");
 
         // Block style: each comment, the trigger and the quoted lookalikes stay.
-        let up = Plan::new("AAPL", &[200.5, 201.0], 191.0, Some(230.0), Some("- not a plan: # nor a comment\nzweite Zeile, naïve".into()), None).unwrap();
+        let up = Plan::new("AAPL", &[200.5, 201.0], 191.0, Some(230.0), Some("- not a plan: # nor a comment\nzweite Zeile, naïve".into()), None, None).unwrap();
         let new = change(MIXED, "P-2", &up).unwrap();
         assert_eq!(new, MIXED.replace("- 200  #", "- 200.5  #").replace("stop: 190  # under the shelf\n", "stop: 191  # under the shelf\n  target: 230\n"));
 
         // The stop crosses the entry: side turns with it. An emptied field is null, in its place.
-        let down = Plan::new("AAPL", &[200.0], 210.0, None, None, None).unwrap();
+        let down = Plan::new("AAPL", &[200.0], 210.0, None, None, None, None).unwrap();
         assert!(change(MIXED, "P-2", &down).unwrap_err().contains("text editor")); // it would lose "# low"
         let new = change(&MIXED.replace("  # low", "").replace("  # high", ""), "P-2", &down).unwrap();
         assert!(new.contains("  side: SHORT\n  entry:\n    200\n  stop: 210  # under the shelf\n  trigger: {setup: level, level: 201}\n  thesis: null\n# after\n"), "{new}");
-        let new = change(MIXED, "P-0142", &Plan::new("MSFT", &[400.0], 410.0, None, None, None).unwrap()).unwrap();
+        let new = change(MIXED, "P-0142", &Plan::new("MSFT", &[400.0], 410.0, None, None, None, None).unwrap()).unwrap();
         assert_eq!(new, MIXED.replace("target: 380}", "target: null}"));
         assert_eq!(change("- {id: P-1, symbol: ON, target: , entry: 50, stop: 55,}", "P-1", &short(Some(40.0))).unwrap(), "- {id: P-1, symbol: ON, target: 40 , entry: 50, stop: 55,}");
         assert_eq!(change(MIXED, "P-7", &up), Err("P-7 isn't in plans.yaml any more".into()));
@@ -659,7 +670,7 @@ mod tests {
 
     #[test]
     fn the_sheets_levels_are_checked_again() {
-        let plan = |entry: &[f64], stop, target| Plan::new("X", entry, stop, target, None, None).map(|p| p.side);
+        let plan = |entry: &[f64], stop, target| Plan::new("X", entry, stop, target, None, None, None).map(|p| p.side);
         assert_eq!(plan(&[10.0, 11.0], 9.0, Some(12.0)), Ok("LONG"));
         assert_eq!(plan(&[11.0, 10.0], 12.0, Some(9.0)), Ok("SHORT"));
         assert!(plan(&[10.0, 11.0], 10.5, None).unwrap_err().contains("inside"));
@@ -671,9 +682,9 @@ mod tests {
         }
         assert!(plan(&[], 9.0, None).is_err());
         for bad in ["", "A B", "../x", "-A", "ABCDEFGHIJKLMNOP", "A\nB"] {
-            assert!(Plan::new(bad, &[10.0], 9.0, None, None, None).is_err(), "{bad}");
+            assert!(Plan::new(bad, &[10.0], 9.0, None, None, None, None).is_err(), "{bad}");
         }
-        assert!(Plan::new("X", &[10.0], 9.0, None, None, Some("31/12/2026".into())).is_err());
+        assert!(Plan::new("X", &[10.0], 9.0, None, None, Some("31/12/2026".into()), None).is_err());
     }
 
     #[test]
@@ -685,6 +696,43 @@ mod tests {
         );
         assert_eq!(shown("- {id: P-1, symbol: X, entry: 5, stop: 4, target: ~, expiry_day: 2026-12-31}", "P-1").unwrap(), r#"{"symbol":"X","entry":["5"],"stop":"4","expiry":"2026-12-31"}"#);
         assert!(shown(MIXED, "P-9").is_err());
+    }
+
+    #[test]
+    fn a_setup_is_written_read_back_changed_and_cleared() {
+        let plan = |setup: &str| Plan::new("NVDA", &[140.5, 141.2], 137.8, None, None, None, Some(setup.into()));
+        let line = |setup: &str| format!("- {{id: P-1, symbol: NVDA, entry: [140.5, 141.2], stop: 137.8{setup}}}\n");
+        let back = |text: &str| match parse(text).unwrap().unwrap().node {
+            Node::List(l) => l[0].field("setup").and_then(At::text).map(str::to_owned),
+            _ => None,
+        };
+        assert_eq!(add("", "P-1", &plan(" breakout ").unwrap()).unwrap(), line(", setup: breakout"));
+        assert_eq!(add("", "P-1", &plan("  ").unwrap()).unwrap(), line("")); // empty is no setup
+        for (name, yaml) in [
+            ("VCP: 2nd \"base\" # tight, it's {a}", r#""VCP: 2nd \"base\" # tight, it's {a}""#),
+            ("two\nlines", r#""two\nlines""#),
+            ("突破 прорыв 🙂", r#""突破 прорыв 🙂""#),
+            ("no", r#""no""#), // else a switch to the core
+            ("123", r#""123""#),
+        ] {
+            let new = add("", "P-1", &plan(name).unwrap()).unwrap();
+            assert_eq!(new, line(&format!(", setup: {yaml}")));
+            assert_eq!(back(&new).as_deref(), Some(name));
+        }
+        // Counted in letters, not bytes.
+        assert!(plan(&"突".repeat(40)).is_ok());
+        assert!(plan(&"a".repeat(41)).err().unwrap().contains("at most 40"));
+
+        // Typed by hand: the sheet shows it, another field's edit leaves it, and it changes or clears alone.
+        let hand = "- id: P-1\n  symbol: NVDA\n  setup: 'first pullback'  # mine\n  entry: [140.50, 141.20]\n  stop: 137.80\n  skill: VCP screen\n  trigger: {setup: level, level: 141}\n";
+        assert!(shown(hand, "P-1").unwrap().contains(r#""setup":"first pullback""#));
+        assert_eq!(change(hand, "P-1", &plan("first pullback").unwrap()).unwrap(), hand);
+        let up = Plan::new("NVDA", &[140.5, 141.2], 138.0, None, None, None, Some("first pullback".into())).unwrap();
+        assert_eq!(change(hand, "P-1", &up).unwrap(), hand.replace("137.80", "138"));
+        assert_eq!(change(hand, "P-1", &plan("gap").unwrap()).unwrap(), hand.replace("'first pullback'", "gap"));
+        assert_eq!(change(hand, "P-1", &plan("").unwrap()).unwrap(), hand.replace("'first pullback'", "null"));
+        let flow = "- {id: P-1, symbol: NVDA, entry: [140.5, 141.2], stop: 137.8, setup: \"a \\\" # b\" # mine\n  }\n";
+        assert_eq!(change(flow, "P-1", &plan("gap").unwrap()).unwrap(), flow.replace(r#""a \" # b""#, "gap"));
     }
 
     #[test]

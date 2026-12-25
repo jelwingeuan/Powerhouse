@@ -41,11 +41,11 @@ export type EodAnswers = { day: string; entered: [string, string][]; what: strin
 export const answerEod = (a: EodAnswers) => invoke<void>("core_eod", a);
 
 /** One plan in plans.yaml, its words and numbers as the file has them (main window only, as the two below). */
-export type PlanText = { symbol?: string; entry: string[]; stop?: string; target?: string; why?: string; expiry?: string };
+export type PlanText = { symbol?: string; entry: string[]; stop?: string; target?: string; why?: string; expiry?: string; setup?: string };
 export const planRead = (id: string) => invoke<string>("plan_read", { id }).then((body) => JSON.parse(body) as PlanText);
 
 /** A plan as the owner typed it. entry: one price, or the zone's two. expiry: YYYY-MM-DD. */
-export type PlanFields = { symbol: string; entry: number[]; stop: number; target: number | null; why: string | null; expiry: string | null };
+export type PlanFields = { symbol: string; entry: number[]; stop: number; target: number | null; why: string | null; expiry: string | null; setup: string | null };
 /** Writes the owner's plan into plans.yaml: a new one when id is null, else over that one. Its id, or a plain reason with nothing changed. */
 export const planSave = (id: string | null, p: PlanFields) => invoke<string>("plan_save", { id, ...p });
 /** Takes a plan out of plans.yaml; the journal keeps its history. */

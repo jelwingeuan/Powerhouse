@@ -56,6 +56,24 @@
       },
       "expires": null,
       "note": "no report yet"
+    },
+    "shown": {
+      "label": "Today, saved once a minute",
+      "feed": "shown",
+      "as_of": null,
+      "received": null,
+      "age": null,
+      "limit": "5m",
+      "ring": 1.0,
+      "state": "no data",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": "nothing saved yet"
     }
   },
   "feeds": [
@@ -129,6 +147,10 @@
   "quality": {
     "src": "quality",
     "days": []
+  },
+  "shown": {
+    "src": "shown",
+    "state": "no data"
   },
   "readiness": [],
   "disclaimer": "Analysis and education, not financial advice."

@@ -11,8 +11,8 @@ import type { Price } from "../useToday";
  */
 
 /** The sheet's fields, as typed. */
-export type Typed = Record<"symbol" | "lo" | "hi" | "stop" | "target" | "why" | "expiry", string>;
-export const EMPTY: Typed = { symbol: "", lo: "", hi: "", stop: "", target: "", why: "", expiry: "" };
+export type Typed = Record<"symbol" | "lo" | "hi" | "stop" | "target" | "why" | "expiry" | "setup", string>;
+export const EMPTY: Typed = { symbol: "", lo: "", hi: "", stop: "", target: "", why: "", expiry: "", setup: "" };
 export type Errors = Partial<Record<keyof Typed, string>>;
 
 const TICKER = /^[A-Z0-9][A-Z0-9.-]{0,14}$/; // as the core reads a watchlist
@@ -32,6 +32,8 @@ export function draftOf(t: Typed, today = nyDay()) {
   const symbol = t.symbol.trim().toUpperCase();
   if (symbol && !TICKER.test(symbol)) errors.symbol = "A ticker has only letters, digits, dots and dashes.";
   if (t.expiry && t.expiry < today) errors.expiry = "That day has passed.";
+  const setup = t.setup.trim();
+  if ([...setup].length > 40) errors.setup = "That's too long. Use at most 40 characters."; // a label in Me; plans.rs has the same limit
 
   const levels = lo !== undefined && stop !== null && !errors.lo && !errors.hi;
   const side = !levels ? null : stop < lo ? "LONG" : stop > hi ? "SHORT" : null;
@@ -62,7 +64,7 @@ export function draftOf(t: Typed, today = nyDay()) {
       share: fmt((risk / edge) * 100, "pct", 2),
       reward: beyond ? `${fmt(Math.abs(target! - edge) / risk, "", 2)} to 1` : null,
       from: lo === hi ? null : fmt(edge, "", p),
-      fields: { symbol, entry: lo === hi ? [lo] : [lo, hi], stop: stop!, target, why: t.why.trim() || null, expiry: t.expiry || null } satisfies PlanFields,
+      fields: { symbol, entry: lo === hi ? [lo] : [lo, hi], stop: stop!, target, why: t.why.trim() || null, expiry: t.expiry || null, setup: setup || null } satisfies PlanFields,
     },
   };
 }

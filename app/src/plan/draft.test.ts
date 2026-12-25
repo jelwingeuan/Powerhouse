@@ -8,7 +8,7 @@ test("the side comes from the stop, and is said in words", () => {
   const long = draft({ lo: "140.5", hi: "141.2", stop: "137.8", target: "146.5" }).plan!;
   expect([long.side, long.words]).toEqual(["LONG", "Long: your stop is below your entry."]);
   expect([long.risk, long.share, long.reward, long.from]).toEqual(["3.40", "2.41%", "1.56 to 1", "141.20"]); // from the zone's far end, as the rule check counts it
-  expect(long.fields).toEqual({ symbol: "NVDA", entry: [140.5, 141.2], stop: 137.8, target: 146.5, why: null, expiry: null });
+  expect(long.fields).toEqual({ symbol: "NVDA", entry: [140.5, 141.2], stop: 137.8, target: 146.5, why: null, expiry: null, setup: null });
   expect(long.row(PRICE)).toMatchObject({ entry: 141.2, zone: { lo: 140.5, hi: 141.2 }, price: PRICE });
   const short = draft({ hi: "250", lo: "252", stop: "258", target: "230", why: " fade ", expiry: "2026-12-10" }).plan!; // either order
   expect([short.side, short.words, short.risk, short.reward, short.from]).toEqual(["SHORT", "Short: your stop is above your entry.", "8.00", "2.50 to 1", "250.00"]);
@@ -29,6 +29,14 @@ test("what can't be right is said beside its field, and nothing is drawn from it
   expect(draft({ symbol: "A B" }).errors.symbol).toBeTruthy();
   expect(draft({ expiry: "2026-11-30" }).errors.expiry).toBe("That day has passed.");
   expect(draft({ expiry: "2026-12-01" }).errors).toEqual({});
+});
+
+test("a setup is a short name, trimmed; empty is none", () => {
+  const named = (setup: string) => draft({ lo: "140", stop: "138", setup });
+  expect(named(" first pullback ").plan!.fields.setup).toBe("first pullback");
+  expect(named("  ").plan!.fields.setup).toBeNull();
+  expect(named(` ${"🙂".repeat(40)} `).errors).toEqual({}); // counted as the file's writer counts
+  expect(named("a".repeat(41)).errors).toEqual({ setup: "That's too long. Use at most 40 characters." });
 });
 
 test("an empty sheet has nothing wrong yet, only what is still missing: it proposes no level", () => {
