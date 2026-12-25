@@ -15,7 +15,7 @@ type Feed = { feed: string; state: "ok" | "idle" | "starting" | "blind" | "off";
 type Bars = { used: number; left: number; symbols: { ts: string | null }[] };
 export type HealthView = {
   tz: string;
-  sources: { watchdog: Source; quota: Source };
+  sources: { watchdog: Source; quota: Source; shown?: Source }; // shown: from 1.4.1 on
   feeds: Feed[];
   quota: { state: string; opend: string | null; history: Bars | null };
 };
@@ -115,7 +115,7 @@ export function Health({ model, link = linkOf(model), onToday }: { model: TodayM
 function View({ h, stopped, onToday, away }: { h: HealthView; stopped: boolean; onToday?: (keyboard: boolean) => void; away: { text: string; todo: string } | null }) {
   const { text, todo } = away ?? verdictOf(h, stopped);
   const opend = useOpend();
-  const { watchdog, quota: read } = h.sources;
+  const { watchdog, quota: read, shown } = h.sources;
   const { quota } = h;
   const on = h.feeds.filter((f) => f.state !== "off");
   const off = h.feeds.filter((f) => f.state === "off");
@@ -135,6 +135,11 @@ function View({ h, stopped, onToday, away }: { h: HealthView; stopped: boolean; 
           </p>
         )}
         {watchdog.age && <From source="Watchdog" of={watchdog} />}
+        {shown && (
+          <p className="meta">
+            {shown.state === "stale" && <span className="hatch">Stale.</span>} What Today shows is saved once a minute. {shown.age ? `Last saved ${shown.age} ago.` : "Nothing saved yet."}
+          </p>
+        )}
       </header>
       <div className="board">
         <Section title="Feeds" count={on.length}>

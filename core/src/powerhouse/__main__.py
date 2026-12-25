@@ -15,7 +15,8 @@ from pathlib import Path
 
 import yaml
 
-from powerhouse import api, collectors, deliver, egress_proxy, quality, render, skills, triggers
+from powerhouse import (
+    api, collectors, deliver, egress_proxy, quality, render, shown, skills, triggers)
 from powerhouse.clock import NEW_YORK, add_trading_days, check_drift
 from powerhouse.compact import compact_closed_days
 from powerhouse.feeds import load_feeds
@@ -120,6 +121,8 @@ async def _halt(tasks: list[asyncio.Task]) -> None:
 
 
 async def _compact(data_dir: Path, today) -> None:
+    await _job("zipping what Today showed", shown.zip_days, data_dir,
+               datetime.now(NEW_YORK).date())  # its days are New York's, today is UTC's
     try:
         written = await asyncio.to_thread(compact_closed_days, data_dir, today)
         log.info("compacted %d tape day(s)", len(written))

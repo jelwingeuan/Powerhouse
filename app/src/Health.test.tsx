@@ -89,6 +89,26 @@ test("moomoo: how many names still get daily bars, as a bar that says itself in 
   expect(screen.getByText("None left")).toBeTruthy();
 });
 
+test("it says when what Today shows was last saved, marks an old save, and says nothing when the service doesn't", async () => {
+  const line = () => screen.queryByText(/^What Today shows is saved/)?.textContent!.trim();
+  await show(regular);
+  expect(line()).toBe("What Today shows is saved once a minute. Last saved 12s ago.");
+  expect(document.querySelector(".top .hatch")).toBeNull();
+  cleanup();
+  await show(starved);
+  expect(line()).toBe("Stale. What Today shows is saved once a minute. Last saved 9m ago.");
+  expect(document.querySelector(".top .hatch")!.textContent).toBe("Stale.");
+  cleanup();
+  await show(cold);
+  expect(line()).toBe("What Today shows is saved once a minute. Nothing saved yet.");
+  expect(document.body.textContent).not.toMatch(BANNED);
+  cleanup();
+  const { shown: _, ...older } = regular;
+  const { shown: __, ...sources } = regular.sources;
+  await show({ ...older, sources });
+  expect(line()).toBeUndefined();
+});
+
 test("OpenD at login is a switch here, once OpenD is installed, and says what came of it", async () => {
   await show(regular);
   const at = (await screen.findByRole("switch", { name: "Open OpenD at login" })) as HTMLInputElement;

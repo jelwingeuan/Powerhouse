@@ -14,6 +14,7 @@ import aiohttp
 import pytest
 
 from powerhouse import api, health_view, quality
+from powerhouse import shown as record
 
 NOW = datetime(2026, 12, 1, 14, 42, 7, tzinfo=UTC)  # Tuesday 09:42 in New York
 CONTRACTS = Path(__file__).parents[2] / "app" / "src" / "contracts"
@@ -49,6 +50,11 @@ def quota(data: Path, at: datetime, opend="up", sub=(9, 291), hist=(2, 98), allo
     (data / "state" / "moomoo_quota.json").write_text(json.dumps(doc))
 
 
+def shown(data: Path, at: datetime) -> None:
+    """state/shown.json as shown.py writes it with each minute of Today it saves."""
+    (data / "state" / "shown.json").write_text(json.dumps({"ts": at.isoformat()}))
+
+
 def cold(data: Path) -> Path:
     """Keyless feeds only, one still starting: no quota read and no quality report yet."""
     feeds(data, off=("edgar", "fred", "finnhub", "fmp"), coinbase=(3, 600, "ok"),
@@ -65,6 +71,7 @@ def regular(data: Path) -> Path:
     quota(data, NOW - timedelta(minutes=3), allocation=[
         ("HK.00700", "plan P-1"), ("AAPL", "trigger P-2"), ("MSFT", "watchlist 3")])
     quality.build(data, NOW - timedelta(minutes=3))
+    shown(data, NOW - timedelta(seconds=12))
     return data
 
 
@@ -79,6 +86,7 @@ def starved(data: Path) -> Path:
                   ("HK.00005", "no room: needs 3 subscriptions, 0 left")])
     quality.build(data, NOW - timedelta(minutes=6))
     quality.build(data, NOW - timedelta(minutes=1))
+    shown(data, NOW - timedelta(minutes=9))  # nothing saved since
     return data
 
 
@@ -120,7 +128,7 @@ def test_goldens_round_trip(tmp_path, name):
 @pytest.mark.parametrize("name", SCENARIOS)
 def test_every_block_names_a_source_with_an_age(name):
     model = golden(name)
-    blocks = [*model["feeds"], model["quota"], model["quality"]]
+    blocks = [*model["feeds"], model["quota"], model["quality"], model["shown"]]
     for b in blocks:
         src = model["sources"][b["src"]]
         assert src["label"] and (src["age"] or src["state"] == "no data")
@@ -166,6 +174,28 @@ def test_a_quota_read_over_15_minutes_old_is_stale(tmp_path):
     assert model["quota"]["line"].startswith("Stale · OpenD up")
     assert model["quota"]["line"].endswith("read 16m ago")
     assert health_view.health(tmp_path, NOW + timedelta(minutes=11))["quota"]["state"] == "ok"
+
+
+def test_health_says_when_today_was_last_saved(tmp_path):
+    def said(at):
+        model = health_view.health(tmp_path, at)
+        src = model["sources"][model["shown"]["src"]]
+        assert model["shown"]["state"] == src["state"]
+        return src["state"], src["age"], src["ring"]
+
+    cold(tmp_path)
+    assert said(NOW) == ("no data", None, 1.0)
+    shown(tmp_path, NOW)
+    assert said(NOW + timedelta(seconds=30)) == ("ok", "30s", 0.1)
+    assert said(NOW + timedelta(minutes=5))[0] == "ok"
+    assert said(NOW + timedelta(minutes=5, seconds=1)) == ("stale", "5m", 1.0)
+    # A view sees the minute, so it can be a few seconds before the save it reads.
+    assert said(NOW.replace(second=0)) == ("ok", "0s", 0.0)
+
+
+def test_health_reads_what_the_record_wrote(tmp_path):
+    record.Shown(tmp_path).save(NOW, False, {"as_of": NOW.isoformat()}, None)
+    assert health_view.health(tmp_path, NOW)["sources"]["shown"]["as_of"] == NOW.isoformat()
 
 
 def test_quality_keeps_30_days_and_writes_nothing_before_there_is_something(tmp_path):

@@ -56,6 +56,24 @@
       },
       "expires": null,
       "note": null
+    },
+    "shown": {
+      "label": "Today, saved once a minute",
+      "feed": "shown",
+      "as_of": "2026-12-01T14:33:07+00:00",
+      "received": "2026-12-01T14:33:07+00:00",
+      "age": "9m",
+      "limit": "5m",
+      "ring": 1.0,
+      "state": "stale",
+      "since": null,
+      "licence": {
+        "personal_ok": true,
+        "no_train": false,
+        "purge_on_cancel": false
+      },
+      "expires": null,
+      "note": null
     }
   },
   "feeds": [
@@ -173,6 +191,10 @@
         ]
       }
     ]
+  },
+  "shown": {
+    "src": "shown",
+    "state": "stale"
   },
   "readiness": [],
   "disclaimer": "Analysis and education, not financial advice."
