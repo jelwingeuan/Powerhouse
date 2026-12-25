@@ -1,6 +1,6 @@
 [project]
 name = "powerhouse"
-version = "1.4.0"
+version = "1.4.1"
 description = "Powerhouse core engine"
 requires-python = ">=3.13,<3.14"
 dependencies = [
