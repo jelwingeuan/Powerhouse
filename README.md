@@ -151,7 +151,10 @@ refuses until `<data folder>/rollback` is moved back or deleted.
 `%ProgramData%\Powerhouse\` (usually `C:\ProgramData\Powerhouse\`) on Windows. The core
 only reads them. **Write a plan** on Today (beside each name on your watchlist) or in Your
 plans adds one to `plans.yaml`; **Edit…** on a plan changes or removes it. You type every
-level; the app only draws them and says what one share risks. It writes when you save and at
+level; the app only draws them and says what one share risks. **Setup** is an optional short name,
+like breakout, that Analysis groups your results by. It counts only for positions you enter after
+naming it. A name with a word like "buy" or "sell" in it shows as "(withheld)", as everywhere in the
+app. It writes when you save and at
 no other time: it cuts in just that plan's change, leaves your other plans and comments as they
 are, and first keeps the text as it was in the app's own data folder
 (`~/Library/Application Support/app.powerhouse.personal/plans/` on Mac,
@@ -247,6 +250,13 @@ Your plans and rules stay yours to write.
 **What stays local.** OpenD runs on your computer and Powerhouse talks to it only at
 `127.0.0.1:11111`. Quote calls only: there is no order code in Powerhouse, and CI
 fails the build if any appears. moomoo data never leaves your device.
+
+**What Today showed.** From v1.4.1 the service saves what Today shows once a minute, also while
+the app is closed: prices, verdict, plans, alerts and the market chart. A later version will play
+it back when you rewind a day, and it can't be worked out afterwards. It stays on your computer, in
+`state/shown/` in the data folder: one file per New York day, zipped once the day is over. Expect
+under 1 MB a day once zipped. Nothing deletes it. It holds moomoo and Finnhub prices, so delete the
+folder yourself if you end those. Health says when the last minute was saved.
 
 **OpenD is never bundled.** moomoo's terms don't allow it, so Powerhouse downloads it
 from moomoo each time. On Mac the app must pass `codesign --verify --deep --strict` and
