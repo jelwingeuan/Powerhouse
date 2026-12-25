@@ -127,7 +127,7 @@ your levels), and **Gauge** (a full sidebar, and each plan as a level gauge from
 **Rulings.**
 
 1. Today may show one 90-day posture band and the rails of the plans closest to trigger, and nothing else chart-like (v3). It reads "not enough data" until posture works.
-2. Analysis is a place at ⌘7 (Ctrl+7). Review moves to 8 and Health to 9.
+2. Analysis is a place (its digit: ruling 14).
 3. Analysis is the one home for calibration, postmortems, correlation and event timelines. Journal, Review, Holdings and Events link to it.
 4. The plan chart is open by default: a close line with daily ranges, your levels and the markers only, no indicators.
 5. The quiet-day generative visual is allowed beside, never behind, the "feeds checked" line. It is off under Reduce Motion and while the window is hidden.
@@ -139,6 +139,7 @@ your levels), and **Gauge** (a full sidebar, and each plan as a level gauge from
 11. Red only for P0, a failed gate or a stop breach. P1 stays uncoloured.
 12. Every group statistic shows its n, and none shows a value under n 30.
 13. PR screenshots use synthetic fixtures only. Real-data checks stay local.
+14. The sidebar lists only places that work (v1.5.0): Today 1, Your plans 2, Events 3, Journal 4, Analysis 5, Practice 6, Guide 7. Health is on ⌘0 and opens from the running state at the top of the sidebar, in both looks and in every state of the service. The look is chosen in Settings and the keys are listed in the Guide. This replaces the digits in the table below; Ideas, Holdings and Review come back when they work.
 
 **Settled by rule.**
 

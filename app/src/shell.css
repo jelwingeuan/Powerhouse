@@ -9,6 +9,8 @@
 .loc:focus-visible { outline-offset: -2px; } /* the sidebar scrolls, so it would clip one outside */
 .loc .kd { font-size: var(--meta); font-weight: 400; color: var(--ink-2); }
 
+.running strong { display: flex; align-items: center; font-weight: 600; }
+
 /* Gauge: 208 px, icon then label, with the count that needs you. */
 :root[data-look="gauge"] {
   .shell { --side-w: 208px; }
@@ -20,6 +22,10 @@
   .loc[aria-current] { background: color-mix(in srgb, var(--ink) 9%, transparent); font-weight: 600; }
   .loc[aria-current] .i { color: var(--ink); }
   .loc .kd { margin-left: auto; font-size: var(--body); }
+  .running { margin-bottom: 16px; }
+  .running strong { gap: 12px; }
+  .running .ring { margin: 0 3px; } /* as wide as an icon */
+  .moved { padding-inline: clamp(32px, 3.2vw, 56px); }
   .side-foot { margin-top: auto; padding-top: 24px; }
   .side-note { padding: 12px 12px 0; color: var(--ink-2); text-wrap: balance; }
 }
@@ -33,16 +39,13 @@
   .loc[aria-current] { background: var(--button); color: var(--ink); font-weight: 600; }
   .loc .i:has(~ .digit) { display: none; } /* the digit stands in for the icon, so nothing moves */
   .loc .kd { order: -1; line-height: var(--icon); }
-  .running { display: grid; flex: none; place-content: center; justify-items: center; min-height: 48px; margin-bottom: 14px; white-space: nowrap; }
-  .running strong { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  .running { color: var(--ink); margin-bottom: 10px; }
+  .running strong { gap: 6px; }
+  .running strong:only-child { flex-direction: column; } /* no feeds to count: "Not running" is too wide beside its ring */
+  .running:has(.digit) .ring { display: none; }
+  .running .kd { order: 0; line-height: 16px; }
   @media (max-height: 800px) { .loc { min-height: 46px; } .gap { margin-top: 6px; } .running { margin-bottom: 4px; } }
 }
-.look-menu { min-width: 136px; padding: 4px; border-radius: 10px; background: var(--content); color: var(--ink); box-shadow: 0 0 0 1px var(--hairline), 0 8px 24px rgb(0 0 0 / 0.16); }
-.look-menu [role="menu"] { outline: none; }
-.look-menu [role="menuitemradio"] { display: flex; align-items: center; min-height: 28px; padding: 0 12px 0 8px; border-radius: 6px; outline: none; cursor: default; }
-.look-menu [role="menuitemradio"]::before { content: ""; width: 20px; }
-.look-menu [data-selected]::before { content: "✓" / ""; }
-.look-menu [data-focused] { background: var(--button); }
 .content { min-width: 0; outline: none; }
 .content .today { max-width: 80ch; }
 /* What the service has to say above a place starts where the place does. */
@@ -62,6 +65,8 @@
 .inspector ul { display: grid; gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; line-height: 20px; }
 .inspector li > * { display: block; text-align: left; }
 .pad { padding: 20px; }
+.moved { display: flex; align-items: center; gap: 4px 16px; padding: 8px 32px; border-bottom: 1px solid var(--hairline); line-height: 20px; }
+.moved p { margin: 0; }
 [data-item] { outline: none; }
 
 /* The ? sheet: every key. Sheets arrive on the spring (React Aria's data-entering). */
@@ -124,16 +129,18 @@ dl.tm-shares { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 16px 0 12p
 @media (min-width: 701px) { :root[data-look="gauge"] .content .disclaimer { display: none; } }
 @media (max-width: 700px) {
   :root[data-look] .shell { --side-w: 52px; }
-  :root[data-look] .running, .sidebar .kd:not(.digit), .side-note { display: none; }
+  .sidebar .kd:not(.digit), .side-note { display: none; }
   :root[data-look] .sidebar { padding: 8px 4px; }
   :root[data-look] .loc { justify-content: center; min-height: 40px; padding: 0; }
   :root[data-look] .loc .i:has(~ .digit) { display: none; }
+  :root[data-look] .running .ring { margin: 0; width: var(--icon); height: var(--icon); }
+  .running:has(.digit) strong { display: none; }
   :root[data-look] .loc .digit { margin: 0; font-size: var(--meta); }
   .loc .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (forced-colors: active) {
   .plan-lv { border-color: CanvasText; }
-  .loc[aria-current], .look-menu [data-focused] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .loc[aria-current] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
 /* Plan detail's actions and the owner's sheets: Took it, Skip, Edit, the end-of-day sheet. */
@@ -141,6 +148,8 @@ dl.tm-shares { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 16px 0 12p
 .plan-actions .action { min-height: 28px; }
 :is(.plan-actions, .page) .action .kd { margin-left: 6px; color: var(--ink-2); font: inherit; }
 .sheet .lead { margin-top: 4px; }
+/* Settings: the look saves itself, so a line parts it from the numbers under it. */
+[role="dialog"] > .chips { margin: 12px 0 16px; padding-bottom: 16px; border-bottom: 1px solid var(--hairline); }
 .sheet-form { display: grid; gap: 16px; margin-top: 16px; }
 .sheet-form .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .field { display: grid; align-content: start; gap: 4px; }
@@ -163,8 +172,8 @@ dl.tm-shares { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 16px 0 12p
 .sheet-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .action.primary { font-weight: 600; }
 /* Every button on a sheet or a page (pages.css): one quiet fill, and one filled in the look's own colour. */
-:is(.sheet, .page) .action { min-height: 28px; padding: 3px 12px; border: 1px solid transparent; border-radius: 7px; background: var(--button); font-size: var(--body); line-height: 20px; font-weight: 500; white-space: nowrap; }
-:is(.sheet, .page) .action:is([data-hovered], :hover):not(:disabled) { background: var(--button-h); }
+:is(.sheet, .page, .moved) .action { min-height: 28px; padding: 3px 12px; border: 1px solid transparent; border-radius: 7px; background: var(--button); font-size: var(--body); line-height: 20px; font-weight: 500; white-space: nowrap; }
+:is(.sheet, .page, .moved) .action:is([data-hovered], :hover):not(:disabled) { background: var(--button-h); }
 :is(.sheet, .page) .action.primary { background: var(--main); color: var(--main-ink); }
 :is(.sheet, .page) .action.primary:is([data-hovered], :hover):not(:disabled) { background: var(--main-h); }
 :is(.sheet, .page) .action:disabled { opacity: 0.5; transition: opacity 0s 200ms; } /* a quick write doesn't blink */

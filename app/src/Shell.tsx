@@ -4,137 +4,119 @@ import { inspector, useInspected } from "./inspect";
 import { Inspector } from "./Inspector";
 import { Journal } from "./Journal";
 import { Icon } from "./kit/Icon";
-import { LOOKS, useLook, type Look } from "./look";
+import { useLook } from "./look";
 import { move, PLACE } from "./motion";
 import { Plans } from "./Plans";
 import { PlanSheet } from "./PlanSheet";
 import { settings, SettingsSheet } from "./Settings";
-import { Disclaimer, DISCLAIMER, Ring, ServiceLine, Today } from "./Today";
-import { linkOf, type Link, type TodayModel } from "./useToday";
+import { DISCLAIMER, Ring, ServiceLine, Today } from "./Today";
+import { linkOf, NOT_INSTALLED, useCoreReason, type Link, type TodayModel } from "./useToday";
 import "./shell.css";
 
-/** The sidebar, in the spec's order, on ⌘1–9 and ⌘0 (Ctrl on Windows). */
+/** The sidebar, in order, on ⌘1–7 (Ctrl on Windows). Health is a place too, on ⌘0, opened from the running state above them. */
 export const PLACES = [
   { group: "Watch", name: "Today", icon: "sun" },
   { group: "", name: "Your plans", icon: "route" },
-  { group: "", name: "Ideas", icon: "lightbulb" },
-  { group: "", name: "Holdings", icon: "layers" },
   { group: "", name: "Events", icon: "calendar" },
   { group: "Learn", name: "Journal", icon: "notebook-pen" },
   { group: "", name: "Analysis", icon: "chart-line" },
-  { group: "", name: "Review", icon: "history" },
   { group: "", name: "Practice", icon: "graduation-cap" },
-  { group: "System", name: "Health", icon: "activity" },
+  { group: "", name: "Guide", icon: "book-open" },
 ] as const;
+type Place = (typeof PLACES)[number]["name"] | "Health";
 
-// The ? sheet and the look menu (react-aria's overlays) load the first time they open; Analysis with
+// The ? sheet (react-aria's overlays) loads the first time it opens; Analysis with
 // its charts, and the places few days need, the first time you go there, so Today never pays for them.
 const KeySheet = lazy(() => import("./KeySheet"));
-const LookMenu = lazy(() => import("./LookMenu"));
 const Analysis = lazy(() => import("./Analysis"));
 const Practice = lazy(() => import("./Practice"));
+const Guide = lazy(() => import("./Guide"));
 const Events = lazy(() => import("./Events").then((m) => ({ default: m.Events })));
 const Health = lazy(() => import("./Health").then((m) => ({ default: m.Health })));
 
-/** A place's digit: 1–9, then 0 for the tenth. */
-const digit = (i: number) => (i + 1) % 10;
-
 export const windows = () => document.documentElement.dataset.os === "windows";
+/** The key held for a digit, as it is written before one. */
+export const modKey = () => (windows() ? "Ctrl+" : "⌘");
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input:not([type=radio], [type=checkbox]), textarea, select, [contenteditable], [role=menu]");
 
-/** The places the core has no data for yet: that, in one line, and what does its job today, a press away. */
-const LATER: Record<string, { not: string; use: string; at: number; tab?: "Me" }> = {
-  Ideas: { not: "Powerhouse doesn't look for ideas yet.", use: "Your watchlist on Today has the names you follow, with their last prices. A plan starts from any of them.", at: 0 },
-  Holdings: { not: "Powerhouse doesn't read your holdings yet.", use: "Your plans show how far each price is from your entry, stop and target, and keep the fills you record.", at: 1 },
-  Review: { not: "Powerhouse doesn't write a review yet.", use: "Analysis has a Me tab: how your plans turned out in R, by setup, and how often Powerhouse's market calls held.", at: 6, tab: "Me" },
-};
-
-function Later({ name, onGo }: { name: string; onGo: (at: number, keyboard: boolean, tab?: "Me") => void }) {
-  const { not, use, at, tab } = LATER[name];
+/**
+ * Whether Powerhouse runs and how many feeds it hears, with the oldest one's ring; the rest is in the tooltip.
+ * It opens Health, so it's there in every state of the link.
+ */
+function Running({ model, link, digits, current, onOpen }: { model: TodayModel | null; link: Link; digits: boolean; current: boolean; onOpen: (keyboard: boolean) => void }) {
+  const installed = useCoreReason() !== NOT_INSTALLED;
+  const live = link.state === "live" ? model : null;
+  const word = live ? live.mode.words.split(":")[0] : link.state === "held" ? "Waiting" : link.state === "starting" && installed ? "Starting" : "Not running";
+  const feeds = model && `${live ? model.feeds.filter((f) => f.state !== "blind").length : 0} of ${model.feeds.length} feeds`;
   return (
-    <main className="page">
-      <header className="top">
-        <h1 className="section-title">{name}</h1>
-        <p className="big">{not}</p>
-        <p className="lead">{use}</p>
-        <Button className="action primary" onPress={(e) => onGo(at, e.pointerType === "keyboard", tab)}>
-          {`Open ${PLACES[at].name}`}
-        </Button>
-      </header>
-      <div className="board">
-        <Disclaimer />
-      </div>
-    </main>
-  );
-}
-
-/** The mode and how many feeds are heard, with the oldest one's ring; the rest is in the tooltip. `held`: none is, for now. */
-function Running({ mode, feeds, held }: Pick<TodayModel, "mode" | "feeds"> & { held: boolean }) {
-  if (held)
-    return (
-      <p className="running">
-        <strong>
-          <Ring fill={1} blind /> Waiting
-        </strong>
-        <span className="meta">
-          0 of {feeds.length} feeds
-        </span>
-      </p>
-    );
-  return (
-    <p className="running" title={[mode.words, ...feeds.map((f) => `${f.feed} ${f.state === "blind" ? "blind" : f.age}`)].join("\n")}>
+    <button
+      type="button"
+      className="loc running"
+      aria-label={`${[word, feeds].filter(Boolean).join(", ")}, opens Health`}
+      aria-current={current ? "page" : undefined}
+      aria-keyshortcuts={`${windows() ? "Control" : "Meta"}+0`}
+      title={live ? [live.mode.words, ...live.feeds.map((f) => `${f.feed} ${f.state === "blind" ? "blind" : f.age}`)].join("\n") : word}
+      onClick={(e) => onOpen(e.detail === 0)}
+    >
       <strong>
-        <Ring fill={Math.max(0, ...feeds.map((f) => f.ring))} blind={feeds.some((f) => f.state === "blind")} />
-        {mode.words.split(":")[0]}
+        <Ring fill={live ? Math.max(0, ...live.feeds.map((f) => f.ring)) : 1} blind={!live || live.feeds.some((f) => f.state === "blind")} />
+        <span className="name">{word}</span>
       </strong>
-      <span className="meta">
-        {feeds.filter((f) => f.state !== "blind").length} of {feeds.length} feeds
-      </span>
-    </p>
+      {digits ? <span className="kd digit">{modKey()}0</span> : feeds && <span className="kd">{feeds}</span>}
+    </button>
   );
 }
 
-/** The look switch: its menu opens beside it. */
-function LookSwitch({ now }: { now: Look }) {
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const name = LOOKS.find((l) => l.id === now)!.name;
+const MOVED = "powerhouse.moved.seen";
+
+/** What this version moved, said once to an owner from before it: one whose first plan is already written. */
+function Moved({ model, onDone }: { model: TodayModel | null; onDone: () => void }) {
+  const [seen, setSeen] = useState(() => localStorage.getItem(MOVED) === "1");
+  const plan = model?.setup?.steps.find((s) => s.id === "plan")?.state;
+  const done = () => {
+    localStorage.setItem(MOVED, "1");
+    setSeen(true);
+  };
+  useEffect(() => {
+    if (plan && plan !== "done") done(); // new here: nothing moved for them, and their first plan mustn't bring it up
+  }, [plan]);
+  if (seen || plan !== "done") return null;
   return (
-    <>
-      <button type="button" className="loc" ref={button} aria-label={`Look, ${name}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon name="layout-panel-left" />
-        <span className="name">Look</span>
-        {now === "gauge" && <span className="kd">{name}</span>}
-      </button>
-      {open && (
-        <Suspense>
-          <LookMenu trigger={button} onClose={() => setOpen(false)} />
-        </Suspense>
-      )}
-    </>
+    <div className="moved">
+      <p>
+        Moved in this version: Health opens from Running, at the top left. Look is in Settings. Keys are in the Guide. The digits changed: hold {modKey().replace("+", "")} to see them.
+      </p>
+      <Button
+        className="action"
+        onPress={() => {
+          done();
+          onDone();
+        }}
+      >
+        Got it
+      </Button>
+    </div>
   );
 }
 
 /**
- * The main window: sidebar, content and, once something is selected, the inspector. Keyboard first and instant: ⌘1–9 and ⌘0 (Ctrl+1–9, Ctrl+0)
+ * The main window: sidebar, content and, once something is selected, the inspector. Keyboard first and instant: ⌘1–7 and ⌘0 (Ctrl+1–7, Ctrl+0)
  * go to a place with no transition (a click crossfades in 200 ms), holding ⌘ (Ctrl) shows the digits, ? lists every key,
  * J/K move through the rows of a list, Esc closes the inspector. Focusing a row that names a
  * record shows it in the inspector.
  */
 export function Shell({ model, link = linkOf(model) }: { model: TodayModel | null; link?: Link }) {
-  const [at, go] = useState(0);
+  const [at, go] = useState<Place>("Today");
   const [plan, setPlan] = useState<string | null>(null); // a plan another place asked to open
-  const [tab, setTab] = useState<"Me">(); // the Analysis tab Review asked for
-  const setAt = (i: number, keyboard: boolean, tab?: "Me") =>
+  const setAt = (place: Place, keyboard: boolean) =>
     move(() => {
       setPlan(null);
-      setTab(tab);
-      go(i);
+      go(place);
     }, keyboard);
   // A plan another place asked to open: its row morphs into Plan detail's header.
   const openPlan = (id: string, keyboard: boolean) =>
     move(() => {
-      go(1);
+      go("Your plans");
       setPlan(id);
     }, keyboard, "plan");
   const [digits, setDigits] = useState(false);
@@ -149,10 +131,10 @@ export function Shell({ model, link = linkOf(model) }: { model: TodayModel | nul
     const down = (e: KeyboardEvent) => {
       if (hold(e)) setDigits(true);
       const mod = windows() ? e.ctrlKey : e.metaKey;
-      if (mod && !e.altKey && /^[0-9]$/.test(e.key)) {
+      if (mod && !e.altKey && /^[0-7]$/.test(e.key)) {
         e.preventDefault();
         setDigits(false);
-        setAt((Number(e.key) + 9) % 10, true);
+        setAt(e.key === "0" ? "Health" : PLACES[Number(e.key) - 1].name, true);
         requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
         return;
       }
@@ -194,12 +176,11 @@ export function Shell({ model, link = linkOf(model) }: { model: TodayModel | nul
     if (row) inspector.show({ title: row.dataset.title ?? row.dataset.ref!, rows: [], ref: row.dataset.ref });
   };
 
-  const mod = windows() ? "Ctrl+" : "⌘";
-  const place = PLACES[at].name;
+  const mod = modKey();
   const held = link.state === "held"; // the numbers are the last ones: every place marks them (kit/rail.css, today.css)
   let body: ReactNode;
-  if (at === 0) body = <Today model={model} link={link} onPlan={openPlan} />;
-  else if (at === 1)
+  if (at === "Today") body = <Today model={model} link={link} onPlan={openPlan} />;
+  else if (at === "Your plans")
     body = (
       <>
         <ServiceLine model={model} link={link} />
@@ -211,22 +192,22 @@ export function Shell({ model, link = linkOf(model) }: { model: TodayModel | nul
       <>
         {/* Only whether the service answers: what a feed is up to is Today's and Health's to say. */}
         <ServiceLine model={model && { ...model, banner: null }} link={link} />
-        {place === "Analysis" ? (
+        {at === "Analysis" ? (
           <Suspense fallback={<p className="meta pad">Reading the market view…</p>}>
-            <Analysis asOf={model?.as_of ?? ""} onPlan={openPlan} tab={tab} />
+            <Analysis asOf={model?.as_of ?? ""} onPlan={openPlan} />
           </Suspense>
-        ) : place === "Events" ? (
+        ) : at === "Events" ? (
           <Events model={model} onPlan={openPlan} />
-        ) : place === "Journal" ? (
+        ) : at === "Journal" ? (
           <Journal asOf={model?.as_of ?? ""} />
-        ) : place === "Health" ? (
-          <Health model={model} link={link} onToday={(keyboard) => setAt(0, keyboard)} />
-        ) : place === "Practice" ? (
+        ) : at === "Health" ? (
+          <Health model={model} link={link} onToday={(keyboard) => setAt("Today", keyboard)} />
+        ) : at === "Practice" ? (
           <Suspense fallback={<p className="meta pad">Reading your practice sessions…</p>}>
             <Practice />
           </Suspense>
         ) : (
-          <Later name={place} onGo={setAt} />
+          <Guide />
         )}
       </>
     );
@@ -234,7 +215,7 @@ export function Shell({ model, link = linkOf(model) }: { model: TodayModel | nul
   return (
     <div className={`shell${digits ? " digits" : ""}${inspecting ? " inspecting" : ""}${held ? " held" : ""}`}>
       <nav className="sidebar" aria-label="Sidebar">
-        {now === "approach" && model && <Running mode={model.mode} feeds={model.feeds} held={held} />}
+        <Running model={model} link={link} digits={digits} current={at === "Health"} onOpen={(keyboard) => setAt("Health", keyboard)} />
         {PLACES.map((p, i) => (
           <div key={p.name} className={p.group && i ? "gap" : undefined}>
             {p.group && <h2 className="sr-only">{p.group}</h2>}
@@ -242,16 +223,16 @@ export function Shell({ model, link = linkOf(model) }: { model: TodayModel | nul
               type="button"
               className="loc"
               aria-label={i === 0 && needs ? `Today, ${needs} need you` : undefined}
-              aria-current={i === at ? "page" : undefined}
-              aria-keyshortcuts={`${windows() ? "Control" : "Meta"}+${digit(i)}`}
-              onClick={(e) => setAt(i, e.detail === 0) /* detail 0: Enter or Space */}
+              aria-current={p.name === at ? "page" : undefined}
+              aria-keyshortcuts={`${windows() ? "Control" : "Meta"}+${i + 1}`}
+              onClick={(e) => setAt(p.name, e.detail === 0) /* detail 0: Enter or Space */}
             >
               <Icon name={p.icon} />
               <span className="name">{p.name}</span>
               {digits ? (
                 <span className="kd digit" aria-hidden="true">
                   {mod}
-                  {digit(i)}
+                  {i + 1}
                 </span>
               ) : (
                 i === 0 && needs > 0 && <span className="kd">{needs}</span>
@@ -265,16 +246,12 @@ export function Shell({ model, link = linkOf(model) }: { model: TodayModel | nul
             <span className="name">Settings</span>
             {now === "gauge" && <span className="kd">{mod},</span>}
           </button>
-          <LookSwitch now={now} />
-          <button type="button" className="loc" onClick={() => setSheet(true)}>
-            <Icon name="keyboard" />
-            <span className="name">Keys</span>
-            {now === "gauge" && <span className="kd">?</span>}
-          </button>
           {now === "gauge" && <p className="side-note">{DISCLAIMER}</p>}
         </div>
       </nav>
       <div className="content" ref={main} tabIndex={-1} onFocus={focus}>
+        {/* While it reconnects, the service's own note is drawn there. */}
+        {!held && <Moved model={model} onDone={() => main.current?.focus({ preventScroll: true })} />}
         {/* One stable boundary, so a move into a plan keeps the list until Plan detail is ready. */}
         <Suspense fallback={<p className="meta pad">Reading…</p>}>
           <ViewTransition default={PLACE}>
@@ -287,7 +264,7 @@ export function Shell({ model, link = linkOf(model) }: { model: TodayModel | nul
       <SettingsSheet />
       {sheet && (
         <Suspense>
-          <KeySheet mod={mod} onClose={() => setSheet(false)} />
+          <KeySheet onClose={() => setSheet(false)} />
         </Suspense>
       )}
     </div>

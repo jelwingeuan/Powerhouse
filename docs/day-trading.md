@@ -187,7 +187,7 @@ anywhere: practice fills are journal rows about the replay.
   entry to the first entry's stop. `GET /practice` lists sessions with their fills,
   positions and R, and how far each one's day has been watched (`seen`). The Me tab's
   Practice line shows n, and from n 30 the win rate and mean R.
-- In the app, Practice (⌘9, Ctrl+9 on Windows; Health moves to ⌘0) lists your sessions and
+- In the app, Practice (⌘6, Ctrl+6 on Windows) lists your sessions and
   starts or resumes one; Resume, and a new session on a day already watched, open where
   that day was watched to. Next bar (→) and Next 5 bars (⇧→) move the replay clock forward;
   Practice entry and Practice exit go at the latest bar's close. It shows the open position

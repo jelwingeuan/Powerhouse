@@ -533,12 +533,12 @@ const TABS = ["Market", "Me"] as const;
 type Tab = (typeof TABS)[number];
 
 /**
- * Analysis (⌘7): Market, then Me. Each is GET /analysis/{market,me}, read only while its tab
+ * Analysis (⌘5): Market, then Me. Each is GET /analysis/{market,me}, read only while its tab
  * is open, held in memory only and read again when Today's as_of changes; every value is the
- * core's or derived from the core's rows, with its source and age. `tab` is the one it opens on.
+ * core's or derived from the core's rows, with its source and age.
  */
-export default function Analysis({ asOf, onPlan, tab: first = "Market" }: { asOf: string; onPlan: (id: string, keyboard: boolean) => void; tab?: Tab }) {
-  const [tab, setTab] = useState<Tab>(first);
+export default function Analysis({ asOf, onPlan }: { asOf: string; onPlan: (id: string, keyboard: boolean) => void }) {
+  const [tab, setTab] = useState<Tab>("Market");
   const got = useAnalysis("/analysis/market", asOf);
   const a = got && "data" in got ? got.data : null;
   useEffect(() => () => selection.clear(), [tab]); // a zoom or a selection stays in its tab

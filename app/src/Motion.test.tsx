@@ -44,12 +44,12 @@ afterEach(() => {
 
 const current = () => screen.getByRole("button", { current: "page" }).textContent;
 
-test("a click between places runs a view transition; ⌘1–9 skip it", async () => {
+test("a click between places runs a view transition; ⌘1–7 skip it", async () => {
   render(<Shell model={copy(regular)} />);
-  await act(async () => void fireEvent.click(screen.getByRole("button", { name: /Ideas/ }), { detail: 1 }));
-  expect(current()).toContain("Ideas");
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Your plans" }), { detail: 1 }));
+  expect(current()).toContain("Your plans");
   expect(vt).toHaveBeenCalledTimes(1);
-  await act(async () => void fireEvent.keyDown(window, { key: "5", metaKey: true }));
+  await act(async () => void fireEvent.keyDown(window, { key: "3", metaKey: true }));
   await waitFor(() => expect(current()).toContain("Events")); // it loads the first time you go there
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: /Journal/ }), { detail: 0 })); // Enter on the sidebar
   expect(current()).toContain("Journal");
@@ -59,8 +59,8 @@ test("a click between places runs a view transition; ⌘1–9 skip it", async ()
 test("without view transitions a click still moves at once", async () => {
   delete (document as unknown as { startViewTransition?: unknown }).startViewTransition;
   render(<Shell model={copy(regular)} />);
-  await act(async () => void fireEvent.click(screen.getByRole("button", { name: /Holdings/ }), { detail: 1 }));
-  expect(current()).toContain("Holdings");
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Your plans" }), { detail: 1 }));
+  expect(current()).toContain("Your plans");
 });
 
 test("Today reveals in a stagger once per New York day, never under Reduce Motion", () => {
@@ -204,9 +204,9 @@ test("a ticker on Today opens Plan detail in Your plans", async () => {
   expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(p.symbol);
 });
 
-test("after ⌘7, Analysis loading in never starts a view transition", async () => {
+test("after ⌘5, Analysis loading in never starts a view transition", async () => {
   render(<Shell model={copy(regular)} />);
-  await act(async () => void fireEvent.keyDown(window, { key: "7", metaKey: true }));
+  await act(async () => void fireEvent.keyDown(window, { key: "5", metaKey: true }));
   await screen.findByRole("heading", { name: "Analysis" }); // the lazy chunk has resolved and revealed
   expect(vt).not.toHaveBeenCalled();
 });

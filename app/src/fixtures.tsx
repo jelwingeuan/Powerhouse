@@ -3,7 +3,7 @@
  * ./contracts, never live data or a real core (UI spec ruling 13); used for the README
  * screenshots. Not a Vite build input, so it never ships.
  *
- * ?at=<1-9, 0 or 10> opens a sidebar place as ⌘1–9, ⌘0 do; with at=2 the row whose symbol matches the
+ * ?at=<1-7, or 0> opens a place as ⌘1–7 and ⌘0 (Health) do; with at=2 the row whose symbol matches the
  * plan fixture opens in Plan detail; ?tab=Me opens Analysis › Me; ?look=gauge|approach is the look.
  * ?day=first|starting is the first day, set up or still setting up. ?write=<symbol> opens Write a
  * plan with levels made up here. ?link=starting|held|out is a core that never answers, or goes away.
@@ -14,9 +14,10 @@
  * ?plan=none stays on the list.
  * ?health=loggedout|starved|cold is Health in that state, ?login has OpenD open at login; ?events adds made-up events to today's.
  * ?press=<name>, as often as needed, presses the buttons whose names start so, in turn: a sheet, a
- * practice replay (press=Resume), the Keys. ?row=<n> focuses a list's nth row, so its record opens.
+ * practice replay (press=Resume), Settings. ?row=<n> focuses a list's nth row, so its record opens.
  * ?state=blind|cold|quiet|scored|stale is Analysis, both tabs, on that golden where there is one.
  * ?feed=stopped has OpenD signed out, so moomoo's prices stopped, until Open OpenD is pressed.
+ * ?moved shows the line about what this version moved, as an owner from before it sees it.
  * Saves answer from memory and are gone on reload: a plan (its row joins today's closest), an alert
  * acknowledged, the end-of-day answers.
  */
@@ -41,6 +42,8 @@ import type { TodayModel } from "./useToday";
 
 const q = new URLSearchParams(location.search);
 if (q.has("look")) localStorage.setItem("powerhouse.look", q.get("look")!); // look.ts reads it as it loads
+if (q.has("moved")) localStorage.removeItem("powerhouse.moved.seen");
+else localStorage.setItem("powerhouse.moved.seen", "1");
 
 // Headless captures never finish a view transition, so the shot would show the page before it.
 if (navigator.userAgent.includes("Headless")) Object.assign(document, { startViewTransition: undefined });
@@ -240,13 +243,13 @@ const until = (find: () => HTMLElement | null | undefined, then: (el: HTMLElemen
   if (el) then(el);
   else if (tries) setTimeout(() => until(find, then, tries - 1), 50);
 };
-if (q.has("at") && place >= 0 && place <= 10)
+if (q.has("at") && place >= 0 && place <= 7)
   until(
     () => document.querySelector<HTMLElement>(".sidebar"),
     () => setTimeout(() => {
       // after the Shell's key listener is attached
       const mac = document.documentElement.dataset.os !== "windows";
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: String(place % 10), metaKey: mac, ctrlKey: !mac }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: String(place), metaKey: mac, ctrlKey: !mac }));
       const open = `[aria-label$="your plan ${plan.plan!.id}"]`;
       // The scripted click counts as keyboard, so Plan detail's focused back link would show its ring.
       const blur = () => until(() => (document.activeElement?.matches(".kit-link") ? (document.activeElement as HTMLElement) : null), (b) => b.blur());

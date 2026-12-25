@@ -1,4 +1,4 @@
-/* Analysis (⌘7), one layout in both looks. Every value is printed; light text on ramp steps 4 and 5,
+/* Analysis (⌘5), one layout in both looks. Every value is printed; light text on ramp steps 4 and 5,
    where ink fails contrast. Nothing animates. */
 .analysis { --pad: 32px; --names: 12.5em; box-sizing: border-box; max-width: 1840px; margin: 0 auto; padding: 24px var(--pad) 32px; line-height: 20px; container: analysis / inline-size; }
 :root[data-look="gauge"] .analysis { --pad: clamp(32px, 3.2vw, 56px); padding-top: 32px; }

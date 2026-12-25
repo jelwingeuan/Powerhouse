@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The sidebar has seven places instead of ten: Today, Your plans, Events, Journal, Analysis, Practice
+  and Guide, on ⌘1 to ⌘7. Ideas, Holdings and Review are gone until they do something. The app tells
+  you once what moved.
+- **Running**, at the top left in both looks, opens Health, also when the service is down.
+- The look is chosen in Settings, and the keys are listed in the new **Guide**. `?` still shows them
+  anywhere.
+
 ## [1.4.1] - 2026-12-25
 
 This version starts recording things that count only from the day it is installed. After updating
